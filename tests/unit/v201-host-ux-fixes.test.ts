@@ -1184,15 +1184,16 @@ describe('B-11: InspectorPanel non-clickable group headers vs clickable tab item
 // U-07: Floor-0 new chat opening clock auto-detection & graceful fallback
 // ===========================================================================
 describe('U-07: openBindWizard auto-detects opening clock on floor-0 new chats (chatLen === 1)', () => {
-  it('auto-detects date/time from floor-0 greeting on brand-new chat while keeping mode=new and no takeover box', async () => {
+  it('auto-detects date/time from floor-0 greeting on brand-new chat and offers a free skip or explicit analysis', async () => {
     const h = makeUiHarness({
+      taskProfileId: '__chat__',
       chat: [{ is_user: false, mes: '<scene_time>2024-09-01 09:30</scene_time>\n清晨薄雾笼罩海港。' }],
     });
     openBindWizard('{}');
 
     const dlg = h.body.querySelector<MiniEl>('#ce-binding')!;
     expect(dlg).toBeTruthy();
-    expect(dlg.querySelector('.ce-takeover-box')).toBeNull();
+    expect(dlg.querySelector('.ce-takeover-box')).toBeTruthy();
     expect(dlg.querySelector<MiniEl>('.canon-start')!.value).toBe('2024-09-01 09:30');
     expect(dlg.querySelector<MiniEl>('.canon-origin')!.value).toBe('2024-09-01');
     const hint = dlg.querySelector<MiniEl>('.canon-bind-clock-hint')!;
@@ -1205,7 +1206,8 @@ describe('U-07: openBindWizard auto-detects opening clock on floor-0 new chats (
       expect(h.engine.bind).toHaveBeenCalledTimes(1);
     });
     const bindOpts = h.engine.bind.mock.calls[0][1];
-    expect(bindOpts.mode).toBe('new');
+    expect(bindOpts.mode).toBe('existing');
+    expect(bindOpts.takeoverScope).toBe('latest');
     expect(bindOpts.originDate).toEqual({ y: 2024, m: 9, d: 1 });
   });
 

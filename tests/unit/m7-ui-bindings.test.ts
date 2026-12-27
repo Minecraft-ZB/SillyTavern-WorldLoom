@@ -766,6 +766,7 @@ describe('M7 runtime DOM behavior: checkup-ui.ts', () => {
 
     const camp: any = {
       enabled: true,
+      uiPreferences: { spoilers: true }, // full view can show and apply the named match
       packHash: 'h1',
       worldSettings: { overrides: [] },
     };

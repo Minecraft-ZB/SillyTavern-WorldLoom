@@ -144,7 +144,7 @@ describe('R2 Bugfix #4: universal MVU variable footer with trailing choice/foote
     const x = makeEngine({ maxRepairs: 2 });
     Object.assign(x.host, { reviewText: StHost.prototype.reviewText });
     await x.engine.bind(JSON.stringify(demo), { startTick: tick(1, 8), mode: 'new' });
-    await x.engine.reconcile('start');
+    await x.engine.reconcile('start', { allowModel: true });
     x.model.calls.length = 0;
 
     const prose = '雾气在码头边缘散开，守夜人熄灭了手里的风灯。';

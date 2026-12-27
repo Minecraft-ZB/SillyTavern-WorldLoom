@@ -70,7 +70,7 @@ describe('M28.13f Enhancement 1: Persistent Interpretation.mindPlans, multi-turn
     (x.host as any).loadMindPlans = () => null;
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     // Turn 1 (10:15): Mira speaks with <ce_inner_voice>
     x.model.on('evaluate', null, {
@@ -158,7 +158,7 @@ describe('M28.13f Enhancement 1: Persistent Interpretation.mindPlans, multi-turn
     // Full browser refresh simulation: brand-new CanonEngine with ZERO localStorage cache!
     x.host.reload();
     const freshEngine = new CanonEngine(x.host, { mindSource: 'story' });
-    await freshEngine.reconcile('init');
+    await freshEngine.reconcile('init', { allowModel: true });
     const reloadedMira = freshEngine.mindPlanFor('mira');
     const reloadedLin = freshEngine.mindPlanFor('npc_lin');
     expect(reloadedMira?.innerVoice).toBe(miraVoice1);
@@ -232,7 +232,7 @@ describe('M28.13f Enhancement 1: Persistent Interpretation.mindPlans, multi-turn
     x.host.remove(x.host.chat.length - 1); // User T3
     x.host.remove(x.host.chat.length - 1); // GM T2
     x.host.remove(x.host.chat.length - 1); // User T2
-    await freshEngine.reconcile('init');
+    await freshEngine.reconcile('init', { allowModel: true });
 
     expect(freshEngine.mindPlanFor('npc_lin')).toBeNull();
     const rolledBackMira = freshEngine.mindPlanFor('mira');
@@ -246,7 +246,7 @@ describe('M28.13f Enhancement 1: Persistent Interpretation.mindPlans, multi-turn
     ordinary(raw);
     const x = makeEngine({ mindSource: 'separate' });
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     x.model.on('mind', null, () => ({
       minds: [{
@@ -265,7 +265,7 @@ describe('M28.13f Enhancement 1: Persistent Interpretation.mindPlans, multi-turn
 
     x.host.reload();
     const reloaded = new CanonEngine(x.host);
-    await reloaded.reconcile('init');
+    await reloaded.reconcile('init', { allowModel: true });
     const note = reloaded.mindPlanFor('mira');
     expect(note?.innerVoice).toBe('别让码头那群人发现账本在我袖子里。');
     expect(note?.wants).toBe('把账本安全带回阁楼');
@@ -644,7 +644,7 @@ describe('M28.13f Enhancement 3: Preset-agnostic dual-channel story inner voice 
     ];
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
     x.model.on('evaluate', null, { present: ['mira'], scene_entities: ['harbor', 'mira'], scene_end: at(0, 10, 30) });
 
     x.host.addUser('Mira，刚才你手里拿的是什么？');
@@ -678,7 +678,7 @@ describe('M28.13f Enhancement 4: Transparent story_inner_voice monitor & diagnos
     (x.host as any).monitor = rec.monitor;
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
     x.model.on('evaluate', null, { present: ['mira'], scene_entities: ['harbor', 'mira'], scene_end: at(0, 10, 10) });
 
     // Path A: Direct story <ce_inner_voice> hit

@@ -6,7 +6,7 @@ import { normalizeName, pairKey } from './pack';
 import type { Checkpoint, OccurrenceEntry, WorldState } from './reducer';
 import { factAt, factKey, factHistory } from './reducer';
 import { evaluateCausalErosion, type CausalErosionReport } from './causal-erosion';
-import { formatStoryTime, formatTick, occurrenceTime } from './time';
+import { formatTick, occurrenceTime } from './time';
 import { deltaText } from './delta';
 import { mergeAddress } from './address';
 import { NAMED_KINDS, nameKey, namesAt, type NameDenied, type NameNow } from './names';

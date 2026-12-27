@@ -127,11 +127,23 @@ export function modelRequest(stage,r,settings,messages){
     ...(effort==='auto'||effort==='off'&&/^deepseek-reasoner/i.test(r.model)?{}:{reasoning_effort:effort}),
     ...(ch.tools?{tools:[tool],tool_choice:'auto',function_calling_plain_text:false}:{})};
 }
-export function modelReply(data,stage,r,settings,run,at){
-  const usd=costOf(data).usd??(r.source==='deepseek'?deepseekCost(r.model,data?.usage,at):null);
+// A reply can cost money even if decoding below fails. Record it exactly
+// where the existing budget guard is charged. Never persist a prompt or a model name.
+export function modelReply(data,stage,r,settings,run,at,fees,kind=stage){
+  const reported=costOf(data).usd;
+  const usd=reported??(r.source==='deepseek'?deepseekCost(r.model,data?.usage,at):null);
   run.charge(usd);
-  const {input,out}=usageInfo(data);
+  const {input,out,cached}=usageInfo(data);
   run.input+=input||0;run.out+=out||0;
+  if(fees&&['extract','review','scout','check','line'].includes(kind)){
+    const row=fees.stages[kind]??={reported:0,actual:0,estimated:0,estimate:0,unknown:0,
+      cached:0,cacheReports:0,input:0,output:0,usageReports:0};
+    if(!Number.isFinite(usd)||usd<0)row.unknown++;
+    else if(reported==null){row.estimated++;row.estimate+=usd;}
+    else{row.reported++;row.actual+=usd;}
+    if(input!=null||out!=null){row.usageReports++;row.input+=input??0;row.output+=out??0;}
+    if(cached!=null){row.cached+=cached;row.cacheReports++;}
+  }
   if(!data||data.error)throw Error('模型返回错误');
   if(/max_tokens|^length$/i.test(data.choices?.[0]?.finish_reason||data.stop_reason||data.candidates?.[0]?.finishReason||''))throw Error('模型答复被截断');
   const calls=atlasCalls(data),tools=settings.channels[stage].tools;

@@ -11,7 +11,7 @@ const hash=(x:unknown)=>sha256(JSON.stringify(x));
 afterEach(()=>{vi.unstubAllGlobals();vi.resetModules();});
 async function setup(){
   const {engine,host,model}=makeEngine();
-  await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'new'});
+  await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'existing', takeoverScope:'latest'});
   host.addUser('Look around.');
   model.draft('A boat. [A]');
   expect(await engine.runOperation('normal')).toBe(true);
@@ -94,7 +94,7 @@ describe('native family and independent projections',()=>{
     record.recordId='only-A';record.summary='only-A';
     c.manualRecords=[{at:1,afterMessageId:last.messageId,afterVariantId:last.variantId,record}];
     const present=()=>c.ledgerRecords.some(r=>r.recordId==='only-A');
-    await engine.reconcile('manual');expect(present()).toBe(true);
+    await engine.reconcile('manual', { allowModel: true });expect(present()).toBe(true);
     model.draft('Other boat. [B]');
     expect(await engine.runOperation('swipe')).toBe(true);
     expect(present()).toBe(false);

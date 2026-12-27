@@ -2407,7 +2407,7 @@ export function diffEntitySnapshots(
  * `mountEntityTimelineCard()` in `src/core/ui/entity-timeline-card.ts`.
  */
 export function buildEntityTimelineData(input: EntityTimelineBuildInput): EntityTimelineData | null {
-  const { pack, state, idx, entityId, mode, spoilers } = input;
+  const { pack, state, entityId, mode, spoilers } = input;
   const targetState = mode === 'pack' ? getPackTimeline(pack).state : state;
   if (!targetState) return null;
 

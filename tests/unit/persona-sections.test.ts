@@ -35,7 +35,7 @@ describe('Canon ignores Persona Library sections', () => {
     let ignoreSections = true; // the SillyTavern host's setting
     x.host.persona = () => (ignoreSections ? { name: 'Mia', description: CORE, alt: FULL, source: 'persona_core' as const } : { name: 'Mia', description: FULL, alt: CORE });
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('You look around. [P1]');
     expect(await x.engine.runOperation('normal')).toBe(true);

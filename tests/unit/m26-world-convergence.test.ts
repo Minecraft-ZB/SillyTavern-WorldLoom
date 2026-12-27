@@ -1061,7 +1061,7 @@ describe('M26 CanonEngine convergence integration, backup sanitization & mid-gam
       mode: 'new',
       originDate: { y: 2026, m: 4, d: 1 },
     });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     model.draft('At dusk on Day 1, Mira is still tending the harbor pier while patrols check the lanterns.');
     model.on('evaluate', null, {
@@ -1262,7 +1262,7 @@ describe('M26 CanonEngine convergence integration, backup sanitization & mid-gam
       mode: 'new',
       originDate: { y: 2026, m: 4, d: 1 },
     });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     expect(engine.storyMessageSummary()).toEqual({ count: 0, userCount: 0, lastMessageId: null });
 
     await engine.applyConvergence(initialWoven.packText!, initialWoven.config!, {

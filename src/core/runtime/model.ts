@@ -80,9 +80,21 @@ export interface TaskUsage { calls: number; input: number; cached: number; outpu
 export interface ModelPort {
   /** Optional: which connection/model internal tasks use (shown in timeout errors). */
   describeTaskConnection?(): string;
+  /** An opt-in host can require the entire Persona reading to succeed under the same settings. */
+  capturePersonaRead?(): (() => void) | undefined;
+  /** A world check spans extraction, batches and independent confirmations. */
+  captureWorldRead?(): (() => void) | undefined;
+  /** A one-shot reaction or duration check must not span a switch of connection or Persona. */
+  captureReactionRead?(): (() => void) | undefined;
+  captureImpactRead?(): (() => void) | undefined;
+  capturePlanRead?(): (() => void) | undefined;
+  captureCombatRead?(): (() => void) | undefined;
+  captureCopilotRead?(): (() => void) | undefined;
+  captureLivingRead?(): (() => void) | undefined;
+  captureTimelineRead?(): (() => void) | undefined;
   /** Isolated structured task (no character card/persona/lore injection). A port that queues its calls (one at a
    *  time) calls onStart when this one is really sent, and says so with reportsStart. */
-  runTask(task: TaskName, messages: ChatMsg[], opts: { signal?: AbortSignal; maxTokens?: number; onStart?: () => void }): Promise<string>;
+  runTask(task: TaskName, messages: ChatMsg[], opts: { signal?: AbortSignal; maxTokens?: number; onStart?: () => void; claimExtra?: () => void; onSingleReply?: () => void }): Promise<string>;
   /** runTask calls opts.onStart when the call is really sent (a call's time limit counts from then, not from when it
    *  was queued). A port without it: the time counts from the call. */
   reportsStart?: boolean;
@@ -446,16 +458,59 @@ export async function callFollowUp<T>(port: ModelPort, task: TaskName, conversat
   return runStructured<T>(port, task, [...conversation, { role: 'user', content: question }], opts);
 }
 
+// A reconciliation can make several requests for one floor (including repairs).
+// Bind the check to this operation only, never to the shared model or global defaults.
+const dispatchGuards = new WeakMap<AbortSignal, () => void>();
+export async function withDispatchGuard<T>(signal: AbortSignal, check: (() => void) | undefined, run: () => Promise<T>): Promise<T> {
+  if (!check) return run();
+  dispatchGuards.set(signal, check);
+  try { return await run(); } finally { dispatchGuards.delete(signal); }
+}
+
+export function inheritDispatchGuard(parent: AbortSignal | undefined, child: AbortSignal) {
+  const check = parent && dispatchGuards.get(parent);
+  if (check) dispatchGuards.set(child, check);
+}
+
+// A transport failure does not tell us whether the provider processed the
+// request. Only an explicit rate-limit rejection can be retried automatically.
+function rejectedForRateLimit(error: unknown): boolean {
+  const e = error as { status?: number; message?: string };
+  if (e?.status != null) return e.status === 429;
+  const msg = String(e?.message ?? '');
+  return !/(?:timed? ?out|disconnect|abort|network|ECONN|ETIMEDOUT|\b5\d\d\b)/i.test(msg)
+    && /(?:\bHTTP\s*429\b|\b429\s+Too Many Requests\b|^429\b)/i.test(msg);
+}
+
 async function runStructured<T>(port: ModelPort, task: TaskName, messages: ChatMsg[], opts: StructuredOpts): Promise<T> {
   const log = turnLog(port);
   const onDone = log?.onDone ?? taskDefaults.onDone;
   const onReject = log?.onReject ?? taskDefaults.onReject;
-  const maxAttempts = Math.max(1, opts.maxAttempts ?? 3);
+  const maxAttempts = Number.isFinite(opts.maxAttempts) ? Math.max(1, Math.min(3, Math.trunc(opts.maxAttempts!))) : 3;
+  let used = 0;
+  const claim = () => {
+    if (opts.signal?.aborted) throw new EngineError('cancelled', 'operation cancelled');
+    if (opts.signal) dispatchGuards.get(opts.signal)?.();
+    if (used >= maxAttempts) throw new EngineError('provider_failure', '已达到单任务请求上限，已停止重发。');
+    used++;
+  };
   let lastErr = '';
   let budget = opts.maxTokens || 4096;
   let transientRetries = 0;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (opts.signal?.aborted) throw new EngineError('cancelled', 'operation cancelled');
+  // A transport may opt out of all model-level retries. An explicit parameter
+  // rejection can still consume a reserved fallback via claimExtra.
+  // The host also signals the chosen channel. Decide before the first send for
+  // ports that expose the trial guard but cannot report dispatch callbacks.
+  const trial = (task==='combat'||task==='combat_who'||task==='combat_fill') ? port.captureCombatRead?.()
+    : task==='adjudicate'||task==='leap' ? port.captureTimelineRead?.()
+    : task==='living_world' ? port.captureLivingRead?.()
+    : task==='copilot' ? port.captureCopilotRead?.()
+    : task==='plan' ? port.capturePlanRead?.()
+    : undefined;
+  let singleReply = !!trial;
+  while (used < maxAttempts) {
+    claim();
+    const attempt = used;
     const finish = log?.begin(task, attempt, budget);
     let raw: string;
     opts.onAttempt?.(attempt);
@@ -476,25 +531,28 @@ async function runStructured<T>(port: ModelPort, task: TaskName, messages: ChatM
     if (!port.reportsStart) start();
     try {
       raw = await Promise.race([
-        port.runTask(task, messages, { signal: ac.signal, maxTokens: budget, onStart: start }),
+        port.runTask(task, messages, { signal: ac.signal, maxTokens: budget, onStart: start, claimExtra: claim, onSingleReply:()=>{singleReply=true;} }),
         new Promise<never>((_, rej) => ac.signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true })),
       ]);
     } catch (e) {
-      if (opts.signal?.aborted) throw new EngineError('cancelled', 'operation cancelled');
+      if (opts.signal?.aborted) {
+        const error=new EngineError('cancelled','operation cancelled');
+        finish?.('failed',error);
+        throw error;
+      }
       if (timedOut) {
         const error = new EngineError('provider_failure', `model request for ${task} timed out after ${Math.round(callTimeoutMs / 1000)}s (one call, via ${port.describeTaskConnection?.() || 'the configured connection'}). The model is too slow or not responding: if it is a reasoning model, turn thinking off (Canon Engine settings → extra request parameters), choose a faster analysis connection, or raise taskTimeoutMs.`);
         finish?.('failed', error);
         throw error;
       }
-      // Temporary provider trouble (503, 429, gateway errors, dropped connections): wait and send the
-      // same request again. Nothing was produced, so this does not count as a parse attempt.
-      if (isTransient((e as Error).message) && transientRetries < TRANSIENT_DELAYS_MS.length) {
+      // Only an explicit 429 rejection is safe to back off and resend.
+      if (!singleReply && rejectedForRateLimit(e) && used < maxAttempts && transientRetries < TRANSIENT_DELAYS_MS.length) {
         const wait = TRANSIENT_DELAYS_MS[transientRetries++];
         finish?.('retry', `retry in ${wait} ms: ${(e as Error).message}`);
         opts.log?.({ task, attempt, ok: false, error: `transient provider error, retrying in ${wait / 1000}s: ${(e as Error).message}`, operationId: opts.operationId });
+        if (timer) clearTimeout(timer);
         await abortableSleep(wait, opts.signal);
         if (opts.signal?.aborted) throw new EngineError('cancelled', 'operation cancelled');
-        attempt--;
         continue;
       }
       const error = new EngineError('provider_failure', `model request failed for ${task}: ${(e as Error).message}${transientRetries ? ` (after ${transientRetries} automatic retr${transientRetries === 1 ? 'y' : 'ies'})` : ''}`);
@@ -505,9 +563,33 @@ async function runStructured<T>(port: ModelPort, task: TaskName, messages: ChatM
       opts.signal?.removeEventListener('abort', onOuterAbort);
       try { onDone?.(task, Date.now() - callStart, attempt, callStart); } catch { /* UI only */ }
     }
+    if (opts.signal?.aborted || ac.signal.aborted) throw new EngineError('cancelled', 'operation cancelled');
+    if (!String(raw ?? '').trim() || (!/[{[]/.test(raw) && /(?:I (?:can(?:not|'t)|am unable)|抱歉|无法(?:帮助|处理)|不能提供)/i.test(raw))) {
+      const reason=String(raw??'').trim()?'模型拒绝回答':'分析模型返回空白';
+      const error = new EngineError('provider_failure', reason+'，可能已计费。已停止自动重发。');
+      finish?.('failed', error);
+      throw error;
+    }
     let allProblems: string | undefined;
     try {
       let data = extractJson(raw);
+      // An omitted list is not a decision to clear abilities or affiliations.
+      // Check the original single-reply payload before neutral defaults can hide a missing field.
+      const worldTask = task === 'world_changes' || task === 'world_check' || task === 'world_confirm';
+      const reactionTask = task === 'integrate' || task === 'ends';
+      const extraPilot = task === 'combat' || task === 'combat_fill' || task === 'combat_who' || task === 'copilot' || task === 'living_world' || task === 'leap' || task === 'adjudicate';
+      if (singleReply && (extraPilot || task === 'impact' || task === 'plan' || reactionTask || worldTask || task === 'profile' || task === 'affiliations' || task === 'persona_abilities')) {
+        const validate = validators[task];
+        if (!validate(data)) {
+          const field = validate.errors?.[0]?.instancePath || '/';
+          if (task === 'impact') throw Error(`剧情影响评估缺项或格式错误（${field}），未采用本次回答。`);
+          if (extraPilot) throw Error(`分析回答缺项或格式错误（${task} ${field}），未采用本次回答。`);
+          if (task === 'plan') throw Error(`剧情计划生成缺项或格式错误（${field}），未采用本次回答。`);
+          if (reactionTask) throw Error(`${task === 'ends' ? '状态期限' : '世界反应'}缺项或格式错误（${field}），未采用本次回答。`);
+          if (worldTask) throw Error(`本局设定核对结果缺项或格式错误（${task} ${field}），未采纳该回答。`);
+          throw Error(`人设结果缺项或格式错误（${task} ${field}），未更新本局身份。`);
+        }
+      }
       // Schema-driven normalization first (see normalize.ts); only what decides a check is sent back.
       repairItems(data, 'all');
       const normNotes: string[] = [];
@@ -567,7 +649,7 @@ async function runStructured<T>(port: ModelPort, task: TaskName, messages: ChatM
         }
       }
       const problem = allProblems ? 'schema violation:\n' + allProblems : lastErr;
-      if (attempt === maxAttempts) {
+      if (singleReply || used >= maxAttempts) {
         const error = new EngineError('invalid_model_json', `invalid structured output for ${task}: ${lastErr}`);
         finish?.('failed', error, problem);
         throw error;

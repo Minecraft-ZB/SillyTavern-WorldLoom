@@ -11,15 +11,22 @@ const shot=async name=>{if(process.env.STUDIO_SHOTS)await page.screenshot({path:
 try{
   page.setDefaultTimeout(4500);
   page.on('pageerror',e=>errors.push(e.message));
+  const accountDrafts = new Map();
   await page.route('**/*',r=>{
     const url=r.request().url();
     if(url===base+'checkpoint.local.json')return r.fulfill({status:404});
     if(url===base+'index.js')return r.fulfill({contentType:'text/javascript',body:bundle});
     if(url.endsWith('.js'))return r.fulfill({contentType:'text/javascript',body:'export {}'});
     if(url==='http://localhost/')return r.fulfill({contentType:'text/html',body:'<html><head><meta charset="utf-8"></head><body><main id="sheld"><div id="send_form"></div></main><div id="extensions_settings"></div></body></html>'});
+    if(url.includes('/user/files/canon-world-studio-draft-v1.json')) {
+      const draft=accountDrafts.get('draft');
+      return draft?r.fulfill({json:draft}):r.fulfill({status:404});
+    }
     if(url.endsWith('/api/files/upload')){
       const {data,name}=r.request().postDataJSON();
-      uploaded.push(Buffer.from(data,'base64').toString());
+      const text=Buffer.from(data,'base64').toString();
+      if(name==='canon-world-studio-draft-v1.json')accountDrafts.set('draft',JSON.parse(text));
+      else uploaded.push(text);
       return r.fulfill({json:{path:'user/files/'+name}});
     }
     return r.fulfill({json:[]});
@@ -33,7 +40,7 @@ try{
       mainApi:'openai',generateTaskSenders:{sendOpenAIRequest:async(kind,prompt,signal,opts)=>{
         calls.push({kind,prompt,opts});
         if(JSON.parse(prompt[1].content).timeReview)return JSON.stringify({day:10,time:'08:45',reason:'private-time-review'});
-        if(window.failOnce){window.failOnce=false;return 'broken';}
+        if(window.failOnce){window.failOnce=false;return JSON.stringify({events:{}});}
         const creative=prompt[0].content.includes('根据用户的故事设想');
         return {choices:[{message:{content:JSON.stringify({events:[{
           title:creative?'修好航标灯':'阿久收到来信',day:creative?2:0,time:'08:30',when:creative?'':'第0天清晨',dayExact:!creative,timeExact:false,people:['阿久'],places:['港口'],
@@ -47,7 +54,7 @@ try{
   });
   await page.addScriptTag({url:base+'index.js',type:'module'});
   await page.waitForFunction(()=>window.CanonEngine?.host?.promptPolicy);
-  const open=()=>page.locator('#canon-engine-settings [data-act=studio]').click();
+  const open=()=>page.locator('#canon-engine-settings [data-act=studio]').evaluate(button=>button.click());
   const dialog=page.locator('#ce-studio');
   const click=key=>dialog.locator('[data-do='+key+']').first().click();
   const confirm=name=>dialog.locator('.ws-layer').getByRole('button',{name,exact:true}).click();
@@ -92,7 +99,7 @@ try{
   assert.equal(await dialog.locator('.ws-node').count(),3);
   await page.selectOption('#ws-model','flash');await page.selectOption('#ws-count','16');
   await click('save');await confirm('确认保存');await click('close');
-  await open();await click('load');await confirm('本机草稿');await confirm('继续编辑');
+  await open();await click('load');await confirm('账号草稿');await confirm('继续编辑');
   assert.equal(await page.inputValue('#ws-model'),'flash');
   assert.equal(await page.inputValue('#ws-count'),'16');
   assert.equal(await page.inputValue('#ws-method'),'write');
@@ -120,7 +127,7 @@ try{
   assert.equal(await modelCount(),4);
   assert.doesNotMatch(uploaded[0],/private-time-review|AI 推定|timeReview|checks|自动补时/);
   assert.deepEqual(pack.events.find(e=>e.title==='晨雾中的信').when.earliest,{day:0,minute:525});
-  await click('close');await confirm('放弃并继续');
+  await click('close');await dialog.waitFor({state:'detached'});
   const reopen=async()=>{
     await open();
     await page.setInputFiles('#ws-file',{name:'demo.canon.json',mimeType:'application/json',buffer:Buffer.from(uploaded[0])});

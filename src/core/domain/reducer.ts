@@ -1318,7 +1318,7 @@ export function projectSchedules(state: WorldState, mapId: (id: Id) => Id): Sche
     const entries = rec.schedules.map(entry => ({
       ...entry, actors: entry.actors.map(mapId), place: entry.place ? mapId(entry.place) : entry.place,
     }));
-    applySchedules(view, entries, rec, rec.storyTime.lo);
+    applySchedules(view, entries, rec, rec.storyTime.lo, true);
   }
   return view.schedules;
 }
@@ -1328,6 +1328,7 @@ function applySchedules(
   entries: readonly ScheduledDutyEntry[],
   rec: LedgerRecord,
   tick: number,
+  forPlay = false,
 ): void {
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
@@ -1347,11 +1348,12 @@ function applySchedules(
         const actorOverlap = existing.actors.some((a) => actors.includes(a));
         if (!actorOverlap) continue;
         const sameTask = tasksSimilar(existing.task, task);
-        const sameSoloActorOverlap = actors.length === 1
-          && existing.actors.length === 1
-          && existing.actors[0] === actors[0]
-          && scheduleRangesOverlap(existing.starts, existing.ends, starts, ends);
-        if (sameTask || sameSoloActorOverlap) {
+        // A repeated post at a later time is a separate shift, even with an identical task.
+        const overlap = scheduleRangesOverlap(existing.starts, existing.ends, starts, ends);
+        const sameSoloActor = actors.length === 1 && existing.actors.length === 1 && existing.actors[0] === actors[0];
+        // The raw ledger feeds historical basis hashes. Resolve repeat shifts only
+        // in the play projection, so an older save never has to re-interpret a turn.
+        if ((sameTask && (!forPlay || overlap)) || (sameSoloActor && overlap)) {
           existing.status = 'ended';
           existing.endedAt = tick;
         }

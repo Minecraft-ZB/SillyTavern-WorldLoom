@@ -14,7 +14,7 @@ async function turn(debug: boolean) {
   x.engine.settings.debug = debug;
   x.engine.settings.playerVoice = playerVoice(DEFAULT_PLAYER_VOICE);
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   x.host.addUser('I watch the dock.');
   x.model.draft('You punch the guard. [D1]', 'You watch the dock. [D2]');
   x.model.on('evaluate', (i) => String(i.candidate).includes('[D1]'), { player_actions: [{ quote: 'You punch the guard', authorized_by_quote: null, category: 'combat' }] });

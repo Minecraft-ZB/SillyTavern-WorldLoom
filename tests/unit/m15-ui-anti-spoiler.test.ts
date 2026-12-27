@@ -1235,7 +1235,7 @@ describe('M15 UI Anti-Spoiler #3: currentGraph, epistemicDetailLines, sharedReco
       uncertain: [],
     });
     await x.engine.bind(JSON.stringify(makeM15Pack(true)), { startTick: tick(1, 6, 0), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('Walk to the pier.');
     x.model.draft('Morning at the harbor. [M0]');
     await x.engine.runOperation('normal');

@@ -73,7 +73,7 @@ describe('M2 alignment lookahead, overview cache, and typed story edges', () => 
 
   it('prepareReview forwards alignmentLookahead (default 2, overridable to 0) while reviewContext defaults to undefined', async () => {
     const { engine, host, model } = makeEngine();
-    await engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'new' });
+    await engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('ready', { allowModel: false });
     const c = engine.campaign()!;
     const rows = ['1', '2', '3', '4', '5'].map(id => row(id));
@@ -126,7 +126,7 @@ describe('M2 alignment lookahead, overview cache, and typed story edges', () => 
 
   it('alignmentReminder caches OverviewData across repeated calls and invalidates on originalVersion/alignmentVersion/startId changes', async () => {
     const { engine, host, model } = makeEngine();
-    await engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'new' });
+    await engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('ready', { allowModel: false });
     const c = engine.campaign()!;
     await engine.setOriginalLine([row('1'), row('2')], c, undefined, { version: 1, ids: ['1', '2'], startId: '1' });

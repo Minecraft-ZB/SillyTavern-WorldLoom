@@ -1,6 +1,7 @@
 // This is the live host path. Never open an exported archive or the harbour database.
 import {
   canonicalEntityId,
+  actorMemory, memoryCategory, memoryHint, memoryWitnesses,
   epistemicRecallTag,
   evaluateCircleAccess,
   isRecordFogVeiled,
@@ -21,13 +22,11 @@ import {
   type HostPort,
   type WorldIndex,
 } from '../../core/index';
-import { recallRange } from '../../v2/memory';
-import type { Category } from '../../v2/contracts';
 import { normalize as norm, tokens, searchRows, type IndexResponse, type SearchRecord } from '../../v2/search-index';
 import { extractUsage, extractVisibleText, stripInlineThinking, unpackJsonTaskReply } from './protocol-unpack';
 
 export type LiveInput=Parameters<NonNullable<HostPort['recallForTurn']>>[0];
-export interface Row { id:string; title:string; detail:string; seq:number; age:number; score:number; cue:string; original?:string; epistemic?:string; sharedFrom?:string; isSecret?:boolean; travelerOnly?:boolean }
+export interface Row { id:string; title:string; detail:string; seq:number; age:number; score:number; cue:string; original?:string; epistemic?:string; sharedFrom?:string; isSecret?:boolean; travelerOnly?:boolean; precision?:'gist'|'detail' }
 export type RecallRow = Row;
 export type RecallMessage = { role: 'system' | 'user'; content: string };
 export type Role='world'|'memory'|'assets'|'promise'|'relation'|'scene';
@@ -87,14 +86,6 @@ export function verifyIndex(data:IndexResponse,scope:string,revision:number,reco
     rows.filter(row=>hits.has(row.id)).length!==hits.size)throw Error('stale');
   return {hits,indexed:new Set(rows.map(r=>r.id))};
 }
-function categoryFor(s:string):Category {
-  if(/救命之恩|救了.{1,8}一命|死里逃生/.test(s))return 'major';
-  if(/郑重承诺|发誓|立誓/.test(s))return 'promise';
-  if(/玩笑|打趣/.test(s))return 'joke';
-  if(/早餐|早饭|菜名/.test(s))return 'food';
-  return 'conversation';
-}
-
 const topics=[
   ['promise',/约定|答应|承诺|发誓|说好|兑现|许诺|线索|伏笔|还记得|委托|promise/i],
   ['assets',/背包|钱包|装备|归还|付钱|付款|转账|欠款|借给|买|卖|赠送|礼物|现金|余额|存款|财产|交易|盘点|购买|库存|随身|inventory|buy|pay/i],
@@ -316,22 +307,6 @@ export function recallTravelerPrivateMemories(
   }
   return { playerRows: sortedPlayerRows, byActor };
 }
-function directKnowers(index:WorldIndex, e:{ visibility:{ mode:string; knower_ids:string[] }; anonymous?:true; actors:string[] }):string[] {
-  const out=new Set<string>();
-  for(const raw of e.visibility.knower_ids||[]){
-    if(!raw)continue;
-    const id=mapPersonId(index,raw);
-    if(id)out.add(id);
-  }
-  if(e.visibility.mode!=='public'&&(e.anonymous||!e.visibility.knower_ids?.length)){
-    for(const raw of e.actors||[]){
-      if(!raw)continue;
-      const id=mapPersonId(index,raw);
-      if(id&&index.entityKind(id)==='person')out.add(id);
-    }
-  }
-  return [...out];
-}
 export interface LivingWorldRecallInput {
   reduced: ReducedLivingWorld;
   access: PlayerAccess;
@@ -492,6 +467,7 @@ export function planLanes(
 ):Lane[] {
   const q=norm(text);
   const now=index.state.clock.lo;
+  const memoryView=actorMemory(index,now);
   const mindCluster=(id:string):string[]=>typeof index.mindClusterOf==='function'?index.mindClusterOf(id):[id];
   const bodyCluster=(id:string):string[]=>typeof index.bodyClusterOf==='function'?index.bodyClusterOf(id):[id];
   const isSecretShared=(dk:string[])=>dk.some(k=>mindCluster(k).length>1);
@@ -508,7 +484,7 @@ export function planLanes(
   }
   const eligiblePeople=new Set<string>();
   for(const e of events){
-    const dk=directKnowers(index,e);
+    const dk=memoryWitnesses(index,e);
     if(e.visibility.mode==='secret'&&!isSecretShared(dk))continue;
     for(const k of dk){
       for(const m of mindCluster(k)){
@@ -554,7 +530,7 @@ export function planLanes(
   const semMeta = new WeakMap<Row, { semRank: number; hasLex: boolean }>();
   for(const e of events) {
     const isSecret=e.visibility.mode==='secret';
-    const dk=directKnowers(index,e);
+    const dk=memoryWitnesses(index,e);
     if(isSecret&&!isSecretShared(dk))continue;
     const parentVis=index.state.recordById?.get(e.recordId)?.visibility?.mode;
     const isStrictlyPublic=e.visibility.mode==='public'&&(!parentVis||parentVis==='public');
@@ -579,7 +555,7 @@ export function planLanes(
     const epistemic=epistemicRecallTag(e)||undefined;
     const row:Row={id:e.occurrenceId,title:clean(e.title,72),detail:clean(e.account,148),seq:e.seq,age,score,
       cue:phrase?'短语':hits.length?'标题匹配 '+hits.slice(0,4).join('、'):'事件关键词',...(epistemic?{epistemic}:{})};
-    if(e.visibility.mode==='public'){
+    if(isStrictlyPublic){
       row.original=clean(e.title+' — '+e.account,e.title.length+e.account.length+4);
       for(const lane of specialists){
         if(!lane.signal.test(e.title+' '+e.account))continue;
@@ -596,7 +572,7 @@ export function planLanes(
     const direct=hits.length>0||overlap>=2||matching.some(specific)||recent||important.test(body);
     const hasLex=!dbMissed && (phrase || (relevant && direct));
     if(!hasLex && !semHit)continue;
-    if(e.visibility.mode==='public'){
+    if(isStrictlyPublic){
       const worldRow:Row=hasLex?row:{...row,cue:'语义关联'};
       if(semHit)semMeta.set(worldRow,{semRank:semHit.rank,hasLex});
       world.push(worldRow);
@@ -618,13 +594,16 @@ export function planLanes(
     for(const [actor,rec] of recipients){
       const target=perActor.get(actor);
       if(!target)continue;
-      const memory=recallRange({owner:actor,id:e.occurrenceId,source:e.recordId,learned:e.time.lo,
-        category:categoryFor(e.title),origin:'recorded',changes:[],detail:row.title},
-        [{from:e.time.lo,ability:'ordinary'}],Math.max(e.time.lo,now-(e.time.hi-e.time.lo)),now,hits.length>=2?1:.5);
-      if(memory?.level==='detail'){
+      const memory = memoryView.read(actor,e,memoryHint(text,memoryCategory(e.title),hits.length));
+      if (memory?.text && (memory.level === 'detail' || memory.level === 'gist')) {
         const sharedFrom=!rec.direct&&rec.via?index.entityName(rec.via):undefined;
-        target.push({...row,detail:'',original:undefined,cue:'标题匹配 '+hits.slice(0,4).join('、'),
+        // Never pass the source title, quote, channel note or matching words along with a gist.
+        const gist = memory.level === 'gist';
+        target.push({id:row.id,seq:row.seq,age,precision:memory.level,
+          title:gist ? memory.text+'（仅大意，不补人名、原话或细节）' : row.title, detail:'',
+          cue:gist?'只记得大意':'标题匹配 '+hits.slice(0,4).join('、'),
           score:hits.length*6+memory.effective*2+Number(focus.has(actor))*3+4/(1+age/360),
+          ...(!gist&&row.epistemic?{epistemic:row.epistemic}:{}),
           ...(sharedFrom?{sharedFrom}:{}),...(isSecret?{isSecret:true}:{})});
       }
     }
@@ -634,7 +613,7 @@ export function planLanes(
   const ranked=(rows:Row[],limit:number)=>{
     const direct=rows.filter(r=>{
       const content=searchable(r.original||r.title+' '+r.detail);
-      return r.travelerOnly||r.cue==='短语'||important.test(content)||keywords.some(t=>content.includes(t));
+      return r.precision==='gist'||r.travelerOnly||r.cue==='短语'||important.test(content)||keywords.some(t=>content.includes(t));
     });
     const directSet=new Set(direct);
     let pool=direct.length>=2?rows.filter(r=>directSet.has(r)||semMeta.has(r)):[...rows];

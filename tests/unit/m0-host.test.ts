@@ -203,6 +203,12 @@ describe('M0 host hardening (st, live-recall, checkpoint, workshop-model, web/ap
       expect(sent.map((b) => b.stream)).toEqual([true, false]);
     }
 
+    // Even a clean EOF after a partial SSE delta is not a completed response.
+    sent.length = 0;
+    handler = () => new Response('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n', { status: 200 });
+    await expect(send()).rejects.toThrow(/提前中断/);
+    expect(sent).toHaveLength(1);
+
     // Mid-stream network error: throw without retrying
     sent.length = 0;
     const enc = new TextEncoder();

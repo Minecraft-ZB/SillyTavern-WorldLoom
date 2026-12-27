@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { demoRaw, load } from './helpers';
+import { CanonEngine } from '../../src/core/runtime/engine';
 import { tick } from './fake';
 import { emptyState, applyRecord } from '../../src/core/domain/reducer';
 import { WorldIndex } from '../../src/core/domain/world-query';
@@ -259,6 +260,11 @@ describe('M17 Module 1: Topic-level BINDING dismissal & anti-pestering', () => {
 
     const eng = engagementView(state, pack);
     const t = tick(1, 9, 30);
+    expect(eng.topicBlocks(state.clock.lo)).toHaveLength(1);
+    const badge = { campaign: () => ({ integration: true }), current: { replay: { state }, index: { pack } } };
+    expect(CanonEngine.prototype.topicBlockCount.call(badge as unknown as CanonEngine))
+      .toBe(eng.topicBlocks(state.clock.lo).length);
+    expect(CanonEngine.prototype.topicBlockCount.call({ campaign: () => null } as unknown as CanonEngine)).toBe(0);
     // Different messenger (union / mira) pushing the SAME event -> BLOCKED!
     expect(eng.blockedBy({ eventId: 'medic-ambush', actors: ['union'] }, t)).toBeTruthy();
     expect(eng.blockedBy({ scopeKind: 'event', scopeRef: 'medic-ambush', actors: ['mira'] }, t)).toBeTruthy();

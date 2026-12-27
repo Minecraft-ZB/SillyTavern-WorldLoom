@@ -5,15 +5,17 @@
 //
 // Strict boundary invariants:
 // - Zero host globals, zero DOM/browser storage imports, 100% deterministic.
-import { validatePack, validatePackText, type LintIssue, type LoadedPack } from '../domain/pack';
+import { validGameplayValue, writeGameplayValue } from './campaign-settings';
+import { validatePack, validatePackText, type LoadedPack } from '../domain/pack';
 import { buildBootstrap } from '../domain/schedule';
+import { withReferenceOnly } from './pack-continuity';
 import { formatTick } from '../domain/time';
 import type { CanonPack, Id, PackEntity } from '../domain/types';
-import { deepClone, EngineError, hashObject, newId, sha256, uniq } from '../domain/util';
+import { deepClone, EngineError, newId, sha256, uniq } from '../domain/util';
 import { sanitizeConvergenceConfig } from '../domain/world-convergence';
 import type { PackLoadOutcome, PackLoadStatus } from './host';
 import { pruneLivingWorldForBranch } from './living-world';
-import { baseKey, earliestChange, interpretationsFor, replay, type ReplayResult } from './replay';
+import { earliestChange, interpretationsFor, replay } from './replay';
 import {
   ENGINE_RELEASE,
   STORAGE_VERSION,
@@ -596,6 +598,17 @@ function looksLikeStNativeJsonl(raw: string): boolean {
   }
 }
 
+// This field is part of existing exports. Preserve field order and coverage.
+function backupChecksum(c: CampaignData) {
+  return sha256(JSON.stringify({
+    sessionId: c.sessionId,
+    branchId: c.branchId,
+    packHash: c.packHash,
+    revision: c.revision,
+    manifestLen: c.manifest.length,
+  }));
+}
+
 export function recognizeCanonFile(rawText: string): RecognizedCanonFile {
   const raw = String(rawText ?? '');
   if (!raw.trim()) {
@@ -731,13 +744,7 @@ export function recognizeCanonFile(rawText: string): RecognizedCanonFile {
       };
     }
     if (typeof obj.contentChecksum === 'string' && obj.contentChecksum) {
-      const check = sha256(JSON.stringify({
-        sessionId: camp.sessionId,
-        branchId: camp.branchId,
-        packHash: camp.packHash,
-        revision: camp.revision,
-        manifestLen: camp.manifest.length,
-      }));
+      const check = backupChecksum(camp);
       if (check !== obj.contentChecksum) {
         return {
           ok: false,
@@ -847,13 +854,7 @@ export function recognizeCanonFile(rawText: string): RecognizedCanonFile {
       };
     }
     if (typeof obj.contentChecksum === 'string' && obj.contentChecksum) {
-      const check = sha256(JSON.stringify({
-        sessionId: camp.sessionId,
-        branchId: camp.branchId,
-        packHash: camp.packHash,
-        revision: camp.revision,
-        manifestLen: camp.manifest.length,
-      }));
+      const check = backupChecksum(camp);
       if (check !== obj.contentChecksum) {
         return {
           ok: false,
@@ -953,13 +954,7 @@ export function buildExportBackupBundle(input: {
     contentHash: e.contentHash,
     role: e.role,
   }));
-  const contentChecksum = sha256(JSON.stringify({
-    sessionId: c.sessionId,
-    branchId: c.branchId,
-    packHash: c.packHash,
-    revision: c.revision,
-    manifestLen: c.manifest.length,
-  }));
+  const contentChecksum = backupChecksum(c);
   const safeSlug = String(chatId || c.sessionId || 'chat').replace(/[^\w.-]+/g, '_').slice(0, 60);
 
   let candidatePack: CanonPack | null = null;
@@ -1792,6 +1787,8 @@ export function mintIndependentForkCampaign(
   delete fork.alignmentVersion;
   delete fork.alignmentReview;
   delete fork.upgradeRollback;
+  delete fork.integrationCache;
+  delete fork.livingWorldCache;
 
   const validIds = new Set(
     matchedEntries
@@ -1823,27 +1820,20 @@ export function mintIndependentForkCampaign(
 /** Extract only portable per-world settings from a backup without copying private story history, ledger, or identity. */
 export function applyPortableSettingsFromBackup(target: CampaignData, donor: CampaignData, now: number): CampaignData {
   const next = deepClone(target);
-  if (donor.pacing !== undefined) next.pacing = donor.pacing;
-  if (donor.livingWorldMode !== undefined) next.livingWorldMode = donor.livingWorldMode;
-  if (donor.hardAnchorPolicy !== undefined) next.hardAnchorPolicy = donor.hardAnchorPolicy;
-  if (donor.nsfwMode !== undefined) next.nsfwMode = donor.nsfwMode;
-  if (donor.worldProfileId !== undefined) next.worldProfileId = donor.worldProfileId;
-  if (donor.worldManual !== undefined) next.worldManual = deepClone(donor.worldManual);
-  if (donor.worldSettings?.overrides?.length) {
-    const loreOnly = donor.worldSettings.overrides.filter((o) => o.kind === 'lore');
-    if (loreOnly.length) {
-      next.worldSettings = {
-        ...(next.worldSettings || {
-          basis: '',
-          at: now,
-          changes: [],
-          overrides: [],
-          additions: [],
-          checked: { lore: 0, entities: 0, events: 0, generic: [] },
-        }),
-        at: now,
-        overrides: deepClone(loreOnly),
-      };
+  // Settings-only import never transfers a campaign's world identity, private notes or plot.
+  for (const [key,value] of [['narrativePacing',donor.pacing], ['livingWorldMode',donor.livingWorldMode],
+    ['hardAnchorPolicy',donor.hardAnchorPolicy]] as const) {
+    if (value !== undefined && validGameplayValue(key,value)) writeGameplayValue(next,key,value);
+  }
+  const sameWorld=(target.worldProfileId || 'default')===(donor.worldProfileId || 'default') && target.packHash===donor.packHash;
+  if (sameWorld && donor.worldSettings?.overrides?.length) {
+    const mutes = donor.worldSettings.overrides.filter(o=>o.kind==='lore' && o.action==='disable');
+    if(mutes.length) {
+      next.worldSettings ??= {basis:'',at:now,changes:[],overrides:[],additions:[],
+        checked:{lore:0,entities:0,events:0,generic:[]}};
+      const seen=new Set(next.worldSettings.overrides.map(o=>JSON.stringify(o)));
+      next.worldSettings.overrides.push(...deepClone(mutes.filter(o=>!seen.has(JSON.stringify(o)))));
+      next.worldSettings.at=now;
     }
   }
   next.configRevisions = [
@@ -1891,7 +1881,7 @@ export function buildPauseResumePreview(input: {
 }): PauseResumePreview {
   const { campaign: c, entries, loadedPack, packOutcome } = input;
   const previewFingerprint = computeImportPreviewFingerprint({
-    rawBackupHash: `resume:${c.sessionId}:${c.branchId}:${c.revision}:${c.saveToken || ''}`,
+    rawBackupHash: `resume:${c.sessionId}:${c.branchId}:${c.revision}:${c.saveToken || ''}:${packOutcome.status}:${loadedPack?.hash ?? '-'}`,
     currentChatId: input.currentChatId,
     currentIntegrity: input.currentIntegrity,
     currentCampaign: c,
@@ -2367,7 +2357,7 @@ export function applyRescueCampaignTransform(input: {
 
   // Remap stored interpretations so non-pack story occurrences, clocks, inner voices, and relations remain replayable while unmapped packEvent dispositions/offscreenBasis are cleanly archived
   const nextInterps: Record<string, Interpretation[]> = {};
-  for (const [k, rawList] of Object.entries(next.interpretations || {})) {
+  for (const k of Object.keys(next.interpretations || {})) {
     const list = interpretationsFor(next.interpretations, k);
     const transformed: Interpretation[] = list.map((interp) => {
       const cp = deepClone(interp);
@@ -2459,7 +2449,10 @@ export function applyRescueCampaignTransform(input: {
     ...next.binding,
     startTick: clampedStart,
   };
-  next.bootstrapRecords = buildBootstrap(targetPack, clampedStart).records;
+  // A same-work repair can restore the timetable, but cannot turn imported
+  // reference material into lived history. IDs do not transfer across works.
+  if (mappingPreview.oldPackId !== targetPack.pack.pack_id) delete next.referenceOnlyEventIds;
+  next.bootstrapRecords = buildBootstrap(withReferenceOnly(targetPack,next.referenceOnlyEventIds), clampedStart).records;
   next.packHash = targetPack.hash;
   next.packVersion = targetPack.pack.pack_version;
   if (targetPackRef) {

@@ -86,7 +86,7 @@ describe('membership in the panel and the timeline window', () => {
     x.host.persona = () => ({ name: 'Ash', description: 'Relation to the Council: bad.' });
     x.model.on('profile', null, { player: { name: 'Ash', aliases: [], summary: 'a dock worker', public_identity: '' }, affiliations: [], places: [], resources: [], goals: [], relationships: [{ name: 'The Council', existing_id: 'council', relation: 'bad blood', basis: 'persona_stated' }], knowers: [], uncertain: [] });
     await x.engine.bind(membersPack(), { startTick: tick(1, 9, 0), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('You look around. [L2]');
     expect(await x.engine.runOperation('normal')).toBe(true);
@@ -133,7 +133,7 @@ describe('lorebook background for the Persona', () => {
     x.host.persona = () => ({ name: 'Ash', description: 'Relation to COUNCIL: bad.' });
     x.host.lore = { entries: async () => book, appliesOverrides: false };
     await x.engine.bind(membersPack(), { startTick: tick(1, 9, 0), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('You look around. [L1]');
     expect(await x.engine.runOperation('normal')).toBe(true);

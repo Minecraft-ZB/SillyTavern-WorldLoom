@@ -911,10 +911,10 @@ describe('M28.10: Character peek card projection', () => {
     expect(peekBlind.statusSummary).toBe('神色从容但保持戒备');
 
     // Clothing & equipment vs carried items + wallets
-    expect(peekBlind.wornAndEquipped.map((x) => x.name)).toEqual(['怀表链', '防雨短靴']);
+    expect(peekBlind.wornAndEquipped.map((x) => x.name)).toEqual([]);
     expect(peekBlind.outfitNotes).toContain('深灰呢子长风衣、黑框眼镜');
-    expect(peekBlind.carriedItems.map((x) => x.name)).toEqual(['黄铜放大镜', '旧折页地图']);
-    expect(peekBlind.wallets).toEqual([{ name: '书店钱匣', amount: '240.50', currency: '银币' }]);
+    expect(peekBlind.carriedItems.map((x) => x.name)).toEqual([]);
+    expect(peekBlind.wallets).toEqual([]);
 
     // Relation to player: address + bond + sees + together (ZERO affinity numbers)
     expect(peekBlind.relationToPlayer?.bond).toBe('默契搭档');
@@ -958,6 +958,9 @@ describe('M28.10: Character peek card projection', () => {
       nowTick: 660,
       spoilers: true,
     });
+    expect(peekSpoiler.wornAndEquipped.map((x) => x.name)).toEqual(['怀表链', '防雨短靴']);
+    expect(peekSpoiler.carriedItems.map((x) => x.name)).toEqual(['黄铜放大镜', '旧折页地图']);
+    expect(peekSpoiler.wallets).toEqual([{ name: '书店钱匣', amount: '240.50', currency: '银币' }]);
     expect(peekSpoiler.publicUpdate?.goal).toContain('失踪清单');
     const spoilerHtml = renderCharacterPeekHtml(peekSpoiler, { spoilers: true, thoughtsRevealed: false });
     expect(spoilerHtml).not.toContain('点击偷看心里话（含内心盘算）');
@@ -1046,17 +1049,22 @@ describe('M28.10: mountOverview interactive HUD, zero LLM calls, zero state muta
     const peekEl = root.querySelector('[data-peek]')!;
     expect(peekEl.hidden).toBe(false);
     expect(peekEl.querySelector('[data-peek-name]')!.textContent).toBe('陆沉');
-    expect(peekEl.innerHTML).toContain('怀表链');
+    expect(peekEl.innerHTML).not.toContain('怀表链');
     expect(peekEl.innerHTML).toContain('深灰呢子长风衣');
-    expect(peekEl.innerHTML).toContain('黄铜放大镜');
-    expect(peekEl.innerHTML).toContain('240.50');
+    expect(peekEl.innerHTML).not.toContain('黄铜放大镜');
+    expect(peekEl.innerHTML).not.toContain('240.50');
     expect(peekEl.innerHTML).toContain('点击偷看心里话（含内心盘算）');
     expect(peekEl.innerHTML).not.toContain('地下室暗格');
 
     // Clicking reveal button expands inner thoughts in place
+    const drawerBody = peekEl.querySelector('.co-peek-body');
+    const section = peekEl.querySelector('[data-peek-thoughts]')!;
     peekEl.querySelector('[data-peek-reveal]')!.click();
-    expect(peekEl.innerHTML).toContain('地下室暗格');
-    expect(peekEl.innerHTML).toContain('千万别现在提起那枚失踪的铜钥匙');
+    expect(peekEl.querySelector('.co-peek-body')).toBe(drawerBody);
+    expect(section.innerHTML).toContain('地下室暗格');
+    expect(section.innerHTML).toContain('千万别现在提起那枚失踪的铜钥匙');
+    section.querySelector('[data-peek-hide-thoughts]')!.click();
+    expect(section.innerHTML).not.toContain('地下室暗格');
 
     // Clicking bottom full-profile button jumps to Worldline -> nature filtered by character name
     peekEl.querySelector('[data-peek-worldline]')!.click();

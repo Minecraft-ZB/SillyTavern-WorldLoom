@@ -33,7 +33,7 @@ describe('requests laid out for the prompt cache', () => {
     const x = makeEngine();
     x.model.on('foreknow', null, { judgements: [{ id: 'k1', knows: false, how: 'chance' }] });
     await x.engine.bind(demo, { startTick: tick(1, 8, 30), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     for (const [u, d] of [['I look around.', 'Quiet morning. [CO2a]'], ['I walk with Mira.', 'Mira walks beside me. [CO2b]'], ['We keep walking.', 'The road goes on. [CO2c]']]) {
       x.host.addUser(u);
       x.model.draft(d);

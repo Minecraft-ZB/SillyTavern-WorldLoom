@@ -1,7 +1,7 @@
 import {activeKeys} from './unlock';
 // Controller-owned retrieval (causal OR mentioned, plus scene/entity constraints) and the
 // bounded GM context packet. The model receives record CONTENT, never bare ids.
-import type { HardAnchorPolicy, Id, MindProfile, NatureVersion, PackEvent, PerceiveKind, RelationView } from '../domain/types';
+import type { HardAnchorPolicy, Id, MindProfile, NatureVersion, PackEvent, PerceiveKind } from '../domain/types';
 import { effectiveClassification } from '../domain/causal-erosion';
 import type { LoadedPack } from '../domain/pack';
 import { pairKey } from '../domain/pack';
@@ -9,8 +9,10 @@ import { addressLine } from '../domain/address';
 import { aspectReader } from '../domain/aspects';
 import { WorldIndex, type HistoryRecordView, type EntityStateView, type CanonStatusView } from '../domain/world-query';
 import { eventTimeText, formatStoryTime, formatTick, startsText, toTick } from '../domain/time';
+import { routeNote, routeObstacles } from '../domain/branch-continuity';
 import { causeOf, pendingHard, upcomingRoute } from '../domain/schedule';
 import { summaryLines } from '../domain/summary';
+import { actorMemory, memoryForScene, memoryCategory } from './actor-memory';
 import { evalCondition, factAt, resolveSchedulesAt, triLabel } from '../domain/reducer';
 import { statusesOf } from '../combat';
 import { EngineError, epistemicContextLabel, sceneRoot, sha256 } from '../domain/util';
@@ -91,6 +93,7 @@ function sharedHistory(index: WorldIndex, spec: RetrievalSpec): Id[] {
   const faces = new Set((spec.presentIds || []).filter(id => id !== index.playerId && index.entityKind(id) === 'person'));
   if (faces.size < 2 || faces.size > 8) return [];
   const hits = [];
+  const view = actorMemory(index,spec.checkpointTick);
   const pool = new Set([...faces].flatMap(id => index.occurrencesForEntity(id)));
   for (const id of pool) {
     const o = index.state.occurrences.get(id);
@@ -98,6 +101,13 @@ function sharedHistory(index: WorldIndex, spec: RetrievalSpec): Id[] {
       || (o.channel && o.channel !== 'in_person') || (o.origin !== 'player' && o.origin !== 'gm')) continue;
     // Affected people may have been absent. Require actual participation.
     if (new Set(o.actors.filter(id => faces.has(id))).size < 2) continue;
+    // Supplemental group reminders need a common audience. Public legacy
+    // meetings without knowers stay historical, never personal testimony.
+    if (o.visibility.knower_ids.length && [...faces].some(id=>view.read(id,o)?.level!=='detail')) continue;
+    const parent = index.state.recordById.get(o.recordId);
+    if (parent?.visibility.mode==='secret' || (parent?.visibility.mode==='restricted' &&
+        (!index.playerId || !parent.visibility.knower_ids.includes(index.playerId) ||
+        [...faces].some(id=>!parent.visibility.knower_ids.includes(id))))) continue;
     if (o.visibility.mode !== 'public') {
       const known = new Set(o.visibility.knower_ids);
       if (o.visibility.mode !== 'restricted' || !index.playerId || !known.has(index.playerId)
@@ -105,7 +115,7 @@ function sharedHistory(index: WorldIndex, spec: RetrievalSpec): Id[] {
     }
     hits.push({ id: o.occurrenceId, tick: o.time.lo, seq: o.seq, causes: o.causes,
       meeting: /相见|重逢|会面|初次见面|和解|相认|重聚|告别|reuni(?:on|ted)|reconcil|first met/i.test(o.title),
-      promise: /约定|承诺|答应|托付|约好|许诺|promis|agreed/i.test(o.title + ' ' + o.account) });
+      promise: memoryCategory(o.title)==='promise' });
   }
   hits.sort((a, b) => b.tick - a.tick || b.seq - a.seq);
   const meeting = hits.find(x => x.meeting);
@@ -324,6 +334,7 @@ export interface PacketInput {
   worldSchedule?: WorldSchedulePlan | null;
   /** M28: true when building context for NPC private mind planning (physically excludes travelerMemory & absenceFog). */
   forNpcMindPlan?: boolean;
+  memoryAudience?: Id[];
   /** M28: traveler private memory carry-over block (appended to tail of required[] in GM mode only). */
   travelerMemory?: string;
   /** M28: future-jump absence fog block (appended to tail of required[] in GM mode only). */
@@ -354,7 +365,7 @@ const clip = (s: string) => (s.length > 160 ? s.slice(0, 157) + '…' : s);
 export const START_SOON_MINUTES = 120;
 const minutesAway = (m: number) => (m >= 1440 ? `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 
-function histLine(h: HistoryRecordView, triggers: Set<string> | undefined, compact: boolean): string {
+function histLine(h: HistoryRecordView, compact: boolean): string {
   const acc = compact && h.account.length > 220 ? h.account.slice(0, 217) + '…' : h.account;
   const parts = [`- [${h.occurrenceId}] ${h.time} — ${h.title}: ${acc}`];
   if (h.actors.length) parts.push(`  actors: ${h.actors.join(', ')}`);
@@ -368,7 +379,7 @@ function histLine(h: HistoryRecordView, triggers: Set<string> | undefined, compa
 }
 
 /** One block for several retrieved beats of the same scene (scene grouping): shared metadata once. */
-function sceneHistLine(hs: HistoryRecordView[], triggers: (Set<string> | undefined)[], compact: boolean): string {
+function sceneHistLine(hs: HistoryRecordView[], compact: boolean): string {
   const ids = new Set(hs.map((h) => h.occurrenceId));
   const all = <T,>(f: (h: HistoryRecordView) => T[]) => [...new Set(hs.flatMap(f))];
   const parts = [`- [${hs.map((h) => h.occurrenceId).join(', ')}] one scene, ${hs[0].time} → ${hs[hs.length - 1].time} — ${hs[0].title}:`];
@@ -755,6 +766,7 @@ const protectedEvent = /承诺|答应|约定|发誓|誓言|保证|禁止|绝不|
 // source record. Those can name an earlier conversation with a smaller audience.
 function packetHistory(inp: PacketInput, id: Id): HistoryRecordView {
   const h = inp.index.historyView(id, inp.origin)!;
+  if (inp.forNpcMindPlan) return {...h,causes:[],consequences:[],laterChanges:[],evidence:[]};
   if (!inp.retrieval.sharedOnly?.has(id)) return h;
   return { ...h, account: clip(h.account), causes: [], consequences: [], laterChanges: [], evidence: [] };
 }
@@ -1046,14 +1058,17 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   // in the stable prefix ahead of turn-varying sections for higher upstream KV / Prompt Cache hits.
   // Auxiliary recall must not displace mandatory context in the compact retry
   // or pass private player memories to another character's planning call.
+  const memory = !inp.review && index.state.occurrences.size ? memoryForScene(index,checkpointTick,
+    inp.memoryAudience ?? inp.present ?? [],inp.playerScope[0]?.slice(0,1000) || '') : null;
   const occIds = [...retrieval.occurrences.keys()].filter((id) => index.state.occurrences.has(id)
+    && (!inp.forNpcMindPlan || !memory || memory.safeForGroup(index.state.occurrences.get(id)!))
     && !isOccVeiledInFog(id) && !((compact || inp.forNpcMindPlan) && retrieval.sharedOnly?.has(id)));
   occIds.sort((a, b) => index.state.occurrences.get(a)!.time.lo - index.state.occurrences.get(b)!.time.lo);
   const groups = new Map<string, string[]>();
   for (const id of occIds) { const root = sceneRoot(index.state.occurrences, id); groups.set(root, [...(groups.get(root) || []), id]); }
   const hist = [...groups.values()].map((ids) => ids.length === 1
-    ? histLine(packetHistory(inp, ids[0]), retrieval.occurrences.get(ids[0]), compact)
-    : sceneHistLine(ids.map((id) => packetHistory(inp, id)), ids.map((id) => retrieval.occurrences.get(id)), compact));
+    ? histLine(packetHistory(inp, ids[0]), compact)
+    : sceneHistLine(ids.map((id) => packetHistory(inp, id)), compact));
   const projected=inp.historyPlan && !compact ? projectHistory(inp,groups,hist) : undefined;
   const historySection='ACTUAL HISTORY (retrieved because causally relevant OR mentioned; actually happened in this branch):\n' + (hist.length ? (projected?.lines??hist).join('\n') : '- (no matching actual occurrences)');
 
@@ -1082,6 +1097,8 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   required.push(clockSection);
   if (inp.leap && !inp.review) required.push(inp.leap);
   required.push(historySection);
+  const recollections = memory?.guide(occIds,!!inp.forNpcMindPlan,compact);
+  if (recollections) optional.push(recollections);
   // Entity state (kept immediately after ACTUAL HISTORY for consumers slicing between the two headers)
   const ents = [...retrieval.entities.keys()].filter((id) => index.entityExists(id));
   const views = ents.map((id) => index.entityState(id, { tick: checkpointTick }));
@@ -1112,6 +1129,8 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   // is told what begins if its story time gets there (not a reason to steer toward them).
   // A time jump the player asked for ("睡到明天早上") reaches further: everything starting before its target.
   const jump = Math.max(0, (inp.timeJumpTo ?? checkpointTick) - checkpointTick);
+  const premise = (event: PackEvent, lo: number, hi: number) =>
+    routeNote(pack, index.state, routeObstacles(pack, index.state, event, lo, hi, checkpointTick), checkpointTick);
   const startingCap = jump > START_SOON_MINUTES ? 10 : 6;
   const starting = mwPlan && mwConv
     ? prioritizeMultiWorldItems(
@@ -1127,7 +1146,16 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
     const head = jump > START_SOON_MINUTES
       ? `CANON EVENTS ABOUT TO START — the player's message jumps story time to ${formatTick(inp.timeJumpTo!, inp.origin)}; these start before then (NOT happened yet). Each begins at its time during the jump — the world does not wait: reflect the ones the player character would witness, be woken or interrupted by, or plausibly hear about; the others happen out of sight and you do not mention them. Keep the jump the player asked for: do not cut it short or stretch it to reach or avoid an event; how far their original routes bind depends on their class (rule below)`
       : `CANON EVENTS ABOUT TO START (within ${START_SOON_MINUTES / 60} hours of story time; NOT happened yet). If the story time of your reply reaches an event's start, it begins then — the world does not wait: show its start where the player character is present or would plausibly notice; otherwise it begins out of sight and you do not mention it. Do not speed up or slow down time to reach or avoid it; how far its original route binds depends on its class (rule below)`;
-    required.push(`${head}:\n` + starting.map((u) => `- ${u.event.title} [${u.event.id}] (${effectiveClassification(pack, index.state, u.event.id, policy, checkpointTick)}) ${startsText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)}${exactOf(pack, u.event.id) ? ` (in ${minutesAway(u.lo - checkpointTick)})` : ''}: ${causeOf(u.event)}${castLine(u.event, index, checkpointTick, inp.origin)}`).join('\n'));
+    const lines = starting.map(u => {
+      const issue = premise(u.event, u.lo, u.hi);
+      const info = issue || (causeOf(u.event) + castLine(u.event, index, checkpointTick, inp.origin));
+      const starts = startsText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin);
+      const frame = afterNote(pack, index.state, u.event.id) + eventFrameTag(pack, u.event.id, u.lo);
+      const eta = exactOf(pack, u.event.id) ? ` (in ${minutesAway(u.lo - checkpointTick)})` : '';
+      return `- ${u.event.title} [${u.event.id}] (${effectiveClassification(pack, index.state, u.event.id, policy, checkpointTick)}) ${starts}${frame}${eta}: ${info}`;
+    });
+    const exceptions = lines.some(l => l.includes('BRANCH CONFLICT')) ? ' EXCEPTION: Do not start entries flagged BRANCH CONFLICT on the clock alone.' : '';
+    required.push(`${head}${exceptions}:\n` + lines.join('\n'));
   }
   // Canon events the story has started but not finished: always shown, whether or not the latest messages name them.
   const rawUnderWay = underWayEvents(index, checkpointTick, policy);
@@ -1140,7 +1168,7 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
         4,
       )
     : rawUnderWay;
-  if (underWay.length) required.push('CANON EVENTS UNDER WAY in this branch (started in the story, result NOT settled yet; continue from where they stand; how far the original route binds depends on the class — rule below):\n' + underWay.map((u) => `- ${u.title} [${u.id}] (${u.cls}; window ${formatTick(u.lo, inp.origin)} – ${formatTick(u.hi, inp.origin)}${eventFrameTag(pack, u.id, checkpointTick)}): so far — ${u.beats.join(' → ')}. ${routeLabel(u.cls)}:${routeText(index.pack.events.get(u.id), u.summary, presentAt(index, u.id, checkpointTick), /^zh/i.test(index.pack.pack.language))}${whyLine(index.pack.events.get(u.id), index)}${castLine(index.pack.events.get(u.id), index, checkpointTick, inp.origin)}`).join('\n'));
+  if (underWay.length) required.push('CANON EVENTS UNDER WAY in this branch (started in the story, result NOT settled yet; continue from where they stand; how far the original route binds depends on the class — rule below):\n' + underWay.map((u) => `- ${u.title} [${u.id}] (${u.cls}; window ${formatTick(u.lo, inp.origin)} – ${formatTick(u.hi, inp.origin)}${eventFrameTag(pack, u.id, checkpointTick)}): so far — ${u.beats.join(' → ')}. ${premise(pack.events.get(u.id)!, u.lo, u.hi) || (routeLabel(u.cls) + ':' + routeText(index.pack.events.get(u.id), u.summary, presentAt(index, u.id, checkpointTick), /^zh/i.test(index.pack.pack.language)) + whyLine(index.pack.events.get(u.id), index) + castLine(index.pack.events.get(u.id), index, checkpointTick, inp.origin))}`).join('\n'));
   // Hard obligations
   const allHard = pendingHard(pack, index.state, policy, checkpointTick);
   const hard = mwPlan && mwConv
@@ -1158,7 +1186,7 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   // Plan
   if (inp.plan) {
     const ready = inp.plan.steps.filter((s) => s.status === 'ready' || s.status === 'proposed').slice(0, 6);
-    if (ready.length) required.push('PROPOSED ACTIONS (intentions, NOT accomplished; NPCs know only what they plausibly know; if the user\'s message skips past a window, that action happened off-screen during the skip):\n' + ready.map((s) => `- [${s.step_id}] ${formatTick(s.earliest)}–${formatTick(s.latest)} ${s.actors.map((a) => index.entityName(a)).join(', ')}: ${s.action} (${s.means}; ${s.visibility})`).join('\n'));
+    if (ready.length) required.push('PROPOSED ACTIONS (intentions, NOT accomplished; NPCs know only what they plausibly know; passing a time window alone does NOT complete any action or promise; rely on verified outcomes only):\n' + ready.map((s) => `- [${s.step_id}] ${formatTick(s.earliest)}–${formatTick(s.latest)} ${s.actors.map((a) => index.entityName(a)).join(', ')}: ${s.action} (${s.means}; ${s.visibility})`).join('\n'));
   }
   if (inp.stagedNotes.length) required.push('STAGED THIS OPERATION (validated but uncommitted):\n' + inp.stagedNotes.map((s) => '- ' + s).join('\n'));
   // Knowledge boundaries & epistemic source channels
@@ -1208,7 +1236,7 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   const openEvents = mwPlan && mwConv
     ? prioritizeMultiWorldItems(openEventsPool, (t) => t.id, mwPlan, mwConv, 4)
     : openEventsPool.slice(0, 4);
-  const open = openEvents.map((t) => { const e = pack.events.get(t.id)!; const cls = effectiveClassification(pack, index.state, e.id, policy, checkpointTick); return `- ${e.title} (${cls}; ${formatTick(t.lo, inp.origin)} – ${formatTick(t.hi, inp.origin)}${afterNote(pack, index.state, e.id)}${eventFrameTag(pack, e.id, checkpointTick)}): ${e.summary.length > 160 ? e.summary.slice(0, 157) + '…' : e.summary}${whyLine(e, index)}${castLine(e, index, checkpointTick, inp.origin)}`; });
+  const open = openEvents.map((t) => { const e = pack.events.get(t.id)!; const cls = effectiveClassification(pack, index.state, e.id, policy, checkpointTick); return `- ${e.title} (${cls}; ${formatTick(t.lo, inp.origin)} – ${formatTick(t.hi, inp.origin)}${afterNote(pack, index.state, e.id)}${eventFrameTag(pack, e.id, checkpointTick)}): ${premise(e, t.lo, t.hi) || ((e.summary.length > 160 ? e.summary.slice(0, 157) + '…' : e.summary) + whyLine(e, index) + castLine(e, index, checkpointTick, inp.origin))}`; });
   const soonRaw = mwPlan && mwConv
     ? prioritizeMultiWorldItems(
         upcomingRoute(pack, index.state, checkpointTick, 24 * 60, Math.max(48, pack.events.size), policy)
@@ -1219,7 +1247,7 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
         6,
       )
     : upcomingRoute(pack, index.state, checkpointTick, 24 * 60, 6, policy).filter((u) => !starting.some((x) => x.event.id === u.event.id));
-  const soon = soonRaw.map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)} ${u.event.title}: ${causeOf(u.event)}`);
+  const soon = soonRaw.map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)} ${u.event.title}: ${premise(u.event, u.lo, u.hi) || causeOf(u.event)}`);
   if (soon.length) optional.push('WHERE OTHER CHARACTERS STAND (background only; from the original story of the next 24 hours; what these characters currently know, want and are doing — NOT what must happen). Use it only so that characters act on their own knowledge and motives: nobody notices, learns or pursues something earlier than this implies. Do not steer toward these events or foreshadow them (a WORLD REACTION given above is the one way the world may reach the player, and the COMPANIONS section says how the people with the player handle theirs); the player may change them, and actual play wins over this:\n' + soon.join('\n'));
   // An event in its window with a cast says who is there right now: never dropped for budget.
   const openCast = openEvents.some((t) => pack.events.get(t.id)!.cast?.length);

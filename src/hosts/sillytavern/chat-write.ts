@@ -1,4 +1,13 @@
-import type { PinnedSaveTarget } from '../../core';
+import { sha256, type PinnedSaveTarget } from '../../core';
+
+// Match the host's physical file. Optional memory support, session/branch ids,
+// pause state and rotating integrity values must never split one writer lock.
+export function chatWriteKey(target: PinnedSaveTarget): string | null {
+  const file = (target.fileName || target.chatId || '').replace(/\.jsonl$/i, '');
+  const folder = (target.avatar || '').replace(/\.[^.]+$/, '') || target.chName;
+  if (!file || !folder || !target.chatId || file !== target.chatId.replace(/\.jsonl$/i, '')) return null;
+  return sha256(JSON.stringify(['chat-file-v1', folder, file]));
+}
 
 /** Only count writes to this host and the pinned file. Compressed full saves have
  * no inspectable envelope, so the response and independent read-back still have to agree. */

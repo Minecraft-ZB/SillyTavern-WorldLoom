@@ -1,3 +1,4 @@
+import {checkWorkShape,WorkshopIssue} from './workshop-reply';
 import { clean } from './monitor-model';
 import { replacement, type Library, type Sheet, type Edit } from './workshop-data';
 import type {assetInquiry} from './workshop-assets';
@@ -83,7 +84,7 @@ export async function consult(sheets:Library,wish:string,selected:string[],histo
     let obj;
     try{obj=JSON.parse(output.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));}catch{throw Error('模型答复格式错误，没有生成可执行的改动。');}
     if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('模型返回内容为空');
-    if((obj.read?.length||obj.search?.length)&&(obj.answer!=null||obj.edits?.length))throw Error('模型同时请求查阅和结束查询，已停止，未生成提案。');
+    checkWorkShape(obj);
     if(obj.edits!=null&&typeof obj.answer!=='string')throw Error('提案缺少答复或说明，未写入。');
     if(typeof obj.answer==='string'){
       if(!obj.answer.trim())throw Error('模型没有提供有效答复，未生成提案。');
@@ -120,10 +121,10 @@ export async function consult(sheets:Library,wish:string,selected:string[],histo
       hits.push({q:clean(q),total:result.total,items:result.rows.map(s=>({id:s.id,title:clean(s.title).slice(0,90),group:s.group}))});
     }
     const reads=Array.isArray(obj.read)?obj.read.slice(0,4).filter((r:Read)=>first('read',r?.id,r?.field||'',finite(r?.start))).map(read):[];
-    if(!hits.length&&!reads.length&&(obj.search?.length||obj.read?.length))throw Error('模型重复查阅相同资料，已停止本次查询，没有继续计费请求。');
+    if(!hits.length&&!reads.length&&(obj.search?.length||obj.read?.length))throw new WorkshopIssue('repeated');
     if(!hits.length&&!reads.length)throw Error('模型没有提供答案或有效的查阅请求');
     progress('搜索 '+hits.length+' 次 · 打开 '+reads.length+' 项资料');
     chain.push({hits,reads});
   }
-  throw Error('已达到单次查询上限，请指定具体的人物、楼层或资料后继续。');
+  throw new WorkshopIssue('ceiling');
 }

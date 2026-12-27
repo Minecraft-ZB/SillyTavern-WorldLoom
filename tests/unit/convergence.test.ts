@@ -17,7 +17,7 @@ const has = (s: string) => (i: any) => JSON.stringify(i).includes(s);
 async function setup(start = tick(1, 9, 30), raw = demo) {
   const x = makeEngine();
   await x.engine.bind(raw, { startTick: start, mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: ReturnType<typeof makeEngine>, user: string, draft: string, evalPatch: any = {}) {
@@ -421,7 +421,8 @@ describe('convergence', () => {
     await turn(x, 'I look.', 'Nothing. [K1]', {});
     expect(x.model.tasks('extract_user').every((c) => !JSON.stringify(c.input).includes('move toward'))).toBe(true);
     const ctx = x.model.tasks('draft').slice(-1)[0].input.engineContext as string;
-    expect(ctx).toMatch(/PROPOSED ACTIONS \(intentions, NOT accomplished; NPCs know only what they plausibly know; if the user's message skips past a window, that action happened off-screen during the skip\)/);
+    expect(ctx).toMatch(/PROPOSED ACTIONS \(intentions, NOT accomplished; NPCs know only what they plausibly know; passing a time window alone does NOT complete any action or promise; rely on verified outcomes only\)/);
+    expect(ctx).not.toContain('that action happened off-screen during the skip');
   });
 });
 

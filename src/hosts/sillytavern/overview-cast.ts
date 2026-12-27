@@ -150,6 +150,8 @@ export interface CharacterPeekData {
 }
 
 export interface PlayerGearSummary {
+  /** Subset without the worn items already counted in the asset ledger. */
+  inferredEquipment?: string[];
   outfit: string[];
   equipment: string[];
   carried: string[];
@@ -305,6 +307,7 @@ export function resolveCurrentLocation(
   campaign: Pick<CampaignData, 'manifest'>,
   replay: { applied: ReadonlyArray<{ index?: number; key: string; interp: { role?: string; flashback?: boolean; places?: string[] } }> },
   index: { entityName(id: string): string },
+  allowed?: (id: string) => boolean,
 ): OverviewLocation {
   const manifestKeys = new Set<string>(
     (campaign.manifest || []).filter((m) => m && m.role === 'gm').map((m) => baseKey(m)),
@@ -357,7 +360,7 @@ export function resolveCurrentLocation(
     const trimmed = raw.trim();
     if (!trimmed) continue;
     const cid = normalizePersonId(index, trimmed);
-    if (seenIds.has(cid)) continue;
+    if (seenIds.has(cid) || (allowed && !allowed(cid))) continue;
     seenIds.add(cid);
     const resolved = safeEntityName(index, cid);
     if (!resolved || seenNames.has(resolved)) continue;
@@ -634,7 +637,7 @@ function resolveVisibleSchedules(
   if (!replayState || !Array.isArray(replayState.schedules) || !replayState.schedules.length) {
     return { active: [], upcoming: [], recentlyEnded: [] };
   }
-  const raw = resolveSchedulesAt(replayState, nowTick);
+  const raw = resolveSchedulesAt(index?.state?.schedules?.length ? index.state : replayState, nowTick);
   if (spoilers) return raw;
   const visible = (s: ScheduledDuty): boolean => {
     if (!s.recordId) return true;
@@ -852,6 +855,7 @@ export function buildOffscreenCast(
   nowTick: number,
   spoilers: boolean,
   indirectCast?: readonly OverviewIndirectPersonChip[],
+  directory?: ReturnType<typeof entityDirectory>,
 ): { items: OverviewOffscreenPerson[]; total: number; agendas: Map<string, PersonalAgenda> } {
   const agendas = collectReducedAgendas(campaign, replay, index, nowTick);
   const pSet = playerIdSet(index, player);
@@ -886,7 +890,7 @@ export function buildOffscreenCast(
   // 1) Blind-safe entityDirectory (already enforces playerVisible, gate_*, privateCommits & anonymous shielding)
   let dir: ReturnType<typeof entityDirectory> | null = null;
   try {
-    dir = entityDirectory(index, spoilers, player);
+    dir = directory ?? entityDirectory(index, spoilers, player);
     if (dir?.appearances) {
       for (const [id, seen] of dir.appearances.entries()) {
         if (!spoilers && !dir.allowed(id)) continue;
@@ -1142,9 +1146,10 @@ export function buildCharacterPeekData(opts: {
   const statusSummary = extractCompactStatus(snap, replay?.state, index, entityId, agenda, nowTick, spoilers, player, scheduleCtx, 36) || '暂无异常状态记录';
 
   // 2) Clothing / equipment + carried items + wallets from assetState(campaign)
+  const privateLedger=spoilers||!!player&&entityId===player;
   const fullAssets = opts.assets ?? assetState(campaign);
   const byId = new Map(fullAssets.items.map((x) => [x.id, x]));
-  const held = fullAssets.items.filter((x) => x.kind !== 'property' && holdingMatchesEntity(index, x.holder, entityId));
+  const held = fullAssets.items.filter((x) => privateLedger&&x.kind !== 'property' && holdingMatchesEntity(index, x.holder, entityId));
 
   const wornAndEquipped: CharacterPeekItem[] = [];
   const carriedItems: CharacterPeekItem[] = [];
@@ -1192,7 +1197,7 @@ export function buildCharacterPeekData(opts: {
   }
 
   const wallets: CharacterPeekWallet[] = fullAssets.accounts
-    .filter((a) => holdingMatchesEntity(index, a.owner, entityId))
+    .filter((a) => privateLedger&&holdingMatchesEntity(index, a.owner, entityId))
     .map((a) => ({
       name: a.name,
       amount: formatMoney(a.cents),
@@ -1284,7 +1289,10 @@ export function buildCharacterPeekData(opts: {
     : null;
 
   // 6) M28.15: Worldbook temporal / mutual-exclusion variant selector (0-cost in-memory match)
-  const loreVariant = matchLoreVariantForCharacter(opts.loreVariantGroups, campaign, index, entityId, name);
+  const variant=matchLoreVariantForCharacter(opts.loreVariantGroups,campaign,index,entityId,name);
+  const loreVariant=spoilers||!variant?variant:{...variant,book:'本局世界书',characterName:name,
+    reason:'盲玩隐藏真实形态名和匹配依据，仍可按编号切换。',
+    options:variant.options.map((o,i)=>({...o,title:'形态 '+(i+1),label:'形态 '+(i+1)}))};
 
   return {
     entityId,
@@ -1347,6 +1355,8 @@ export function buildPlayerGearSummary(opts: {
       if (bare) equipKeys.add(bare);
     }
   }
+  const registeredCount = equipment.length;
+  for (const it of opts.bagItems || []) equipKeys.add(normalizeGearDedupKey(it.name));
   for (const eq of collectVisibleFactValues(
     snap, opts.replay?.state, opts.index, entityId, EQUIPMENT_FACT_PREDICATE_RE, opts.nowTick, opts.spoilers, opts.playerId, true,
   )) {
@@ -1377,5 +1387,5 @@ export function buildPlayerGearSummary(opts: {
   }
 
   const hasAny = outfit.length > 0 || equipment.length > 0 || carried.length > 0;
-  return { outfit, equipment, carried, hasAny };
+  return { outfit, equipment, inferredEquipment: equipment.slice(registeredCount), carried, hasAny };
 }

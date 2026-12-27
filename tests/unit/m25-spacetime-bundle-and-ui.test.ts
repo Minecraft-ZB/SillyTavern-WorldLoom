@@ -388,8 +388,12 @@ describe('M25 bundle isolation & GraphPanel 3D Spacetime integration', () => {
 
     const indexJs = readFileSync(indexPath, 'utf8');
     expect(indexJs).not.toMatch(/\bWebGLRenderer\b|\bCatmullRomCurve3\b|\bOctahedronGeometry\b/);
-    expect(indexJs).toContain('2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea');
-    expect(indexJs).toContain('8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721');
+    // Pin the asset rules independently. M30.4-b changed only the job fee ledger in
+    // jobs.mjs and job-models.mjs. Do not print a multi-megabyte bundle on mismatch.
+    const assets='2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea';
+    const server='6073506d0d0283a5145bc09c525ee9d3799d58194ae818b0386b72af60566e45';
+    expect(indexJs.includes(assets),'asset rule hash in browser entry').toBe(true);
+    expect(indexJs.includes(server),'server rule hash in browser entry').toBe(true);
   });
 
   it('persists spacetime3d view with 0 startup lazy-load, reuses scene cache across switches, and safely falls back on context loss', async () => {

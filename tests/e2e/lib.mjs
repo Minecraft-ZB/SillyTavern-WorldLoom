@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(process.env.PLAYWRIGHT_PATH || 'C:/Users/agent/e2e-tools/package.json');
 // the tools folder may hold canon-playwright.cjs: Playwright with the browser under a process name of its own, so that
 // another project's clean-up stopping every chrome-headless-shell by name does not close these tests' browser
-const { chromium } = (() => { try { return require('./canon-playwright.cjs'); } catch { return require('playwright'); } })();
+export const { chromium } = (() => { try { return require('./canon-playwright.cjs'); } catch { return require('playwright'); } })();
 
 export const ST_URL = process.env.ST_URL || 'http://127.0.0.1:8000';
 export const MOCK_URL = process.env.MOCK_URL || 'http://127.0.0.1:5555';
@@ -30,6 +30,21 @@ export async function launch() {
   page.on('pageerror', (e) => consoleLines.push(`[pageerror] ${e.message}`));
   page.on('dialog', (d) => d.accept());
   return { browser, context, page, consoleLines };
+}
+
+// New disposable Luker profiles can show two consecutive onboarding cards after chat selection.
+export async function dismissLukerOnboarding(page) {
+  const welcome = page.locator('dialog[open].popup').filter({hasText: /欢迎来到 Luker|Welcome to Luker/});
+  if (await welcome.isVisible()) {
+    await welcome.locator('.popup-button-ok').click();
+    await sleep(650);
+  }
+  for (let i = 0; i < 3; i++) {
+    const skip = page.locator('.lw-onb-backdrop .lw-btn.is-ghost:visible').first();
+    if (!await skip.isVisible()) break;
+    await skip.click();
+    await sleep(500);
+  }
 }
 
 export async function openST(page) {
@@ -96,7 +111,7 @@ export async function bind(page, text, startTick, originDate = null) {
   return page.evaluate(async ({ text, startTick, originDate }) => {
     const E = window.CanonEngine.engine;
     const r = await E.bind(text, { startTick, originDate, mode: SillyTavern.getContext().chat.length > 1 ? 'existing' : 'new' });
-    await E.reconcile('test_bind');
+    await E.reconcile('test_bind', { allowModel: true });
     return r;
   }, { text, startTick, originDate });
 }

@@ -478,8 +478,9 @@ describe('M17 workshop-data narrativePacing validation', () => {
       expect(sheet.values.narrativePacing).toBe('episodic');
       if (tier !== 'episodic') {
         applyDraft(draft, [{ id: 'settings', field: 'narrativePacing', before: 'episodic', after: tier }], () => 'h');
-        expect(draft.data.workshopSettings?.narrativePacing).toBe(tier);
-        expect(localOptions(draft.data).narrativePacing).toBe(tier);
+        expect(draft.data.pacing).toBe(tier);
+        expect(draft.data.workshopSettings?.narrativePacing).toBeUndefined();
+        expect(localOptions(draft.data).narrativePacing).toBeUndefined();
       }
     }
 
@@ -660,7 +661,10 @@ describe('M17 Inspector topic-block UI', () => {
     expect(blockedText).toContain('覆盖 1 个关联事件');
     // Blind mode MUST NOT leak canon pack event title "Ambush of Mira"
     expect(blockedText).not.toContain('Ambush of Mira');
-    expect(root.querySelector('[data-topic-key="event:medic-ambush"] .ci-title')!.textContent).toBe('•••');
+    expect(root.querySelector('[data-topic-key="event:medic-ambush"]')).toBeNull();
+    const privateCard = blockedCards.find(card => card.querySelector('.ci-title')?.textContent === '•••');
+    expect(privateCard).toBeTruthy();
+    expect(privateCard!.querySelector('[data-act="ni-reopen-topic"]')!.getAttribute('data-topic')).toMatch(/^hidden-/);
 
     // OOC suppress card has unblock button, NO downgrade button
     const oocCard = root.querySelector('[data-topic-key="faction:council"]')!;

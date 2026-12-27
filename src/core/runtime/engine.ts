@@ -1,3 +1,7 @@
+import { DispatchHold } from './dispatch-hold';
+import { localKeys, setLocalValue, gameplaySource, invalidateAnchorPolicy, writeGameplayValue, type GameplayKey } from './campaign-settings';
+import { gearSlots, pendingTransfer, reconcileGear, textGearSlot } from './gear-evidence';
+import { choiceContinuityNote, narrativeEvidence, withoutSuggestions } from './choices';
 import { orderCue, orderProgress, stepKey, validateOrder, fixedDate, type OrderStep } from './original-order';
 import { checkEventGuards, effectiveEdges, unavailableStatusReason } from './story-edges';
 import { sideLineCues, sideLineStates } from './side-lines';
@@ -21,30 +25,31 @@ import { assetState } from './assets';
 import { loreFor, type LoreBackground, type LoreEntry } from './lore';
 import type { Persona } from './host';
 import { latestPanel, recordPanelRelations, relationshipMap, type RelationshipScope } from './relationship-map';
-import type { AddressForm, AnchorOverrideMode, CanonPack, CausalErosionChange, Condition, ErosionTier, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, LedgerRecord, MindProfile, NameBinding, NatureVersion, Occurrence, OrgGrowthChange, OrgGrowthSource, OrgScaleTier, PackPredicate, RelationChange, StoryTime, Until } from '../domain/types';
+import type { AddressForm, AnchorOverrideMode, CanonPack, CausalErosionChange, Condition, ErosionTier, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, LedgerRecord, MindProfile, NameBinding, Occurrence, OrgGrowthChange, OrgGrowthSource, OrgScaleTier, PackPredicate, RelationChange, StoryTime, Until } from '../domain/types';
 import { ORG_SCALE_TIERS } from '../domain/org-growth';
 import type { SliceCheckpoint } from '../domain/entity-slice';
-import { effectiveClassification, evaluateAllHardErosions, evaluateCausalErosion, validateSemanticErosions, type CausalErosionReport } from '../domain/causal-erosion';
+import { effectiveClassification, evaluateAllHardErosions, evaluateCausalErosion, type CausalErosionReport } from '../domain/causal-erosion';
+import { checkImpact, verifiedImpactSource } from './impact-evidence';
 import { NAMED_KINDS, bindingFrom, describes } from '../domain/names';
-import { claimComparable, claimMatches, coerceClaimValue, loadPinnedPack, validatePack, validatePackText, type LoadedPack, type LintIssue } from '../domain/pack';
+import { claimComparable, claimMatches, coerceClaimValue, validatePack, validatePackText, type LoadedPack, type LintIssue } from '../domain/pack';
+import { compareProgress, earlierReferences, updateBootstrap, withReferenceOnly } from './pack-continuity';
 import { normalizeName, valuesEqual } from '../domain/pack';
 import { renderSummary, type EventSummary } from '../domain/summary';
 import { cleanViews } from '../domain/address';
-import { buildBootstrap, causeOf, eventsOfNow, isDue, pendingHard, forcedCompletion, linkedCompletion, focusedLive } from '../domain/schedule';
+import { buildBootstrap, causeOf, eventsOfNow, isDue, isReferenceOnly, pendingHard, forcedCompletion, linkedCompletion, focusedLive } from '../domain/schedule';
 import { loreOverrideMap, overlayPack, searchTerms, termsFor, textHash, worldBatches, worldItems, worldResults, type WorldAddition, type WorldChange, type WorldCheckOut, type WorldOverride, type WorldSettings } from './worldset';
-import { effectTarget, effectToDelta } from '../domain/delta';
+import { WORLD_EXCERPTS, WORLD_PROOF, WORLD_REVIEW, quotesChanges, reviewRefs, supportedAddition, worldExcerpt, worldTarget } from './world-review';
+import { routeNote, routeObstacles } from '../domain/branch-continuity';
+import { memoryActions, memoryLabel, memoryIdentity, memoryForScene, validMemoryEdit, type MemoryCommand } from './actor-memory';
 import { WorldIndex } from '../domain/world-query';
 import { aspectReader } from '../domain/aspects';
-import { agoLabel, eventTimeText, formatTick, formatStoryTime, fromTick, occurrenceTime, parseDateLabel, parseOriginLabel, toTick } from '../domain/time';
+import { eventTimeText, formatTick, formatStoryTime, fromTick, occurrenceTime, parseDateLabel, parseOriginLabel, toTick } from '../domain/time';
 import { EngineError, hashObject, newId, quickHash, quoteInText, sceneRoot, sha256, uniq, deepClone } from '../domain/util';
 import type { WorldState } from '../domain/reducer';
 import { clothingOnly } from '../domain/scene-state';
 import { applyRecord, emptyState, evalCondition, factAt, reduce as reduceRecords, resolveSchedulesAt, triLabel } from '../domain/reducer';
 import type { HostPort, PackLoadOutcome, PackLoadStatus, PersistenceOutcomeKind, PinnedSaveTarget, SaveExpectation } from './host';
 import {
-  BACKUP_SCOPE_NOTICE_EN,
-  BACKUP_SCOPE_NOTICE_ZH,
-  aggregatePackProbeOutcomes,
   applyPortableSettingsFromBackup,
   applyRescueCampaignTransform,
   buildChatOnlyWorldPack,
@@ -63,13 +68,10 @@ import {
   mintIndependentForkCampaign,
   previewRescuePackMapping,
   recognizeCanonFile,
-  validateBackupForReimport,
   verifyCampaignRollbackPoint,
   type BuildExportBackupOutcome,
-  type CanonFileFormatKind,
   type CanonUnsavedEmergencyPayload,
   type EmergencyPrivacyOptions,
-  type FloorDivergenceKind,
   type ImportBackupPreview,
   type ImportModeChoice,
   type MissingPackMeta,
@@ -77,16 +79,16 @@ import {
   type PauseResumePreview,
   type RawChatFloorForEmergency,
   type RecognizedCanonFile,
-  type RescueIdCollisionItem,
   type RescuePackMappingPreview,
   type RollbackCheckResult,
 } from './backup-safety';
 import { checkProposal, copilotSystem, correctionRecord, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, type CopilotOut, type CorrectionLine } from '../copilot';
-import { callStructured, taskDefaults, taskMessages, type ChatMsg, type TaskName } from './model';
+import { callStructured, taskDefaults, taskMessages, withDispatchGuard, inheritDispatchGuard, type ChatMsg, type TaskName } from './model';
 import { TurnLog, turnLog, redactDiagnostic } from './diagnostics';
-import { askEnds, needsUntil, readUntil, withUntil, type EndAsk } from './ends';
-import { checkLeapPlan, leapBatches, leapChapters, mergeLeapPlans, leapEventInput, leapEvents, leapNotes, leapProblem, leapRecord, leapSection, leapText, parseLeap, suggestNextDock, LEAP_VOICE, type CheckedLeapPlan, type LeapMode, type LeapPlanOut, type NextDockResult } from './leap';
+import { askEnds, needsUntil, readUntil, statedDuration, withUntil, type EndAsk } from './ends';
+import { checkLeapPlan, verifyLeapBatch, leapBatches, leapChapters, mergeLeapPlans, leapEventInput, leapEvents, leapNotes, leapProblem, leapRecord, leapSection, leapText, parseLeap, suggestNextDock, LEAP_VOICE, type CheckedLeapPlan, type LeapMode, type LeapPlanOut, type NextDockResult } from './leap';
 import { CONTINUE_INSTRUCTION, EVAL_ORDER_NOTE, EVAL_SIDE_NOTE, EVAL_FRAMES_NOTE, EVAL_GROUPS_NOTE, EVAL_CHANCE_NOTE, EVAL_LEAP_NOTE, EXTRACT_GROUPS_NOTE, HARD_LAST_RESORT_INSTRUCTION, PROMPTS, REPAIR_INSTRUCTION, replyLengthNote } from './prompts';
+import { reviewTakeover, takeoverSelection } from './takeover';
 import { baseKey, draftToRecord, earliestChange, fingerprintPrefix, interpretationEntities, interpretationsFor, replay, sameBasis, scopeHolds, scopeOf, stateHash, validateAgainstPrefix, validateDependencies, type ReplayResult } from './replay';
 import { buildPacket, DELIBERATION_TEXT, MACRO_FACTION_BRIEF_MULTIWORLD_MAX, MIND_FIELDS, MIND_PLAN_MAX, mindsSection, relationSectionPairKeys, relationSectionPeople, retrieve, sceneFrameOf, type AcquaintanceAgendaNote, type ClaimInput, type LivingWorldReviewBg, type MindOut, type RefInput, type Retrieval, type WorldRumorNote } from './context';
 import { buildFactionOverview, buildMacroFactionBrief, type FactionOverview } from './community-graph';
@@ -99,11 +101,13 @@ import { NSFW_SECTION } from '../nsfw';
 import { dangerSources, grudgesForReview, grudgesNow, hostileDue, hostileSection, hostilityPanelRecord, hostilityView, type DangerLevel, type HostileDue, type HostilityChange, type HostilityViewData } from '../hostility';
 import { DEFAULT_COMBAT, combatBeforeReply, combatReview, combatView, fightFromMessage, fightNow, fightNowInput, identifyInFight, judgeFight, panelRecord, rulingForReview, rulingRecord, statesSection, type CombatChange, type CombatViewData, type FightOut, type Ruling } from '../combat';
 import { assessImpact, diagnoseForced, eventBlindSpotText, impactCandidates, planScope, preconditionSignature, refreshPlan, runPlanning, safeMatchNames } from './planner';
+import { checkLivingBatch, checkLivingResult } from './living-trial';
+import { conflictingRoutes, planContinuity } from './plan-safety';
 import type { ManualRecord, PackRef } from './types';
-import type { Banner, Binding, CampaignData, OriginalOrder, CoverageManifest, Fences, IntegrationCache, Interpretation, Opportunity, OpType, PersistedTurnMindPlans, PlanRevision, PlayerProfile, ProfileRevision, RecordDraft, RecoveryErrorKind, SourceEntry, TakeoverScope, TurnMindPlanNote } from './types';
-import { answeredBy, contactDecision, playLinks, playedProfile, playerOrgs, nameIn, isIn, companionEvents, companionDue, companionSection, dueRequired, liveSuggestions, requiredSection, withRequired, foreknowKey, groupNames, recognitionGroups, presentGroups, recognitionSection, aboutUnderWay, underWayEvents, quietDay, jobLapsed, opportunityBy, buildProfile, applyPersonaAbilities, personaSettingMenu, type PersonaAbilitiesOut, candidateInput, checkOpportunities, decisionsSection, engagementRecord, engagementView, integrationCandidates, isBinding, resolveTopicKey, scopeKey, integrationKey, personaHash, memberships, playerContext, samePersona, playerContextHash, presenceSection, profileAt, seedRecord, selectOpportunity, unanswered, worldReactionSection, type BindingReason, type IntegrateOut, type ProfileOut, type TopicBlockView, type TopicStatus } from './integration';
-import { sharedDecisionRules, schedulesForIntegrate } from './integration';
-import { DEFAULT_PLAYER_VOICE, playerVoice, voiceAllows, voiceInput, voiceTurnNote, type PlayerVoice } from './voice';
+import type { Binding, CampaignData, OriginalOrder, CoverageManifest, Fences, IntegrationCache, Interpretation, Opportunity, OpType, PersistedTurnMindPlans, PlanRevision, PlayerProfile, ProfileRevision, RecordDraft, RecoveryErrorKind, SourceEntry, TakeoverScope, TurnMindPlanNote } from './types';
+import { answeredBy, contactStatus, contactDecision, playLinks, playedProfile, playerOrgs, nameIn, isIn, companionEvents, companionDue, companionSection, dueRequired, liveSuggestions, requiredSection, withRequired, foreknowKey, groupNames, recognitionGroups, presentGroups, recognitionSection, aboutUnderWay, underWayEvents, quietDay, jobLapsed, opportunityBy, buildProfile, applyPersonaAbilities, personaSettingMenu, type PersonaAbilitiesOut, candidateInput, checkOpportunities, decisionsSection, engagementRecord, engagementView, integrationCandidates, isBinding, resolveTopicKey, scopeKey, integrationKey, personaHash, memberships, playerContext, samePersona, playerContextHash, presenceSection, profileAt, seedRecord, selectOpportunity, unanswered, worldReactionSection, type BindingReason, type IntegrateOut, type ProfileOut, type TopicBlockView, type TopicStatus } from './integration';
+import { suspendedOffer, sharedDecisionRules, schedulesForIntegrate } from './integration';
+import { DEFAULT_PLAYER_VOICE, playerVoice, voiceInput, voiceTurnNote, type PlayerVoice } from './voice';
 import { DEFAULT_NARRATIVE_PACING, normalizePacing, pacingTurnNote, untimedAdvanceMax, voiceAllowsForPacing, type NarrativePacing } from './pacing';
 import {
   DEFAULT_MIND_REUSE_NATIVE,
@@ -165,7 +169,7 @@ import {
 } from './living-world';
 import { ENGINE_RELEASE, STORAGE_VERSION } from './types';
 import type { VectorLivingWorldSource } from './vector-whitelist';
-import { hasSensitiveCredentialInBaseline, sanitizeWorldbookBaseline, type WorldbookBaseline } from './world-baseline';
+import { hasSensitiveCredentialInBaseline, baselineForProfile, type WorldbookBaseline } from './world-baseline';
 import { oocNote, splitOoc } from './ooc';
 import { memoKey, PackMemo } from './memo';
 import { membershipView, namesView, natureView, playerVisible, relationsView, type MembershipView, type NamesViewData, type NatureViewData, type RelationsViewData } from './views';
@@ -217,6 +221,54 @@ import {
 } from './world-scheduler';
 
 const WORLD_PROFILE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+function requireProfileBaseline(raw:WorldbookBaseline|undefined,profile?:string) {
+  if(raw===undefined)return;
+  const clean=baselineForProfile(raw,profile);
+  if(!clean)throw new EngineError('configuration_conflict','世界书快照不属于当前世界观档案，或缺少有效编号。请重新体检。');
+  return clean;
+}
+function switchLocalLore(c:CampaignData, previous:string, next:string) {
+  const current=c.worldSettings?.overrides.filter(o=>o.kind==='lore')??[];
+  const stored=c.inactiveLoreOverrides?.[next];
+  const incoming=Array.isArray(stored)?stored.filter(o=>o.kind==='lore'):[];
+  if(!current.length&&!incoming.length)return;
+  if(current.length)(c.inactiveLoreOverrides??={})[previous]=current;
+  if(incoming.length && c.inactiveLoreOverrides)delete c.inactiveLoreOverrides[next];
+  const settings=c.worldSettings??={basis:'',at:0,changes:[],overrides:[],additions:[],
+    checked:{lore:0,entities:0,events:0,generic:[]}};
+  settings.overrides=[...settings.overrides.filter(o=>o.kind!=='lore'),...incoming];
+}
+function retainUnmatchedBaseline(c:CampaignData) {
+  const old=c.worldBaseline;
+  if(!old || baselineForProfile(old,c.worldProfileId))return;
+  const identified=baselineForProfile(old,old.profileId);
+  if(identified && !Object.hasOwn(c.inactiveWorldBaselines??{},identified.profileId)){
+    (c.inactiveWorldBaselines??={})[identified.profileId]=identified;
+  } else {
+    (c.unclaimedWorldBaselines??=[]).push(old);
+  }
+  delete c.worldBaseline;
+}
+function applyWorldProfile(c:CampaignData,opts?:{worldProfileId?:string;worldBaseline?:WorldbookBaseline}) {
+  if (opts && 'worldProfileId' in opts) {
+    const nextProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
+    if (nextProfileId) c.worldProfileId = nextProfileId;
+    else delete c.worldProfileId;
+  }
+  if (opts && 'worldBaseline' in opts) {
+    const cleanBaseline = requireProfileBaseline(opts.worldBaseline,c.worldProfileId);
+    retainUnmatchedBaseline(c);
+    if (cleanBaseline) c.worldBaseline = cleanBaseline;
+    else delete c.worldBaseline;
+  }
+}
+
+function checkProfileUpdate(c:CampaignData,opts?:{worldProfileId?:string;worldBaseline?:WorldbookBaseline}) {
+  if(!opts)return;
+  if('worldProfileId' in opts && (opts.worldProfileId??'default')!==(c.worldProfileId??'default'))
+    throw new EngineError('configuration_conflict','世界观档案已切换，请从当前档案重新预览并确认同步。');
+  if('worldBaseline' in opts)requireProfileBaseline(opts.worldBaseline,c.worldProfileId);
+}
 function normalizeCampaignWorldProfileId(id: string | undefined | null): string | undefined {
   if (typeof id !== 'string') return undefined;
   const trimmed = id.trim().toLowerCase();
@@ -847,6 +899,7 @@ export interface EngineSettings {
 export interface CausalBackfillBatch {
   eventIds: Id[];
   occurrenceIds: string[];
+  byEvent?: { eventId: Id; occurrenceIds: string[] }[];
   estimatedInputTokens: number;
 }
 
@@ -1133,7 +1186,19 @@ const CORE_PREDICATES: readonly PackPredicate[] = [
 ];
 
 /** Maximum un-interpreted non-system messages allowed to auto-reconcile passively on chat load without explicit user confirmation. */
-export const AUTO_RECONCILE_MODEL_LIMIT = 5;
+export const AUTO_RECONCILE_MODEL_LIMIT = 0;
+
+type ReconcileOptions = {
+  /** Omission means local replay only, even for a short chat. */
+  allowModel?: boolean;
+  signal?: AbortSignal;
+  excludeLastAssistant?: boolean;
+};
+type ReconcileRun = ReconcileOptions & {
+  skipUnchangedLoad?: boolean;
+  assertScope?: () => void;
+  save?: () => Promise<void>;
+};
 
 export type OpPhase = 'idle' | 'reconciling' | 'planning' | 'generating' | 'validating' | 'committing' | 'awaiting' | 'error' | 'conflict' | 'disabled';
 
@@ -1144,6 +1209,7 @@ export interface StatusInfo {
   canRetry: boolean;
   canCancel: boolean;
   pendingBackfillCount?: number;
+  historyDivergenceIndex?: number;
   backfill?: BackfillProgress;
 }
 
@@ -1235,9 +1301,19 @@ function calendarAnchor(tick: number, origin: { y: number; m: number; d: number 
 const ORG_STANDING_ZH = { member: '成员', joined_in_play: '成员（剧情中加入）', left_in_play: '已离开（剧情中）', not_joined_yet: '尚未加入', former: '前成员' } as const;
 const ORG_STANDING_EN = { member: 'member', joined_in_play: 'member (joined in play)', left_in_play: 'left (in play)', not_joined_yet: 'not joined yet', former: 'former member' } as const;
 
+// Every maintenance mutation needs complete readback, including unbind.
+type MaintenanceSave = Omit<Partial<SaveExpectation>, 'requireFullReadback'> & {
+  activeCampaign?: CampaignData | null;
+  skipRollbackOnFailure?: boolean;
+};
+
 export class CanonEngine {
   host: HostPort;
   settings: EngineSettings;
+  legacyWorkshopActive = false;
+  gameplaySource(key: GameplayKey) {
+    return gameplaySource(this.campaign(),key,this.legacyWorkshopActive);
+  }
   status: StatusInfo = { phase: 'idle', message: '', canRetry: false, canCancel: false };
   /** A message to the user in the UI language (Chinese unless English is chosen, as the panel). */
   private tr(zh: string, en: string): string { return (this.settings as { uiLang?: string }).uiLang === 'en' ? en : zh; }
@@ -1245,6 +1321,7 @@ export class CanonEngine {
   private bindingEpoch = 0;
   private packCache: { hash: string; loaded: LoadedPack } | null = null;
   private lastPackOutcome: PackLoadOutcome | null = null;
+  private packProbeSeq = 0;
   private memoCache: PackMemo | null = null;
   /** The memo of the chat's pack (runtime/memo.ts), or null without a campaign. */
   memo(): PackMemo | null {
@@ -1255,13 +1332,14 @@ export class CanonEngine {
   }
   /** A model question whose answer depends only on what it is given: an answer kept in the pack's memo for exactly
    *  this question is taken (no call); else it is asked and kept. */
-  private async asked<T>(task: TaskName, system: string, input: unknown, call: () => Promise<T>): Promise<T> {
+  private async asked<T>(task: TaskName, system: string, input: unknown, call: () => Promise<T>, validate?: (value: T) => void): Promise<T> {
     const m = this.memo();
     await m?.asking(task, system);
     const key = memoKey('call', task, system, input);
     const got = m ? await m.get<T>(key) : undefined;
-    if (got !== undefined) { this.debugLog('task', { kind: 'memo', task }); return got; }
+    if (got !== undefined) { validate?.(got); this.debugLog('task', { kind: 'memo', task }); return got; }
     const out = await call();
+    validate?.(out); // Invalid Persona decisions must never become reusable answers.
     await m?.put(key, out, task);
     return out;
   }
@@ -1272,9 +1350,9 @@ export class CanonEngine {
   /** The player's message split into what the player character says and does, and its OOC directions. */
   private ooc(text: string | undefined) { return splitOoc(text || '', this.settings.oocKeyword); }
   /** GM context: the rules, the packet, and this turn's OOC directions as a hidden note. */
-  private gmContext(packetText: string, userText: string | undefined, leap = false): string {
+  private gmContext(packetText: string, userText: string | undefined, leap: boolean, choices: string): string {
     const note = oocNote(this.ooc(userText).ooc);
-    return this.gmRules(leap) + '\n\n' + packetText + (note ? '\n\n' + note : '');
+    return this.gmRules(leap) + choices + '\n\n' + packetText + (note ? '\n\n' + note : '');
   }
   /** The note right after the player's message: what the GM writes for the player character, director pacing nudge, and reply length. */
   private lengthNote(leap = false): string {
@@ -1333,6 +1411,19 @@ export class CanonEngine {
   }
   /** Lets the user cancel a reconcile that runs outside an operation (chat load, edits). */
   private reconcileAbort: AbortController | null = null;
+  private backfillControl?: {signal:AbortSignal; hold:DispatchHold; saved:number; waiting:boolean; valid:()=>boolean};
+  get backfillTask() {
+    const ctrl=this.backfillControl, progress=this.status.backfill;
+    if(!ctrl||!progress||this.opActive||!ctrl.valid())return;
+    return {signal:ctrl.signal,progress,saved:ctrl.saved,requested:ctrl.hold.paused,waiting:ctrl.waiting};
+  }
+  controlBackfill(signal:AbortSignal, action:'pause'|'resume'|'stop') {
+    const ctrl=this.backfillControl;
+    if(!ctrl||this.backfillTask?.signal!==signal||signal.aborted)return;
+    if(action==='stop')this.cancel();
+    else if(action==='pause')ctrl.hold.pause();
+    else ctrl.hold.resume();
+  }
   current: { replay: ReplayResult; index: WorldIndex } | null = null;
   private opActive: { operationId: string; abort: AbortController; fences: Fences | null; op: OpType } | null = null;
   private mutex: Promise<void> = Promise.resolve();
@@ -1401,19 +1492,20 @@ export class CanonEngine {
   private turnLivingWorldRecall: { reduced: ReducedLivingWorld; access: PlayerAccess; prefs: LivingWorldPrefs | null; playerId: Id | null } | null = null;
   private pendingTurnMindPlans: Map<Id, TurnMindPlanNote> | null = null;
   private lastTurnMindPlans: { chatId: string; branchId: string; fingerprint: string; plans: Map<Id, TurnMindPlanNote> } | null = null;
-  isBusy(): boolean { return !!this.opActive || this.editingWorkshop || this.livingWorldBusy; }
+  isBusy(): boolean { return this.savingOnly || !!this.opActive || this.editingWorkshop || this.livingWorldBusy; }
 
   /** Isolated replay. The shadow host cannot publish, access credentials or save a chat. */
-  async previewWorkshop(data:CampaignData,entries:SourceEntry[],model:HostPort['model']|undefined,signal:AbortSignal){
+  async previewWorkshop(data:CampaignData,entries:SourceEntry[],model:HostPort['model']|undefined,signal:AbortSignal, options:Partial<EngineSettings>={}){
     const refuse=async():Promise<never>=>{throw Error('工作台预演禁止发布消息');};
     const shadow:HostPort={
       getCampaign:()=>data,setCampaign:()=>{throw Error('预演禁止换局');},readTranscript:()=>entries,
       chatId:()=>data.chatId,integrity:()=>data.integrity,isGroup:()=>false,save:async()=>{},
       publish:refuse,restorePrior:refuse,hashAssistant:()=>'',now:()=>Date.now(),log:()=>{},
-      promptPolicy:this.host.promptPolicy, reviewText:s=>this.host.reviewText?.(s)??s,panelRelations:(s,r)=>this.host.panelRelations?.(s,r)??[],
+      promptPolicy:this.host.promptPolicy, reviewText:s=>this.gmProse(s),panelRelations:(s,r)=>this.host.panelRelations?.(withoutSuggestions(s),r)??[],
       sceneTracker:null,persona:()=>({name:'',description:''}),model:model??{runTask:refuse,generateDraft:refuse},
     };
-    const sim=new CanonEngine(shadow,{...this.settings,...data.workshopSettings});
+    const sim=new CanonEngine(shadow,{...this.settings,...options});
+    sim.legacyWorkshopActive=this.legacyWorkshopActive;
     sim.shadow=true;
     sim.packCache={hash:data.packHash,loaded:this.basePack()};
     await sim.reconcile('workshop',{allowModel:!!model,signal});
@@ -1450,7 +1542,7 @@ export class CanonEngine {
     const own = (ws?.overrides || []).filter((o) => o.kind !== 'lore');
     const corePredicates = base.events.size === 0 || !!c?.originalLine?.length;
     const needCore = corePredicates && CORE_PREDICATES.some((p) => !base.predicates.has(p.id));
-    const key = (own.length ? hashObject(own.map((o) => [o.id, o.action, o.content, o.originalHash])) : '') + (needCore ? '|core:1' : '');
+    const key = (own.length ? hashObject(own.map((o) => [o.id, o.action, o.content, o.originalHash])) : '') + (needCore ? '|core:1' : '') + (c?.referenceOnlyEventIds?.length ? '|refs:'+JSON.stringify(c.referenceOnlyEventIds) : '');
     if (!key) return base;
     if (this.overlayCache?.base !== base || this.overlayCache.key !== key) {
       let loaded = own.length ? overlayPack(base, ws) : base;
@@ -1459,7 +1551,7 @@ export class CanonEngine {
         for (const p of CORE_PREDICATES) if (!predicates.has(p.id)) predicates.set(p.id, p);
         loaded = { ...loaded, predicates };
       }
-      this.overlayCache = { base, key, loaded };
+      this.overlayCache = { base, key, loaded:withReferenceOnly(loaded,c?.referenceOnlyEventIds) };
     }
     return this.overlayCache.loaded;
   }
@@ -1513,7 +1605,7 @@ export class CanonEngine {
         for (const p of CORE_PREDICATES) if (!predicates.has(p.id)) predicates.set(p.id, p);
         loaded = { ...loaded, predicates };
       }
-      return loaded;
+      return withReferenceOnly(loaded,c.referenceOnlyEventIds);
     };
 
     if (!opts?.bypassCache && this.packCache && this.packCache.hash === c.packHash) {
@@ -1589,12 +1681,15 @@ export class CanonEngine {
           return { loaded: r.loaded, overlaid: overlayReadOnly(r.loaded), outcome, presentation: null };
         }
       }
+      // A successful transport cannot certify a missing, invalid or different payload.
+      outcome = classifyLoadedPackText(outcome.text ?? '', c.packHash, c.packRef?.file);
+      if (outcome.status === 'ok') outcome = { status: 'file_corrupted', text: null, transient: false };
     }
     return {
       loaded: null,
       overlaid: null,
       outcome,
-      presentation: outcome.status === 'ok' ? null : describePackLoadOutcome(outcome, c),
+      presentation: describePackLoadOutcome(outcome, c),
     };
   }
 
@@ -1602,24 +1697,34 @@ export class CanonEngine {
   async recheckPackStatus(): Promise<PackLoadOutcome> {
     const c = this.campaign();
     if (!c) return { status: 'not_loaded_yet', text: null, transient: true };
+    const seq = ++this.packProbeSeq;
+    const target = this.host.captureTarget?.();
+    const stamp = () => JSON.stringify([this.host.chatId(), this.chatLoadEpoch, this.bindingEpoch, c.sessionId,
+      c.branchId, c.packHash, c.revision, c.saveToken, c.enabled, c.worldProfileId]);
+    const before = stamp();
     const probed = await this.inspectPackReadOnly(c, { bypassCache: true });
+    if (seq !== this.packProbeSeq || this.campaign() !== c || before !== stamp()
+      || (target && this.host.matchesTarget && !this.host.matchesTarget(target))
+      || this.hasPendingUnbindVerification() || this.isBusy() || this.changing || this.reconcileAbort) {
+      throw new EngineError('stale_response', '等待资料包时聊天或进度发生变化，已忽略旧结果，请稍后重试。');
+    }
     this.lastPackOutcome = probed.outcome;
     if (probed.loaded && probed.outcome.status === 'ok') {
       this.packCache = { hash: probed.loaded.hash, loaded: probed.loaded };
       this.packUnreadable = null;
-      if (c.enabled && (this.status.errorKind === 'pack_missing' || this.status.errorKind === 'pack_outdated' || this.status.errorKind === 'provider_failure')) {
+      if (c.enabled && this.host.isWriter?.() !== false && c.recoveryState.status !== 'unsaved'
+        && (!this.current || this.status.errorKind === 'pack_missing' || this.status.errorKind === 'pack_outdated' || this.status.errorKind === 'provider_failure')) {
         await this.reconcile('pack_rechecked', { allowModel: false });
       } else {
         this.emit();
       }
       return probed.outcome;
     }
+    // A replay cannot be inspected using the previous index after its pack fails verification.
+    this.current = null;
     this.packCache = null;
-    if (probed.outcome.status === 'schema_outdated') {
-      this.packUnreadable = probed.outcome.detail || 'schema outdated';
-    } else {
-      this.packUnreadable = null;
-    }
+    this.overlayCache = null;
+    this.packUnreadable = probed.outcome.status === 'schema_outdated' ? probed.outcome.detail || 'schema outdated' : null;
     this.emit();
     return probed.outcome;
   }
@@ -1923,14 +2028,17 @@ export class CanonEngine {
   /** Every fact a model task records with op "set" says how long it holds (src/core/runtime/ends.ts): what the task
    *  gave is read by code; what is missing or unreadable is asked again of the same model in that task's conversation,
    *  only those facts. A model that cannot answer after a few rounds fails the turn (EngineError). */
-  private async settleEnds(task: TaskName, system: string, input: unknown, answer: unknown, items: { get: () => unknown; set: (u: Until) => void; text: string }[],
-    pack: LoadedPack, index: WorldIndex, signal: AbortSignal | undefined, operationId: string | undefined, what: string): Promise<void> {
+  private async settleEnds(task: TaskName, system: string, input: unknown, answer: unknown, items: { since?: number; get: () => unknown; set: (u: Until) => void; text: string }[],
+    pack: LoadedPack, index: WorldIndex, signal: AbortSignal | undefined, operationId: string | undefined, what: string, closing: ReadonlySet<Id> = new Set()): Promise<void> {
     if (!items.length) return;
     const now = index.state.clock.lo;
-    const isOpen = (id: Id) => !index.state.dispositions.has(id) && (pack.timeIndex.find((t) => t.id === id)?.hi ?? -Infinity) >= now;
-    const read = (raw: unknown) => readUntil(raw, pack, isOpen);
+    // At the exact end tick the reducer already considers the event over. A
+    // follow-up must use the same boundary and the start of this particular fact.
+    const read = (raw: unknown, n: number) => readUntil(raw, pack, id =>
+      !closing.has(id) && !index.state.dispositions.has(id)
+      && (index.state.eventEnds.get(id) ?? -Infinity) > Math.max(now, items[n - 1].since ?? now));
     const asks: EndAsk[] = [];
-    items.forEach((x, i) => { const u = read(x.get()); if (u) x.set(u); else asks.push({ n: i + 1, text: x.text }); });
+    items.forEach((x, i) => { const u = read(x.get(), i + 1); if (u) x.set(u); else asks.push({ n: i + 1, text: x.text }); });
     if (!asks.length) return;
     this.debugLog('task', { kind: 'ends_asked', task, missing: asks.length, of: items.length });
     const conversation: ChatMsg[] = [...taskMessages(task, system, input), { role: 'assistant', content: JSON.stringify(answer) }];
@@ -2092,6 +2200,8 @@ export class CanonEngine {
       throw new EngineError('stale_response', this.tr(`本聊天的绑定代次已变化（阶段：${stage}），过期操作已安全中止。`, `Binding epoch changed (${stage}); stale operation aborted.`));
     }
     const cur = this.campaign();
+    if (this.host.classifyCampaignMove && cur && cur.chatId!==fence.chatId)
+      throw new EngineError('configuration_conflict','仍在核对聊天文件归属，请重新打开对应的存档后再操作。');
     if (fence.mode === 'bind') {
       if (opts?.allowTargetCampaignReplaced === undefined && cur !== fence.campaignRef) {
         throw new EngineError('stale_response', this.tr('聊天或存档已变化，请回到目标聊天重新确认绑定。', 'Chat or campaign changed; re-open binding on the target chat.'));
@@ -2124,7 +2234,7 @@ export class CanonEngine {
       fence: ReturnType<CanonEngine['captureMutationFence']>;
       campaign: CampaignData;
       assertAlive: (stage: string, opts?: { allowTargetCampaignReplaced?: CampaignData | null; allowUnboundAfterSet?: boolean }) => void;
-      saveNow: (extraExpect?: Partial<SaveExpectation> & { activeCampaign?: CampaignData | null; skipRollbackOnFailure?: boolean }) => Promise<void>;
+      saveNow: (extraExpect?: MaintenanceSave) => Promise<void>;
     }) => Promise<T>,
   ): Promise<T> {
     // Pin target synchronously BEFORE the first `await` or queue entry!
@@ -2136,13 +2246,19 @@ export class CanonEngine {
     }
     this.assertMutationFence(fence, `${actionName}:pre_queue`);
 
-    return this.change(async () => {
+    return this.change(async () => fn(this.lockedMutation(fence, actionName)));
+  }
+
+  // Post-commit review already owns the operation mutex. Reuse the write,
+  // verification and rollback path without queueing behind that same mutex.
+  private lockedMutation(fence: ReturnType<CanonEngine['captureMutationFence']>, actionName: string) {
+      const mode = fence.mode;
       this.assertMutationFence(fence, `${actionName}:entered_queue`);
       const rollbackSnapshot = fence.campaignRef ? deepClone(fence.campaignRef) : null;
       const assertAlive = (stage: string, opts?: { allowTargetCampaignReplaced?: CampaignData | null; allowUnboundAfterSet?: boolean }) => {
         this.assertMutationFence(fence, `${actionName}:${stage}`, opts);
       };
-      const saveNow = async (extraExpect?: Partial<SaveExpectation> & { activeCampaign?: CampaignData | null; skipRollbackOnFailure?: boolean }) => {
+      const saveNow = async (extraExpect?: MaintenanceSave) => {
         const isUnbindSave = extraExpect?.mode === 'unbind' || mode === 'unbind';
         const activeCamp = extraExpect?.activeCampaign !== undefined ? extraExpect.activeCampaign : this.campaign();
         assertAlive('pre_save', {
@@ -2154,7 +2270,6 @@ export class CanonEngine {
             await this.host.saveVerified({
               mode: isUnbindSave ? 'unbind' : 'campaign',
               pinnedTarget: fence.pinnedTarget,
-              requireFullReadback: extraExpect?.requireFullReadback ?? true,
               ...(activeCamp && !isUnbindSave
                 ? {
                     expectedCampaign: {
@@ -2169,6 +2284,7 @@ export class CanonEngine {
                   }
                 : {}),
               ...extraExpect,
+              requireFullReadback: true,
             });
           } else {
             await this.host.save();
@@ -2217,13 +2333,7 @@ export class CanonEngine {
         });
       };
 
-      return fn({
-        fence,
-        campaign: fence.campaignRef!,
-        assertAlive,
-        saveNow,
-      });
-    });
+      return { fence, campaign: fence.campaignRef!, assertAlive, saveNow };
   }
 
   /**
@@ -2259,6 +2369,16 @@ export class CanonEngine {
       }
     }
 
+    // Maintenance may persist unrelated settings, but cannot ratify a rewritten history.
+    const review = issue && issue.status !== 'conflict' ? reviewTakeover(c, entries, r) : null;
+    if (review?.divergence !== undefined && issue) {
+      if (c.recoveryState.status !== 'unsaved' && c.recoveryState.status !== 'conflict') {
+        c.recoveryState = {status:'error', errorKind:'pending_backfill', at:this.host.now(),
+          messageIndex:review.divergence, messageId:entries[review.divergence]?.messageId,
+          reason:this.divergenceText(review.divergence)};
+      }
+      return {replayResult:r, pendingFloors, issue};
+    }
     const fingerprintChanged = r.fingerprint !== c.transcriptFingerprint;
     c.ledgerRecords = r.ledger;
     c.manifest = entries
@@ -2310,7 +2430,7 @@ export class CanonEngine {
   private async refreshLocalReplayAndPersist(
     c: CampaignData,
     baseLoadedPack: LoadedPack,
-    saveNow: (extraExpect?: Partial<SaveExpectation> & { activeCampaign?: CampaignData | null }) => Promise<void>,
+    saveNow: (extraExpect?: MaintenanceSave) => Promise<void>,
     reason: string,
   ): Promise<{ entries: SourceEntry[]; replayResult: ReplayResult; pendingFloors: number }> {
     WorldIndex.displayOrigin = c.binding.originDate || null;
@@ -2319,7 +2439,7 @@ export class CanonEngine {
     const overlaidPack = this.overlaid(baseLoadedPack);
     const { replayResult: r, pendingFloors, issue } = this.projectLocalMaintenanceReplay(c, overlaidPack, entries, reason);
 
-    await saveNow({ activeCampaign: c, requireFullReadback: true });
+    await saveNow({ activeCampaign: c });
 
     if (!c.enabled) {
       this.current = null;
@@ -2333,6 +2453,7 @@ export class CanonEngine {
           errorKind: 'pending_backfill',
           canRetry: true,
           pendingBackfillCount: pendingFloors,
+          historyDivergenceIndex: reviewTakeover(c, entries, r).divergence,
         });
       } else if (c.recoveryState.status === 'error') {
         this.setStatus('error', c.recoveryState.reason || '', { errorKind: c.recoveryState.errorKind, canRetry: true });
@@ -2390,40 +2511,19 @@ export class CanonEngine {
     const boot = buildBootstrap(L, opts.startTick);
     const entries = this.host.readTranscript();
     const prev = this.campaign();
+    const verifySelection = () => {
+      if (earliestChange(entries, this.peekTranscript()) !== -1)
+        throw new EngineError('stale_response', '绑定期间消息已变化，未自动分析新内容。请重新核对范围。');
+    };
     const cleanProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
-    const cleanBaseline = opts.worldBaseline !== undefined ? sanitizeWorldbookBaseline(opts.worldBaseline) : undefined;
+    if (opts.worldProfileId!==undefined && opts.worldProfileId.trim().toLowerCase()!=='default' && !cleanProfileId)
+      throw new EngineError('configuration_conflict','无效的世界观编号，未绑定。');
+    const cleanBaseline = requireProfileBaseline(opts.worldBaseline,cleanProfileId);
     const cleanConvergence = opts.convergence !== undefined ? sanitizeConvergenceConfig(opts.convergence) : undefined;
     let takeoverFields: Pick<Binding, 'takeoverScope' | 'takeoverSkipCount' | 'takeoverBaselineIds'> = {};
     if (opts.mode === 'existing' && opts.takeoverScope) {
-      if (opts.takeoverScope === 'latest') {
-        const skipIds = entries.map((e) => e.messageId);
-        takeoverFields = {
-          takeoverScope: 'latest',
-          takeoverSkipCount: skipIds.length,
-          takeoverBaselineIds: skipIds,
-        };
-      } else if (opts.takeoverScope === 'recent') {
-        const nonSystemIndices: number[] = [];
-        for (let i = 0; i < entries.length; i++) {
-          if (entries[i].role !== 'system') nonSystemIndices.push(i);
-        }
-        if (nonSystemIndices.length > 0) {
-          const rawRecent = typeof opts.takeoverRecentCount === 'number' && Number.isFinite(opts.takeoverRecentCount)
-            ? opts.takeoverRecentCount
-            : 20;
-          const k = Math.max(1, Math.min(nonSystemIndices.length, Math.floor(rawRecent)));
-          const cutIndex = nonSystemIndices[nonSystemIndices.length - k];
-          if (cutIndex > 0 && nonSystemIndices.length > k) {
-            takeoverFields = {
-              takeoverScope: 'recent',
-              takeoverSkipCount: cutIndex,
-              takeoverBaselineIds: entries.slice(0, cutIndex).map((e) => e.messageId),
-            };
-          }
-        }
-      } else if (opts.takeoverScope === 'full') {
-        takeoverFields = { takeoverScope: 'full' };
-      }
+      const pending = entries.filter(e => e.role !== 'system');
+      takeoverFields = takeoverSelection(undefined, pending, opts.takeoverScope, opts.takeoverRecentCount).fields;
     }
     const data: CampaignData = {
       storageVersion: STORAGE_VERSION,
@@ -2463,27 +2563,71 @@ export class CanonEngine {
       ...(cleanConvergence ? { convergence: cleanConvergence } : {}),
     };
     verify();
+    verifySelection();
     this.resetPackAnomalyState();
     this.bindingEpoch++;
     this.host.setCampaign(data);
     this.packCache = { hash: L.hash, loaded: L };
     this.lastPackOutcome = { status: 'ok', text: null, file: data.packRef?.file, transient: false };
     await this.host.save();
+    if (this.campaign() !== data || data.chatId !== this.host.chatId()) throw new EngineError('stale_response', '建档时已切换聊天。');
+    verifySelection();
     this.emit();
     return { unresolved: data.binding.unresolved, pending: boot.pending, examined: entries.length };
   }
 
   /** Set or clear the bound world profile ID for this campaign (omitted/'default'/invalid clears the field). Persists & verifies even while paused! */
+  async updateLocalSetting(key:string,text?:string):Promise<void> {
+    const revision=this.campaign()?.revision;
+    return this.runScopedCampaignMutation('mutate','local_setting',async ({campaign:c,saveNow})=>{
+      if(c.revision!==revision)throw Error('本局已经变化，请重新确认设置。');
+      if(key==='*'&&text===undefined){
+        for(const k of localKeys(DEFAULT_SETTINGS))setLocalValue(DEFAULT_SETTINGS,c,k);
+      }else setLocalValue(DEFAULT_SETTINGS,c,key,text);
+      c.configRevisions.push({at:this.host.now(),summary:`Local option ${key} ${text===undefined?'cleared':'set'}`});
+      await saveNow();
+      this.host.onCampaignSettings?.();
+      this.emit();
+    });
+  }
+
+  async setSpoilers(enabled:boolean):Promise<void> {
+    if (!this.campaign()) return;
+    return this.runScopedCampaignMutation('mutate','set_spoilers',async ({campaign:c,saveNow})=>{
+      if (c.uiPreferences.spoilers === enabled) return;
+      c.uiPreferences.spoilers = enabled;
+      await saveNow();
+      this.bindingEpoch++;
+      this.emit();
+    });
+  }
+
   async setWorldProfile(profileId: string | undefined): Promise<void> {
     if (!this.campaign()) return;
     return this.runScopedCampaignMutation('mutate', 'set_world_profile', async ({ campaign: c, saveNow }) => {
       const next = normalizeCampaignWorldProfileId(profileId);
       const prev = c.worldProfileId;
+      if (profileId!==undefined && profileId!=='default' && next!==profileId)
+        throw new EngineError('configuration_conflict','世界观档案编号无效，未切换。');
       if ((prev || undefined) === (next || undefined)) return;
+      retainUnmatchedBaseline(c);
+      const old=baselineForProfile(c.worldBaseline,prev);
+      const id=next??'default';
+      const saved=baselineForProfile(c.worldBaseline,id)??baselineForProfile(c.inactiveWorldBaselines?.[id],id);
+      if(old) (c.inactiveWorldBaselines??={})[old.profileId]=old;
+      if(saved) {
+        c.worldBaseline=saved;
+        if(c.inactiveWorldBaselines)delete c.inactiveWorldBaselines[id];
+      } else if(old)delete c.worldBaseline;
+      switchLocalLore(c,prev??'default',id);
+      invalidateAnchorPolicy(c);
       if (next) c.worldProfileId = next;
       else delete c.worldProfileId;
       c.configRevisions.push({ at: this.host.now(), summary: next ? `world profile set to ${next}` : 'world profile reset to default' });
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
+      this.bindingEpoch++;
+      this.loreApplied = null;
+      this.pendingTurnMindPlans = this.lastTurnMindPlans = null;
       this.emit();
     });
   }
@@ -2492,12 +2636,13 @@ export class CanonEngine {
   async setWorldBaseline(baseline: WorldbookBaseline | undefined): Promise<void> {
     if (!this.campaign()) return;
     return this.runScopedCampaignMutation('mutate', 'set_world_baseline', async ({ campaign: c, saveNow }) => {
-      const clean = baseline !== undefined ? sanitizeWorldbookBaseline(baseline) : undefined;
+      const clean = requireProfileBaseline(baseline,c.worldProfileId);
       if (JSON.stringify(c.worldBaseline ?? null) === JSON.stringify(clean ?? null)) return;
+      retainUnmatchedBaseline(c);
       if (clean) c.worldBaseline = clean;
       else delete c.worldBaseline;
       c.configRevisions.push({ at: this.host.now(), summary: clean ? `worldbook baseline updated (${clean.entries.length} entries)` : 'worldbook baseline cleared' });
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -2509,7 +2654,7 @@ export class CanonEngine {
       throw new EngineError('invalid_pack', this.tr('当前对话尚未绑定世界织机存档。', 'No campaign bound to this chat.'));
     }
     const entries = this.peekTranscript();
-    const probed = await this.inspectPackReadOnly(c);
+    const probed = await this.inspectPackReadOnly(c, { bypassCache: true });
     return buildPauseResumePreview({
       campaign: c,
       currentChatId: this.host.chatId(),
@@ -2528,7 +2673,7 @@ export class CanonEngine {
         // Pause: persist enabled=false with verified read-back while keeping any unresolved recoveryState intact!
         c.enabled = false;
         c.configRevisions.push({ at: this.host.now(), summary: 'disabled for this chat' });
-        await saveNow({ requireFullReadback: true });
+        await saveNow();
         this.current = null;
         this.setStatus('disabled', '');
         return;
@@ -2537,7 +2682,7 @@ export class CanonEngine {
       // Resume (Addendum Section 2 Row 1):
       // 1) Re-check L1 read-only preview & fingerprint if confirmed from preview modal
       const entriesBefore = this.peekTranscript();
-      const probed = await this.inspectPackReadOnly(c);
+      const probed = await this.inspectPackReadOnly(c, { bypassCache: true });
       assertAlive('after_resume_pack_probe');
       const resumePreview = buildPauseResumePreview({
         campaign: c,
@@ -2547,10 +2692,10 @@ export class CanonEngine {
         loadedPack: probed.overlaid,
         packOutcome: probed.outcome,
       });
-      if (opts?.expectedPreviewFingerprint && resumePreview.previewFingerprint !== opts.expectedPreviewFingerprint) {
+      if (opts?.expectedPreviewFingerprint && (!resumePreview.packReady || resumePreview.previewFingerprint !== opts.expectedPreviewFingerprint)) {
         throw new EngineError(
           'stale_response',
-          this.tr('恢复确认前聊天内容或存档状态已发生变化，请重新查看恢复预览后再确认。', 'Chat or campaign state changed since preview; review the updated resume preview first.'),
+          this.tr('恢复确认前资料包、聊天内容或存档状态已发生变化，请重新查看恢复预览后再确认。', 'Pack, chat or campaign state changed since preview; review the updated resume preview first.'),
         );
       }
       this.lastPackOutcome = probed.outcome;
@@ -2575,7 +2720,7 @@ export class CanonEngine {
       }
 
       // Pack is unavailable or outdated on resume: persist enabled=true, surface exact 10-state pack diagnostic, 0 model calls.
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.current = null;
       if (probed.outcome.status === 'schema_outdated') {
         this.packUnreadable = probed.outcome.detail || 'schema outdated';
@@ -2620,7 +2765,6 @@ export class CanonEngine {
           mode: 'unbind',
           activeCampaign: null,
           skipRollbackOnFailure: true,
-          requireFullReadback: true,
           expectedUnhiddenIndices: floorPrep.restoredIndices,
           expectedPreservedHiddenIndices: floorPrep.preservedHiddenIndices,
           expectedTotalMessages: floorPrep.totalMessages,
@@ -2693,52 +2837,79 @@ export class CanonEngine {
     });
   }
 
-  /** Adopt a legacy takeover scope ('latest' = 0 LLM calls, 'recent' = backfill last N non-system messages) on an already-bound chat. */
+  /** Recheck the saved prefix before accepting any skip. Only the unresolved suffix is negotiable. */
   async adoptTakeoverScope(scope: 'latest' | 'recent', recentCount = 20): Promise<ReplayResult | null> {
     this.assertNoPendingUnbindLock();
-    return this.change(async () => {
-      this.assertNoPendingUnbindLock();
-      const c = this.campaign();
-      if (!c) return null;
-      if (this.host.isWriter && !this.host.isWriter()) {
-        throw new EngineError('incompatible_adapter', 'Another tab is the active writer for this campaign; this tab is read-only.');
+    if ((scope !== 'recent' && scope !== 'latest') || (scope === 'recent' && (!Number.isSafeInteger(recentCount) || recentCount < 1)))
+      throw new EngineError('incompatible_adapter', '请选择有效的接管范围，补读条数必须是正整数。');
+    const preview = this.peekTranscript();
+    const expectedCount = this.status.pendingBackfillCount;
+    return this.runScopedCampaignMutation('mutate', 'takeover', async ({ campaign: c, assertAlive, saveNow }) => {
+      if (!c.enabled || c.recoveryState.status === 'unsaved' || c.recoveryState.status === 'conflict' || c.pendingTransaction) {
+        throw new EngineError('incompatible_adapter', '请先恢复本局、完成保存或处理冲突，再选择接管范围。');
       }
+      const pack = await this.ensurePack(c, false);
+      assertAlive('preview');
+      if (c.chatId !== this.host.chatId() || earliestChange(preview, this.peekTranscript()) !== -1)
+        throw new EngineError('stale_response', '聊天内容已变化，请重新确认接管范围。');
       const entries = this.host.readTranscript();
-      const nonSys = entries.filter((e) => e.role !== 'system');
-      let keep = 0;
-      if (scope === 'latest') {
-        const baselineIds = nonSys.map((e) => e.messageId);
-        c.binding.takeoverScope = 'latest';
-        c.binding.takeoverBaselineIds = baselineIds;
-        c.binding.takeoverSkipCount = baselineIds.length;
-      } else {
-        keep = nonSys.length > 0
-          ? Math.max(1, Math.min(nonSys.length, Math.round(recentCount || 20)))
-          : 0;
-        const baselineIds = nonSys.slice(0, Math.max(0, nonSys.length - keep)).map((e) => e.messageId);
-        c.binding.takeoverScope = 'recent';
-        c.binding.takeoverBaselineIds = baselineIds;
-        c.binding.takeoverSkipCount = baselineIds.length;
+      const result = replay({pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords,
+        entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds, readOnly: true});
+      const review = reviewTakeover(c, entries, result);
+      if (review.divergence !== undefined) throw new EngineError('conflicting_transcript', this.divergenceText(review.divergence));
+      if (!review.pending.length) return result;
+      if (expectedCount !== undefined && expectedCount !== review.pending.length)
+        throw new EngineError('stale_response', '待处理消息数已变化，请重新核对范围。');
+      const plan = takeoverSelection(c.binding, review.pending, scope, recentCount);
+      const assertScope = () => {
+        assertAlive('confirmed_range');
+        if (earliestChange(entries, this.peekTranscript()) !== -1)
+          throw new EngineError('stale_response', '聊天内容已变化，请重新确认接管范围。');
+      };
+      const original = c.binding;
+      const before = {current:this.current, status:this.status, recovery:c.recoveryState};
+      let rolledBack = false;
+      const record = {at: this.host.now(), summary: `takeover ${scope}: skip ${plan.added} new, read ${plan.count}`};
+      c.binding = {...original, ...plan.fields, examinedMessages: entries.length};
+      c.configRevisions.push(record);
+      let attempted = false;
+      try {
+        return await this.reconcileInner('takeover_adopt', {allowModel: plan.count > 0, assertScope,
+          save: async () => {
+            assertScope();
+            // A later failure must never undo an earlier verified checkpoint.
+            const checkpointed = attempted;
+            attempted = true;
+            try {
+              await saveNow({skipRollbackOnFailure: checkpointed});
+            } catch (err) {
+              const outcome = (err as {outcome?: PersistenceOutcomeKind}).outcome;
+              rolledBack = !checkpointed && (outcome === 'not_sent' || outcome === 'failed');
+              throw err;
+            }
+          }});
+      } catch (err) {
+        if (!attempted && c.configRevisions.at(-1) === record) {
+          c.binding = original;
+          c.configRevisions.pop();
+        }
+        // A definite no-write rolls the campaign back inside saveNow. Match the visible
+        // projection to that rollback too. Uncertain writes stay blocked as unsaved.
+        if (rolledBack && this.campaign() === c && !c.configRevisions.includes(record)) {
+          c.recoveryState = before.recovery;
+          this.current = before.current;
+          this.status = before.status;
+          this.emit();
+        }
+        throw err;
       }
-      c.binding.examinedMessages = Math.max(c.binding.examinedMessages || 0, entries.length);
-      c.recoveryState = { status: 'ok' };
-      c.configRevisions.push({
-        at: this.host.now(),
-        summary: scope === 'latest'
-          ? `adopted latest takeover scope (skipped ${c.binding.takeoverSkipCount ?? 0} messages)`
-          : `adopted recent takeover scope (last ${keep}, skipped ${c.binding.takeoverSkipCount ?? 0} messages)`,
-      });
-      const res = await this.reconcileInner('takeover_adopt', { allowModel: scope !== 'latest' });
-      if (this.campaign() === c && (!this.host.isWriter || this.host.isWriter()) && !res) {
-        await this.host.save();
-      }
-      this.emit();
-      return res;
     });
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Identity & branch detection on chat load
+  private divergenceText(index: number) {
+    return this.tr(`第 ${index + 1} 楼起的历史与存档不一致。已保留原进度，不能直接跳过。请核对编辑、删除或切换的回复，恢复原文或确认重建后续记录。`,
+      `History diverges at message ${index + 1}. Progress is preserved. Restore the original selection or confirm a rebuild before skipping.`);
+  }
 
   /** Detect rename vs branch vs import when the chat id/integrity differs from the stored binding. */
   async onChatLoaded(): Promise<void> {
@@ -2748,6 +2919,7 @@ export class CanonEngine {
     return this.changeNow(() => this.chatLoadedNow());
   }
   private async chatLoadedNow(): Promise<void> {
+    this.loreApplied=null;
     const loadedChatId = this.host.chatId() || '';
     if (this.pendingUnbindVerification && (!loadedChatId || this.pendingUnbindVerification.chatId === loadedChatId)) {
       this.pendingUnbindVerification = null;
@@ -2768,11 +2940,26 @@ export class CanonEngine {
     if (!c) { this.setStatus('idle'); return; }
     if (this.host.isGroup()) { this.setStatus('disabled', 'group chats unsupported'); return; }
     // a copilot proposal that was being tried when the page closed was never approved
-    if (c.manualRecords?.some((m) => m.provisional)) c.manualRecords = c.manualRecords.filter((m) => !m.provisional);
+    const skipUnchangedLoad = c.chatId === loadedChatId && !c.pendingTransaction && c.recoveryState.status === 'ok'
+      && !c.manualRecords?.some(m => m.provisional);
     const chatId = this.host.chatId() || '';
     const integ = this.host.integrity();
-    if (c.chatId !== chatId) {
-      if (c.checkpointRoot || (c.integrity && integ && c.integrity !== integ)) {
+    const moved = c.chatId !== chatId;
+    const epoch = this.chatLoadEpoch;
+    let fork = !!(c.integrity && integ && c.integrity !== integ);
+    // Luker may rotate integrity even on a rename. Only a complete file list can distinguish it from a copy.
+    if (moved && this.host.classifyCampaignMove) {
+      const kind = await this.host.classifyCampaignMove(c.chatId,chatId).catch(()=>'unknown' as const);
+      if (epoch !== this.chatLoadEpoch || this.campaign() !== c || this.host.chatId() !== chatId || this.host.integrity() !== integ) return;
+      if (kind === 'unknown') {
+        this.setStatus('conflict','无法确认这是改名还是复制。本页暂时只读，请核对原聊天是否存在并重新打开。');
+        return;
+      }
+      fork = kind === 'copy';
+    } else if (c.checkpointRoot) fork = true;
+    if (c.manualRecords?.some((m) => m.provisional)) c.manualRecords = c.manualRecords.filter((m) => !m.provisional);
+    if (moved) {
+      if (fork) {
         // A branch of the conversation: metadata copied with a fresh integrity token -> new branch identity, shared prefix.
         const newBranch = newId('br');
         this.host.inheritPrompts?.(c, chatId, newBranch);
@@ -2785,14 +2972,15 @@ export class CanonEngine {
         delete c.playerIdentity;
         const kept = new Set(this.host.readTranscript().map((e) => e.messageId));
         if (c.livingWorld) c.livingWorld = pruneLivingWorldForBranch(c.livingWorld, kept);
-        c.livingWorldCache = undefined;
+        delete c.integrationCache;
+        delete c.livingWorldCache;
+        delete c.upgradeRollback;
         if(c.checkpointRoot){
           // Native copies can keep the old integrity token, and may stop at an earlier message.
           if(c.assetJournal)c.assetJournal=c.assetJournal.filter(b=>kept.has(b.anchor.messageId));
           if(c.manualRecords)c.manualRecords=c.manualRecords.filter(m=>!m.afterMessageId||kept.has(m.afterMessageId));
           if(c.playerProfiles)c.playerProfiles=c.playerProfiles.filter(p=>!p.afterMessageId||kept.has(p.afterMessageId));
           delete c.eventDigest;
-          delete c.integrationCache;
           c.revision++;
         }
         c.configRevisions.push({ at: this.host.now(), summary: `branch created from ${c.chatId}` });
@@ -2818,7 +3006,9 @@ export class CanonEngine {
       return;
     }
     try {
-      await this.reconcileInner('chat_loaded', {});
+      await this.reconcileInner('chat_loaded', { allowModel: false, skipUnchangedLoad });
+      if (moved && c.recoveryState.errorKind === 'pending_backfill' && this.campaign() === c
+          && this.host.chatId() === chatId && (!this.host.isWriter || this.host.isWriter())) await this.host.save();
     } catch (e) {
       if (
         e instanceof EngineError
@@ -2844,8 +3034,32 @@ export class CanonEngine {
   // ---------------------------------------------------------------------------------------------
   // Reconciliation
 
-  async reconcile(reason: string, opts: { allowModel?: boolean; signal?: AbortSignal; excludeLastAssistant?: boolean } = {}): Promise<ReplayResult | null> {
-    return this.exclusive(() => this.reconcileInner(reason, this.changing ? { ...opts, allowModel: false } : opts));
+  async reconcile(reason: string, opts: ReconcileOptions = {}): Promise<ReplayResult | null> {
+    const target = this.campaign();
+    const confirmed = opts.allowModel && target && (!this.host.isWriter || this.host.isWriter()) ? this.captureMutationFence('mutate') : undefined;
+    const selection = confirmed ? this.peekTranscript(opts) : undefined;
+    const assertScope = () => {
+      if (!confirmed || !selection) return;
+      this.assertMutationFence(confirmed, 'reconcile');
+      if (earliestChange(selection, this.peekTranscript(opts)) !== -1)
+        throw new EngineError('stale_response', '已确认的消息范围发生变化，已停止分析。');
+    };
+    return this.exclusive(() => {
+      if (this.campaign() !== target) throw new EngineError('stale_response', '聊天已切换，请重新确认。');
+      if (!confirmed || this.changing) return this.reconcileInner(reason, {...opts, allowModel: false});
+      assertScope();
+      // A previously unstamped message acquires its permanent identity only after confirmation.
+      const entries = this.transcriptFor(opts);
+      const verify = () => {
+        this.assertMutationFence(confirmed, 'reconcile');
+        if (earliestChange(entries, this.peekTranscript(opts)) !== -1)
+          throw new EngineError('stale_response', '已确认的消息范围发生变化，已停止分析。');
+      };
+      // Use a single pinned target. Only the adapter's successful read-back may advance
+      // integrity between Persona, checkpoint and final writes on the same live chat.
+      return this.reconcileInner(reason, {...opts, assertScope: verify,
+        save: async () => { verify(); await this.host.save(confirmed.pinnedTarget); }});
+    });
   }
 
   private transcriptFor(opts: { excludeLastAssistant?: boolean }): SourceEntry[] {
@@ -2859,12 +3073,12 @@ export class CanonEngine {
     return this.transcriptFor({ excludeLastAssistant: this.opActive?.op === 'swipe' });
   }
 
-  private async reconcileInner(reason: string, opts: { allowModel?: boolean; signal?: AbortSignal; excludeLastAssistant?: boolean }): Promise<ReplayResult | null> {
-    if (opts.signal) return this.reconcileBody(reason, opts);
+  private async reconcileInner(reason: string, opts: ReconcileRun): Promise<ReplayResult | null> {
+    if (opts.signal) return withDispatchGuard(opts.signal, opts.assertScope, () => this.reconcileBody(reason, opts));
     const ac = new AbortController();
     this.reconcileAbort = ac;
     const started=Date.now();
-    const log = !turnLog(this.host.model) && opts.allowModel !== false ? new TurnLog(this.host.model, started) : null;
+    const log = !turnLog(this.host.model) && opts.allowModel === true ? new TurnLog(this.host.model, started) : null;
     // A passive reload must not displace the last real turn. Start on the first actual task or failure.
     const c=this.campaign(),previous=c?.recoveryState.diagnostic;
     let observed:import('./diagnostics').MonitorSink|undefined;
@@ -2879,7 +3093,7 @@ export class CanonEngine {
     });
     let failure:Error|undefined;
     try {
-      const result=await this.reconcileBody(reason, { ...opts, signal: ac.signal });
+      const result = await withDispatchGuard(ac.signal, opts.assertScope, () => this.reconcileBody(reason, { ...opts, signal: ac.signal }));
       if(c?.recoveryState.status==='conflict'||c?.recoveryState.status==='unsaved'){
         failure=new Error(c.recoveryState.reason||'无法保存或核对聊天');
       }
@@ -2894,11 +3108,15 @@ export class CanonEngine {
           diagnosis:previous!==c.recoveryState.diagnostic?c.recoveryState.diagnostic:undefined});
       }
       log?.close();
-      if (this.reconcileAbort === ac) this.reconcileAbort = null;
+      if (this.reconcileAbort === ac) {
+        this.reconcileAbort = null;
+        this.backfillControl?.hold.resume();
+        this.backfillControl=undefined;
+      }
     }
   }
 
-  private async reconcileBody(reason: string, opts: { allowModel?: boolean; signal?: AbortSignal; excludeLastAssistant?: boolean }): Promise<ReplayResult | null> {
+  private async reconcileBody(reason: string, opts: ReconcileRun): Promise<ReplayResult | null> {
     this.assertNoPendingUnbindLock();
     const c = this.campaign();
     if (reason === 'manual_rebuild') {
@@ -2909,13 +3127,13 @@ export class CanonEngine {
         throw new EngineError('incompatible_adapter', this.tr('当前标签页处于只读状态（另一标签页正在管理本局），请切回主标签页后再重建。', 'Another tab is the active writer for this campaign; this tab is read-only.'));
       }
       if (c.recoveryState.status === 'unsaved') {
-        throw new EngineError('persistence_failure', this.tr('当前仍有未保存成功的更改，请先点击「重试」完成保存或导出应急副本，再执行重建。', 'There are unsaved changes; retry saving or export an emergency copy before rebuilding.'));
+        throw new EngineError('persistence_failure', this.tr('当前仍有未保存成功的更改，请先点击「只补存」完成保存或导出应急副本，再执行重建。', 'There are unsaved changes; retry saving or export an emergency copy before rebuilding.'));
       }
     }
     if (!c || !c.enabled) { this.current = null; return null; }
     if (this.host.isGroup()) { this.setStatus('disabled', 'group chats unsupported'); return null; }
     const readOnly = !!this.host.isWriter && !this.host.isWriter();
-    const allowModel = opts.allowModel !== false && !readOnly;
+    const allowModel = opts.allowModel === true && !readOnly;
     const recordFailure = (kind: string, error: Error, step?: string) => {
       const log = turnLog(this.host.model);
       if (!log || this.opActive || readOnly || this.campaign() !== c) return;
@@ -2947,8 +3165,10 @@ export class CanonEngine {
       }
       throw e;
     }
+    opts.assertScope?.();
+    const persist = opts.save ?? (() => this.host.save());
     this.recoverPending(c);
-    let entries = this.transcriptFor(opts);
+    const entries = this.transcriptFor(opts);
     const changedFrom = earliestChange(c.manifest, entries);
     const prevPhase = this.status.phase;
     if (!this.opActive) this.setStatus('reconciling', reason);
@@ -2957,14 +3177,39 @@ export class CanonEngine {
     }
     let r: ReplayResult;
     let guard = 0;
+    // Only a standalone, explicitly requested read can be held. A normal
+    // generation (including its reconciliation) keeps its own abort policy.
+    const control=allowModel&&opts.signal&&opts.signal===this.reconcileAbort?.signal
+      ? this.backfillControl={signal:opts.signal,hold:new DispatchHold(),saved:0,waiting:false as boolean,
+          valid:()=>this.host.chatId()===chatAtStart&&this.campaign()===c&&this.bindingEpoch===bindingEpochAtStart}
+      : undefined;
+    const checkRead=()=>{
+      opts.assertScope?.();
+      if(!control?.valid()||earliestChange(entries,this.peekTranscript(opts))!==-1)
+        throw new EngineError('stale_response','暂停期间聊天或历史发生了变化，请重新核对补读范围。');
+      if(this.host.isWriter?.()===false)throw new EngineError('persistence_failure','本页已失去写入权限，已停止补读。');
+    };
+    const saveProgress=async()=>{
+      try {
+        await persist();
+        if(control)control.saved=guard;
+      } catch (saveErr) {
+        throw new EngineError('persistence_failure',this.tr(
+          `历史回填阶段存盘失败，已立即暂停后续付费模型请求以防白跑扣费：${(saveErr as Error).message}`,
+          `Checkpoint save failed during backfill; halted further model calls: ${(saveErr as Error).message}`,
+        ));
+      }
+    };
     let pendingBackfillCount = 0;
+    let divergence: number | undefined;
+    let needsProfile = reason === 'operation' && !!this.opActive && allowModel;
     try {
       const skipSet = c.binding.takeoverBaselineIds?.length ? new Set(c.binding.takeoverBaselineIds) : null;
       // On the first explicit import only, move the normal first-turn profile step before history extraction.
       if (reason === 'binding' && allowModel && c.binding.mode === 'existing' && c.integration &&
           !c.playerProfiles?.length && !c.ledgerRecords.length && !Object.keys(c.interpretations).length &&
           entries.some((e) => e.role !== 'system' && !(skipSet && skipSet.has(e.messageId)))) {
-        await this.ensureProfile(opts.signal, 'binding');
+        await this.ensureProfile(opts.signal, 'binding', persist);
         if (this.host.chatId() !== chatAtStart || this.campaign() !== c)
           throw new EngineError('stale_response', '建立玩家档案时已切换聊天。');
         pack = this.pack();
@@ -2972,29 +3217,58 @@ export class CanonEngine {
       }
       for (;;) {
         r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: skipSet ?? undefined });
-        if (!r.issue || r.issue.status === 'conflict') break;
-        if (!allowModel) break;
-        if (++guard > entries.length * 2 + 4) throw new EngineError('conflicting_transcript', 'reconciliation did not converge');
-        const issue = r.issue;
-        const alreadyBlockedOnPendingBackfill =
-          c.recoveryState.errorKind === 'pending_backfill'
-          && reason !== 'retry'
-          && reason !== 'manual_rebuild'
-          && reason !== 'takeover_adopt'
-          && reason !== 'binding';
-        if (alreadyBlockedOnPendingBackfill || reason === 'chat_loaded') {
-          let remaining = 0;
-          for (let i = issue.index; i < entries.length; i++) {
-            const e = entries[i];
-            if (e.role !== 'system' && !(skipSet && skipSet.has(e.messageId))) remaining++;
-          }
-          if ((alreadyBlockedOnPendingBackfill && remaining > 0) || remaining > AUTO_RECONCILE_MODEL_LIMIT) {
-            pendingBackfillCount = remaining;
-            break;
-          }
+        if (r.issue?.status === 'conflict') break;
+        // Excluding a previously analysed greeting can produce a clean but shorter replay.
+        // Keep the original selection until the player confirms that change, even on reload.
+        if ((!allowModel || reason === 'operation') && changedFrom >= 0
+            && c.manifest[changedFrom]?.role === 'gm' && entries[changedFrom]?.role === 'system'
+            && c.manifest[changedFrom].messageId === entries[changedFrom].messageId
+            && !skipSet?.has(entries[changedFrom].messageId)) {
+          divergence = changedFrom;
+          pendingBackfillCount = 1 + entries.slice(changedFrom + 1).filter(e => e.role !== 'system' && !skipSet?.has(e.messageId)).length;
+          break;
         }
-        const skippedBefore = skipSet ? entries.slice(0, issue.index).filter((e) => skipSet.has(e.messageId)).length : 0;
-        const skippedTotal = skipSet ? entries.filter((e) => skipSet.has(e.messageId)).length : 0;
+        const newPlayerTurn = r.issue?.status === 'missing' && r.issue.entry.role === 'user'
+          && r.issue.index === entries.length - 1 && c.recoveryState.errorKind !== 'pending_backfill'
+          && (r.issue.index >= c.manifest.length || (r.issue.index === c.manifest.length - 1
+            && c.manifest[r.issue.index].role === 'user' && c.manifest[r.issue.index].messageId !== r.issue.entry.messageId));
+        if (needsProfile && (!r.issue || newPlayerTurn)) {
+          needsProfile = false;
+          opts.assertScope?.();
+          const log = turnLog(this.host.model);
+          if (log) log.stage = 'profile';
+          await this.ensureProfile(opts.signal, this.opActive!.operationId, persist);
+          if (log) log.stage = 'reconcile';
+          opts.assertScope?.();
+          // A newly read Persona may have added a manual seed, even with the same pack.
+          pack = this.pack();
+          continue;
+        }
+        if (!r.issue) break;
+        const issue = r.issue;
+        // A cancelled live send leaves its own unsent player input at the end. Do not treat it
+        // as imported history until a subsequent chat load actually encounters it.
+        if (newPlayerTurn && reason === 'post_operation') break;
+        if (!allowModel || (reason === 'operation' && !newPlayerTurn)) {
+          const review = reviewTakeover(c, entries, r);
+          pendingBackfillCount = review.pending.length;
+          divergence = review.divergence;
+          break;
+        }
+        opts.assertScope?.();
+        if(control?.hold.paused){
+          checkRead();
+          if(guard>control.saved)await saveProgress();
+          control.waiting=true;
+          try { await control.hold.wait(control.signal); }
+          catch { throw new EngineError('cancelled','已停止补读。'); }
+          finally { control.waiting=false; }
+          checkRead();
+        }
+        if (++guard > entries.length * 2 + 4) throw new EngineError('conflicting_transcript', 'reconciliation did not converge');
+        const excluded = (e: SourceEntry) => e.role === 'system' || skipSet?.has(e.messageId);
+        const skippedBefore = entries.slice(0, issue.index).filter(excluded).length;
+        const skippedTotal = entries.filter(excluded).length;
         const backfill = computeBackfillProgress({
           issueIndex: issue.index,
           entriesLength: entries.length,
@@ -3025,26 +3299,15 @@ export class CanonEngine {
         if (this.host.isWriter && !this.host.isWriter()) {
           throw new EngineError('persistence_failure', this.tr('回填途中失去写入权限（另一标签页接管了本局），已立即停止后续模型请求。', 'Lost writer lock during backfill; halted further model dispatch.'));
         }
+        opts.assertScope?.();
         const list = interpretationsFor(c.interpretations, interp.key).filter((x) => !sameBasis(x, interp));
         list.push(interp);
         c.interpretations[interp.key] = list.slice(-6);
         // Checkpoint long backfills every 10 interpreted messages: if saving fails, STOP further paid LLM dispatches immediately!
-        if (guard % BACKFILL_CHECKPOINT_EVERY === 0) {
-          try {
-            await this.host.save();
-          } catch (saveErr) {
-            throw new EngineError(
-              'persistence_failure',
-              this.tr(
-                `历史回填阶段存盘失败，已立即暂停后续付费模型请求以防白跑扣费：${(saveErr as Error).message}`,
-                `Checkpoint save failed during backfill; halted further model calls: ${(saveErr as Error).message}`,
-              ),
-            );
-          }
-        }
+        if (guard % BACKFILL_CHECKPOINT_EVERY === 0) await saveProgress();
         // Fences: abort if the source moved meanwhile.
-        const now = this.transcriptFor(opts);
-        if (earliestChange(entries.map((e) => ({ ...e })), now) !== -1) { entries = now; }
+        // The confirmed selection is immutable. A changed tail needs a new decision.
+        opts.assertScope?.();
       }
       this.progressBase = '';
       this.progressBackfill = undefined;
@@ -3066,7 +3329,7 @@ export class CanonEngine {
       // stopped by the player, or overtaken by a change of the conversation: nothing failed (what is still to be
       // read is read by the next rebuild or turn)
       if (err.kind === 'cancelled' || err.kind === 'stale_response') {
-        if (err.kind === 'cancelled' && guard > 0) { try { await this.host.save(); } catch { /* best-effort checkpoint */ } }
+        if (err.kind === 'cancelled' && guard > 0) { try { await persist(); } catch { /* best-effort checkpoint */ } }
         if (!this.opActive) this.setStatus(c.recoveryState.status === 'ok' ? 'idle' : prevPhase, c.recoveryState.status === 'ok' ? 'Cancelled.' : this.status.message);
         throw e;
       }
@@ -3079,32 +3342,40 @@ export class CanonEngine {
       c.recoveryState = { status: 'error', errorKind: err.kind || 'provider_failure', reason: redactDiagnostic(err.message), at: this.host.now() };
       recordFailure(err.kind || 'provider_failure', err);
       this.setStatus('error', err.message, { errorKind: err.kind, canRetry: true });
-      try { await this.host.save(); } catch { /* reported below */ }
+      try { await persist(); } catch { /* reported below */ }
       throw e;
     }
     if (this.host.chatId() !== chatAtStart || this.campaign() !== c || this.bindingEpoch !== bindingEpochAtStart) {
       // The chat changed while models were working: never adopt or save state for another chat.
       throw new EngineError('stale_response', 'chat changed during reconciliation');
     }
-    if (pendingBackfillCount > 0 && r!.issue) {
-      const issue = r!.issue;
+    if (pendingBackfillCount > AUTO_RECONCILE_MODEL_LIMIT && (r!.issue || divergence !== undefined)) {
+      const first = divergence ?? r!.issue!.index;
       const result = r!;
-      const pauseReason = (c.recoveryState.errorKind === 'pending_backfill' && c.recoveryState.reason)
-        ? c.recoveryState.reason
-        : `检测到 ${pendingBackfillCount} 条历史消息尚未解析，已暂停自动回填以防意外消耗。请点「从最新起跑（0 调用）」、仅补最近 20 楼，或手动继续补全。`;
+      const pauseReason = divergence !== undefined ? this.divergenceText(divergence)
+        : this.tr(`检测到 ${pendingBackfillCount} 条历史消息尚未解析。选「从最新起跑（0 调用）」只跳过新增消息，也可确认补读最近几条或全部。`,
+          `${pendingBackfillCount} messages pending. Skip new messages for free or confirm how many to read.`);
+      if (c.recoveryState.status === 'unsaved' || c.recoveryState.status === 'conflict') {
+        this.setStatus(c.recoveryState.status === 'unsaved' ? 'error' : 'conflict', c.recoveryState.reason || '', {
+          errorKind: c.recoveryState.errorKind, canRetry: true });
+        if (reason === 'operation') throw new EngineError('conflicting_transcript', pauseReason);
+        return result;
+      }
       c.recoveryState = {
         status: 'error',
         errorKind: 'pending_backfill',
-        messageId: issue.entry.messageId,
-        messageIndex: issue.index,
+        messageId: entries[first]?.messageId,
+        messageIndex: first,
         reason: pauseReason,
         at: this.host.now(),
       };
       this.current = { replay: result, index: this.readIndex(pack, result.state) };
-      c.ledgerRecords = result.ledger;
-      c.manifest = entries.slice(0, issue.index).map((e) => ({ messageId: e.messageId, variantId: e.variantId, contentHash: e.contentHash, role: e.role }));
-      c.transcriptFingerprint = result.prefixHashes[issue.index - 1] || 'root';
-      this.setStatus('error', pauseReason, { errorKind: 'pending_backfill', canRetry: true, pendingBackfillCount });
+      if (divergence === undefined) {
+        c.ledgerRecords = result.ledger;
+        c.manifest = entries.slice(0, first).map((e) => ({ messageId: e.messageId, variantId: e.variantId, contentHash: e.contentHash, role: e.role }));
+        c.transcriptFingerprint = result.prefixHashes[first - 1] || 'root';
+      }
+      this.setStatus('error', pauseReason, { errorKind: 'pending_backfill', canRetry: true, pendingBackfillCount, historyDivergenceIndex: divergence });
       if (reason === 'operation') {
         throw new EngineError('pending_backfill' as EngineError['kind'], pauseReason, pendingBackfillCount);
       }
@@ -3170,13 +3441,19 @@ export class CanonEngine {
       this.emit();
       return result;
     }
+    // Opening an unchanged file on another device must not rotate its version.
+    if (opts.skipUnchangedLoad && !issue && !fingerprintChanged && changedFrom < 0 && c.recoveryState.status === 'ok') {
+      this.emit();
+      return result;
+    }
     try {
       const wasUnsaved = c.recoveryState.status === 'unsaved';
-      await this.host.save();
+      opts.assertScope?.();
+      await persist();
       if (wasUnsaved) {
         // Durable now: only a successful save clears the persistence-failure state.
         c.recoveryState = { status: 'ok' };
-        await this.host.save();
+        await persist();
         this.setStatus('idle', 'Saved');
       }
     } catch (e) {
@@ -3192,6 +3469,8 @@ export class CanonEngine {
         'pack_update',
         'pack_relinked',
         'takeover_adopt',
+        'gear_correction',
+        'memory_correction',
         'world_settings',
         'identity_updated',
       ]).has(reason);
@@ -3267,7 +3546,7 @@ export class CanonEngine {
     // The identity this message was written with (an older message is never read with a newer Persona).
     const prof = this.profileFor(entry);
     const persona = prof ? { name: prof.profile.personaName, description: prof.profile.personaText } : this.persona();
-    const oocParts = this.ooc(entry.text).ooc;
+    const { ooc: oocParts, story: statementText } = this.ooc(entry.text);
     // a time leap that cannot be used sends the message back before any model call
     const origin = this.campaign()?.binding.originDate || parseOriginLabel(pack.pack.calendar.origin_label) || null;
     const leap = parseLeap(entry.text, origin);
@@ -3292,7 +3571,7 @@ export class CanonEngine {
       ...(groups.length ? { recognition_groups: groups.map((g, i) => ({ id: `g${i + 1}`, who: g.who })) } : {}),
       fight_now: fightNowInput(index),
     };
-    const out = await this.withTimeout(callStructured<ExtractUserOut>(this.host.model, 'extract_user', extractPrompt, extractInput,
+    const out = await this.withTimeout(signal => callStructured<ExtractUserOut>(this.host.model, 'extract_user', extractPrompt, extractInput,
       { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: outputBudget(entry.text) }), this.settings.taskTimeoutMs * 4, signal);
     // a reference's candidate is an id; one written as a name made into an id is the one entity it names (live, the
     // silver-haired nun was "index-librorum-prohibitorum", an alias of 茵蒂克丝 as an id, and so nobody)
@@ -3334,13 +3613,24 @@ export class CanonEngine {
     for (const s of out.statements) if (s.kind === 'asserted_fact') s.facts = (s.facts || []).flatMap((f) => {
       const p = pack.predicates.get(f.predicate), eid = entityValue(f.entity_id);
       if (!p || !eid) return [];
+      if (f.predicate === 'holder' && (index.entityKind(eid) !== 'object' || pendingTransfer(s.quote))) {
+        warnings.push('holder: ignored reversed or incomplete handover');
+        return [];
+      }
       if (p.value_type !== 'entity_ref' && p.value_type !== 'entity_set') return [{ ...f, entity_id: eid }];
       const ids = (Array.isArray(f.value) ? f.value : [f.value]).map(entityValue);
       if (!ids.length || ids.some((x) => !x)) { warnings.push(`assertion "${s.quote}": ${eid}.${f.predicate} = ${JSON.stringify(f.value)} names no known entity (left out)`); return []; }
       return [{ ...f, entity_id: eid, value: (p.value_type === 'entity_ref' ? ids[0]! : uniq(ids as Id[])) as never }];
     });
     // how long each fact the player asserts holds (ends.ts): only the facts that become records
-    const asserted = out.statements.filter((s) => s.kind === 'asserted_fact' && !s.ambiguous && quoteInText(s.quote, entry.text)).flatMap((s) => s.facts || [])
+    const asserted = out.statements.filter((s) => s.kind === 'asserted_fact' && !s.ambiguous && quoteInText(s.quote, entry.text)).flatMap((s) => {
+      for (const f of s.facts || []) {
+        if (f.predicate === 'holder') f.until = 'lasting';
+        else if (f.predicate === 'status' && index.entityExists(f.entity_id))
+          f.until = statedDuration(entry.text, s.quote, index.entityName(f.entity_id), f.value) ?? f.until;
+      }
+      return s.facts || [];
+    })
       .filter((f) => pack.predicates.get(f.predicate) && pack.predicates.get(f.predicate)!.value_type !== 'entity_set' && index.entityExists(f.entity_id));
     await this.settleEnds('extract_user', extractPrompt, extractInput, out, asserted.map((f) => ({ get: () => f.until, set: (u: Until) => { f.until = u; }, text: `${f.entity_id}.${f.predicate} = ${JSON.stringify(f.value)}` })),
       pack, index, signal, operationId, 'the player message');
@@ -3351,6 +3641,7 @@ export class CanonEngine {
     let timeJumpTo: number | undefined;
     const st: StoryTime = { lo: tick, hi: tick, precision: 'minute' };
     const due = pendingHard(pack, index.state, this.hardAnchorPolicy(), tick).filter((h) => isDue(h, tick));
+    const singleReply = out.statements.filter(s => s.kind === 'engagement').length === 1;
     for (const s of out.statements) {
       if (!quoteInText(s.quote, entry.text)) { warnings.push(`statement ignored (quote not found): ${s.summary}`); continue; }
       // an OOC direction ("if C, then D") is not something the player character does or says, and never an intent
@@ -3378,10 +3669,25 @@ export class CanonEngine {
         declines.push(s.event_id);
         records.push({ recordId: newId('rec'), kind: 'participation_decline', storyTime: st, sourceRefs: src, factsSetOrUnset: [], eventOccurrenceIds: [], visibility: { mode: 'public', knower_ids: [] }, summary: `Player declined to take part in ${pack.events.get(s.event_id)!.title}`, evidenceKind: 'direct', declinedEventId: s.event_id });
       } else if (s.kind === 'engagement') {
-        const rec = engagementRecord(s, index, tick, src, { sideLines: this.campaign()?.sideLines });
-        if (rec) records.push(rec);
-        else warnings.push(`engagement statement ignored (unknown scope ${s.scope_kind}:${s.scope_ref}): ${s.summary}`);
-        intents.push({ quote: s.quote, summary: `[${s.stance || 'engagement'}] ${s.summary}` });
+        const addressed = s.scope_kind === 'contact';
+        const rec = addressed && (s.ambiguous || !quoteInText(s.quote, statementText)) ? null : engagementRecord(s, index, tick, src, {
+          sideLines: this.campaign()?.sideLines,
+          // A short extracted "yes" must not hide the speaker or destination
+          // on the same line. Keep distinct multi-offer answers quote-scoped.
+          replyText: singleReply && statementText.length <= 300 ? statementText : undefined,
+        });
+        const decision = rec?.engagement;
+        if (rec && decision && (!addressed || !records.some(r => r.engagement?.scopeKind === 'contact'
+          && (r.engagement.scopeRef === decision.scopeRef || r.engagement.quote === decision.quote)))) {
+          records.push(rec);
+          intents.push({ quote: s.quote, summary: `[${decision.stance}] ${addressed ? decision.scopeLabel : s.summary}` });
+        } else if (addressed) {
+          warnings.push('邀约无法唯一核对或已经答复，保留原话，不另记决定。');
+          if (!intents.some(i => i.quote === s.quote)) intents.push({ quote: s.quote, summary: s.quote });
+        } else {
+          warnings.push(`engagement statement ignored (unknown scope ${s.scope_kind}:${s.scope_ref}): ${s.summary}`);
+          intents.push({ quote: s.quote, summary: s.quote });
+        }
       } else if (s.kind === 'time_proposal') {
         intents.push({ quote: s.quote, summary: `[${s.kind}] ${s.summary}` });
         // the target time, so the GM can be told which canon events begin during the jump
@@ -3494,7 +3800,7 @@ export class CanonEngine {
       : undefined;
     if (unauthorized && !accept) gate.violations.unshift(`Narrated player action "${unauthorized.quote}" is not authorized by the edited user message, and no separate cause is described.`);
     const conflict = !accept && (review.evaluation.decision === 'conflict' || gate.violations.length > 0);
-    const interp = this.interpretationFromGate(entry.messageId, entry.variantId, entry.contentHash, gate, review, rIndex, userEntry, r.state.clock.lo, 'retained_reeval', newId('cmt'));
+    const interp = this.interpretationFromGate(entry.messageId, entry.variantId, entry.contentHash, gate, review, rIndex, userEntry, 'retained_reeval', newId('cmt'));
     this.stampBasis(interp, index, review.text);
     // The plan the reply is settled with is the one of its own time: the one it was written under where that is
     // known and still kept; for the newest reply the plan in force; for an older one none (the plan in force now was
@@ -3732,7 +4038,7 @@ export class CanonEngine {
     });
   }
 
-  private async planMinds(index: WorldIndex, retrieval: Retrieval, context: () => string, userEntry: SourceEntry, prevGm: SourceEntry | null, playerName: string, involved: Id[], signal: AbortSignal, operationId: string, offscreenAgendas?: readonly PersonalAgenda[], presentIds?: ReadonlySet<Id>): Promise<string> {
+  private async planMinds(index: WorldIndex, retrieval: Retrieval, context: (actors: Id[]) => string, userEntry: SourceEntry, prevGm: SourceEntry | null, playerName: string, involved: Id[], signal: AbortSignal, operationId: string, offscreenAgendas?: readonly PersonalAgenda[], presentIds?: ReadonlySet<Id>): Promise<string> {
     this.pendingTurnMindPlans = null;
     const userText = this.ooc(userEntry.text).story;
     const named = new Set([...index.scanEntities(userText).map((m) => m.id), ...involved]);
@@ -3749,7 +4055,7 @@ export class CanonEngine {
       }
     }
     try {
-      const out = await this.withTimeout(callStructured<MindOut>(this.host.model, 'mind', analysisPrompt(this.host.promptPolicy?.(),'mind'), {
+      const out = await this.withTimeout(signal => callStructured<MindOut>(this.host.model, 'mind', analysisPrompt(this.host.promptPolicy?.(),'mind'), {
         people: people.map(({ id, mind, cluster }) => {
           const n = READ_PEOPLE(index, id).nature?.version;
           const repBody = new Set(index.bodyClusterOf(id));
@@ -3790,8 +4096,9 @@ export class CanonEngine {
             ...(agenda ? { offscreen_agenda: agenda } : {}),
           };
         }),
-        context: context(),
-        last_reply: prevGm ? prevGm.text.slice(-3000) : '',
+        context: context(people.map(p=>p.id)),
+        last_reply: prevGm ? memoryForScene(index,index.state.clock.lo,people.map(p=>p.id),userText.slice(0,1000))
+          .previousText(prevGm.messageId,prevGm.text.slice(-3000)) : '',
         player_message: userText,
         player_character: playerName,
       }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 6000 }), this.settings.taskTimeoutMs * 2, signal);
@@ -3841,6 +4148,7 @@ export class CanonEngine {
   private async extractGearUpdates(opts: {
     index: WorldIndex;
     interp: Interpretation;
+    priorNotes?: Interpretation['gearNotes'];
     candidate: string;
     userEntry: SourceEntry | null;
     playerId: Id | null;
@@ -3855,7 +4163,7 @@ export class CanonEngine {
   }): Promise<RecordDraft | null> {
     const c = this.campaign();
     if (this.settings.gearSyncEnabled === false || c?.nsfwMode || opts.interp.flashback) return null;
-    if (!opts.candidate.trim()) return null;
+    if (!narrativeEvidence(opts.candidate).trim()) return null;
 
     const { index, interp } = opts;
     const tick = interp.sceneEnd && !interp.flashback ? interp.sceneEnd.lo : opts.clock;
@@ -3904,11 +4212,14 @@ export class CanonEngine {
 
     const playerKey = targetIds.find((id) => targetRoles.get(id) === 'player');
     const playerSnap = playerKey ? currentByEntity.get(playerKey) : undefined;
-    const playerGearEmpty = !!playerSnap && !playerSnap.outfit && !playerSnap.equipment.length && !playerSnap.carried.length;
+    const playerMessage = opts.userEntry ? withoutSuggestions(this.ooc(opts.userEntry.text).story).slice(-1500) : '';
+    // A previous explicit clear (including a manual fix) must not trigger a persona reseed.
+    const previouslyTracked = playerKey && gearSlots.some(s => index.state.facts.has(playerKey + '|' + s));
+    const playerGearEmpty = !previouslyTracked && !!playerSnap && !playerSnap.outfit && !playerSnap.equipment.length && !playerSnap.carried.length;
     const personaTrim = playerGearEmpty ? opts.personaText.trim().slice(0, 1200) : '';
 
     try {
-      const out = await this.withTimeout(
+      const out = await this.withTimeout(signal =>
         callStructured<GearOut>(
           this.host.model,
           'gear',
@@ -3916,11 +4227,11 @@ export class CanonEngine {
           {
             targets: targetsInput,
             ...(personaTrim ? { player_persona: personaTrim } : {}),
-            player_message: opts.userEntry ? this.ooc(opts.userEntry.text).story.slice(-1500) : '',
+            player_message: playerMessage,
             reply: opts.candidate.slice(-5000),
           },
           {
-            signal: opts.signal,
+            signal,
             operationId: opts.operationId,
             log: (l) => this.debugLog('task', l),
             maxTokens: 1600,
@@ -3930,12 +4241,38 @@ export class CanonEngine {
         Math.min(this.settings.taskTimeoutMs, 60000),
         opts.signal,
       );
-      const deltas = buildGearFactDeltas(
-        out.updates || [],
-        allowedSet,
-        currentByEntity,
-        (raw) => playerIdentityId(index, canonicalEntityId(index, raw)),
-      );
+      const proposals = new Map<Id, Partial<Pick<CurrentGearSnapshot, 'equipment' | 'carried'>>>();
+      const outfits: GearUpdateItem[] = [];
+      for (const item of out.updates || []) {
+        const id = playerIdentityId(index, canonicalEntityId(index, item.entity_id));
+        if (!allowedSet.has(id)) continue;
+        const proposal = proposals.get(id) || {};
+        for (const slot of gearSlots) {
+          if (item[slot] != null && !proposal[slot]) proposal[slot] = normalizeGearItemList(item[slot], slot === 'equipment' ? 16 : 20);
+        }
+        proposals.set(id, proposal);
+        outfits.push({ entity_id: id, outfit: item.outfit });
+      }
+      const roster = targetsInput.map(t => ({
+        id: t.entity_id, player: t.role === 'player', names: [t.name, ...index.allNames(t.entity_id)], ...t.current_gear,
+      }));
+      // A terse acceptance may omit the previous giver from the new cast. Only
+      // a matched receipt can debit that giver. Do not send their inventory to
+      // the model, accept proposals for them, or let unrelated verbs match them.
+      for (const note of opts.priorNotes || []) {
+        const id = note.from;
+        if (!id || note.kind !== 'offered' || note.to !== playerKey || note.player !== playerKey ||
+            allowedSet.has(id) || !index.entityExists(id) || index.entityKind(id) !== 'person') continue;
+        const snap = { outfit: null, carried: readListFact(id, 'carried'), equipment: readListFact(id, 'equipment') };
+        if (![...snap.carried, ...snap.equipment].includes(note.item)) continue;
+        currentByEntity.set(id, snap);
+        roster.push({ id, names: [], player: false, ...snap });
+        allowedSet.add(id);
+      }
+      const verified = reconcileGear(roster, proposals, playerMessage, opts.candidate, personaTrim, opts.priorNotes);
+      if (verified.notes.length) interp.gearNotes = verified.notes;
+      const updates = [...verified.lists].map(([entity_id, lists]) => ({ entity_id, ...lists }));
+      const deltas = buildGearFactDeltas([...outfits, ...updates], allowedSet, currentByEntity);
       if (!deltas.length) return null;
       return {
         recordId: newId('rec'),
@@ -3979,7 +4316,7 @@ export class CanonEngine {
     }
     if (!todo.length) return;
     try {
-      const out = await this.withTimeout(callStructured<{ judgements: { id: string; knows: boolean; how?: string }[] }>(this.host.model, 'foreknow', PROMPTS.foreknow, {
+      const out = await this.withTimeout(signal => callStructured<{ judgements: { id: string; knows: boolean; how?: string }[] }>(this.host.model, 'foreknow', PROMPTS.foreknow, {
         pairs: todo.map((x, i) => ({ id: `k${i + 1}`, ...pairOf(x) })),
       }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 1500 }), this.settings.taskTimeoutMs * 2, signal);
       c.foreknowledge ||= {};
@@ -4027,6 +4364,15 @@ export class CanonEngine {
     const c = this.campaign();
     const origin = c?.binding.originDate || null;
     const policy = this.hardAnchorPolicy();
+    const guard = this.host.model.captureTimelineRead?.();
+    const revision = c?.revision;
+    const active = this.current?.replay.fingerprint;
+    const checkLeap = () => {
+      if (signal?.aborted) throw new EngineError('cancelled','时间跳跃已取消。');
+      if (this.campaign()!==c || c?.revision!==revision || active!==this.current?.replay.fingerprint || policy!==this.hardAnchorPolicy())
+        throw new EngineError('stale_response','本局已变化，未采用跳跃结果。');
+      try {guard?.();} catch {throw new EngineError('stale_response','人设或连接已变化，未采用跳跃结果。');}
+    };
     const list = leapEvents(pack, index.state, clock, leapTo, policy);
     const prof = c?.integration ? this.profileFor(userEntry) : null;
     const isAbsenceJump = opts?.leapKind === 'absence_jump';
@@ -4039,10 +4385,12 @@ export class CanonEngine {
       // the events go to the planner in batches it can read in full (each with its summary), planned side by side;
       // what one batch's decisions do to a later event is worked out by the adjudication below (its preconditions)
       const batches = leapBatches(list);
-      const outs = await Promise.all(batches.map((b, i) => this.withTimeout(callStructured<LeapPlanOut>(this.host.model, 'leap', PROMPTS.leap, {
+      const history = guard ? planContinuity(index,clock).input : undefined;
+      const ask = (b:typeof list, i:number) => this.withTimeout(signal => callStructured<LeapPlanOut>(this.host.model, 'leap', PROMPTS.leap, {
         from: formatTick(clock, origin), to: formatTick(leapTo, origin),
         ...(leapFinal ? { chapter: { final: formatTick(leapFinal, origin), note: 'this reply covers only up to "to"; the player\'s message describes the whole leap to "final"' } } : {}),
         ...(batches.length > 1 ? { part: `${i + 1} of ${batches.length}` } : {}),
+        branch_history: history,
         player_message: leapText(parts.story),
         ...(parts.ooc.length ? { player_ooc: parts.ooc } : {}),
         persona,
@@ -4051,7 +4399,19 @@ export class CanonEngine {
         decisions: eng.lines(clock),
         // the events the message can touch come first: those of what it names and of the player's links
         ...leapEventInput(index, b, origin, focus, prof?.profile.playerId ?? null),
-      }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 8000 }), this.settings.taskTimeoutMs * 4, signal)));
+      }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 8000 }), this.settings.taskTimeoutMs * 4, signal);
+      const outs:LeapPlanOut[] = [];
+      if (guard) {
+        for (const [i,b] of batches.entries()) {
+          checkLeap();
+          const out = await ask(b,i);
+          checkLeap();
+          verifyLeapBatch(out,b,leapText(parts.story),leapTo);
+          outs.push(out);
+          if (out.impossible.length || out.events.some(e => e.decision!=='occurred' && b.some(ev=>ev.id===e.event_id && ev.cls==='HARD'))) break;
+        }
+      } else outs.push(...await Promise.all(batches.map(ask)));
+      checkLeap();
       plan = checkLeapPlan(mergeLeapPlans(outs), pack, list);
       for (const d of plan.dropped) this.rejects.push(`leap: kept after a fix: dropped ${d}`);
       if (plan.impossible.length) {
@@ -4060,11 +4420,12 @@ export class CanonEngine {
     }
     const byId = new Map(list.map((x) => [x.id, x]));
     const playerId = prof?.profile.playerId ?? null;
-    const decided = new Map([...plan.decisions].map(([id, d]) => [id, (s: WorldState) => leapRecord(pack, s, byId.get(id)!, d, playerId, policy)] as const));
+    const decided = new Map([...plan.decisions].map(([id, d]) => [id, (s: WorldState) => leapRecord(pack, s, byId.get(id)!, d, playerId, policy, leapTo)] as const));
     const adj = await adjudicateInterval({
       pack, state: index.state, fromExclusive: clock, toInclusive: leapTo, exclude: new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: true,
       signal, operationId, facts: this.recentSituation(index), log: (l) => this.debugLog('task', l), ...(isAbsenceJump ? {} : { leap: { decided } }), policy,
     });
+    checkLeap();
     if (isAbsenceJump) {
       const fogInterval: [number, number] = [clock, leapTo];
       const taggedRecords: RecordDraft[] = adj.records.map((r) => ({ ...r, fogInterval }));
@@ -4133,6 +4494,11 @@ export class CanonEngine {
           travelerNames,
         }),
       };
+    }
+    // A proposed leap is not a second authority over the settled ledger.
+    for (const id of plan.decisions.keys()) {
+      const settled = adj.records.find(r => r.packEventId === id);
+      if (!settled || settled.disposition !== plan.decisions.get(id)?.decision) plan.decisions.delete(id);
     }
     const leapIndex = this.readIndex(pack, this.overlay(index.state, adj.records));
     const settled = adj.records.filter((r) => r.packEventId && !plan.decisions.has(r.packEventId)).length;
@@ -4234,7 +4600,7 @@ export class CanonEngine {
     return groups.length ? { sceneGroups: groupNames(groups, ids) || [] } : {};
   }
 
-  private interpretationFromGate(messageId: string, variantId: string, contentHash: string, gate: GateResult, review: ReviewResult, index: WorldIndex, userEntry: SourceEntry | null, clock: number, origin: Interpretation['origin'], commitId: string): Interpretation {
+  private interpretationFromGate(messageId: string, variantId: string, contentHash: string, gate: GateResult, review: ReviewResult, index: WorldIndex, userEntry: SourceEntry | null, origin: Interpretation['origin'], commitId: string): Interpretation {
     const src = { messageId, variantId, contentHash };
     const records = gate.records.map((r) => ({ ...r, sourceRefs: [{ ...src, spans: (r.occurrences || []).map(() => ({ quote: '' })).slice(0, 0) }] }));
     // attach evidence spans from evaluator occurrences/transitions
@@ -4370,6 +4736,7 @@ export class CanonEngine {
     text: string; index: WorldIndex; userEntry: SourceEntry | null; operationId: string; signal?: AbortSignal; mode: 'draft' | 'retained';
     plan: PlanRevision | null; forced: boolean; sceneSeeds: Id[]; reevalReasons: string[] | null; stagedNotes: string[]; stagedHard?: Map<Id, import('../domain/types').Occurrence>;
     fences?: Fences; attempt?: number; expectedEnd?: number;
+    verifiedEnds?: Map<string, Until>;
     verifiedAssets?: string;
     /** The story time the player's message jumps to (this turn), when known. */
     jumpTo?: number | null;
@@ -4408,7 +4775,7 @@ export class CanonEngine {
   }): Promise<ReviewResult> {
     // Keep the original for identity and publication. The gate, discovery, retrieval and
     // evaluator must all see the same narrative, even when staged events cause a second pass.
-    const a = { ...input, text: this.host.reviewText?.(input.text, input.mode) ?? input.text };
+    const a = { ...input, text: this.gmProse(input.text, input.mode) };
     const { index } = a;
     const pack = index.pack;
     const tick = index.state.temporal?.activeExcursion?.currentLocalTick ?? index.state.clock.lo;
@@ -4420,12 +4787,12 @@ export class CanonEngine {
     const discKey = `${sha256(discoveryPrompt)}|${a.operationId}|${sha256(a.text + '\n' + (a.userEntry?.text || ''))}`;
     // Discovery helps the review find what to look up. If its output is unusable, fall back to the
     // deterministic name matching below instead of failing the turn; the review itself stays strict.
-    const disc = this.discCache.get(discKey) || this.rememberDiscovery(discKey, await this.withTimeout(callStructured<DiscoverOut>(this.host.model, 'discover', discoveryPrompt, {
+    const disc = this.discCache.get(discKey) || this.rememberDiscovery(discKey, await this.withTimeout(signal => callStructured<DiscoverOut>(this.host.model, 'discover', discoveryPrompt, {
       text: a.text,
       scene_framing: a.userEntry ? `Player input: ${this.ooc(a.userEntry.text).story}` : '',
       registry: this.registry(index, a.text + ' ' + (a.userEntry?.text || ''), [...a.sceneSeeds, ...fightNow(index.state).participants]),
       occurrences: this.occurrenceCatalogue(index, a.text + ' ' + (a.userEntry?.text || '')),
-    }, { signal: a.signal, operationId: a.operationId, log: (l) => this.debugLog('task', l), maxTokens: outputBudget(a.text) }), this.settings.taskTimeoutMs * 4, a.signal).catch((e) => {
+    }, { signal, operationId: a.operationId, log: (l) => this.debugLog('task', l), maxTokens: outputBudget(a.text) }), this.settings.taskTimeoutMs * 4, a.signal).catch((e) => {
       if (!(e instanceof EngineError) || e.kind !== 'invalid_model_json') throw e;
       this.rejects.push(`discover: unusable after retries, used built-in name matching instead (${(e as Error).message.slice(0, 160)})`);
       return { references: [], claims: [] } as DiscoverOut;
@@ -4546,7 +4913,7 @@ export class CanonEngine {
       references: refs.map((r) => ({ id: r.id, quote: r.quote, kind: r.kind, assertion: r.assertion })),
       staged_offscreen: a.stagedNotes,
       due_hard: due.map((h) => ({ event_id: h.event.id, required_description: h.event.required_description, outcomes: h.event.outcomes, earliest: h.event.when.earliest, latest: h.event.when.latest })),
-      plan_steps: [...(a.plan?.steps || []).filter((s) => s.status !== 'invalidated').map((s) => ({ step_id: s.step_id, action: s.action, actors: s.actors })),
+      plan_steps: [...(a.plan?.steps || []).filter((s) => s.status==='proposed'||s.status==='ready').map((s) => ({ step_id: s.step_id, action: s.action, actors: s.actors })),
         ...orderSteps, ...sideSteps],
       registry: (() => {
         const seedIds = uniq([
@@ -4568,7 +4935,7 @@ export class CanonEngine {
       engagement: historyPlan ? sharedDecisionRules(decisions) : decisions,
       ...(a.required?.length ? { required_contacts: a.required.map((o) => ({ opportunity_id: o.id, scope_kind: o.scopeKind, scope_ref: o.scopeRef, about: o.scopeLabel, actors: o.actors, kind: o.kind, contact: o.contact })) } : {}),
       offered_contact: a.offered ? { opportunity_id: a.offered.id, scope_kind: a.offered.scopeKind, scope_ref: a.offered.scopeRef, about: a.offered.scopeLabel, actors: a.offered.actors, kind: a.offered.kind, contact: a.offered.contact, direct_impact: a.offered.directImpact, cleared_by_engine: true } : null,
-      recent_contacts: index.state.contacts.slice(-6).map((k) => ({ id: k.recordId, kind: k.contactKind, about: k.scopeLabel, scope: `${k.scopeKind}:${k.scopeRef}`, quote: k.quote, ...(jobLapsed(index.state, k, tick) ? { lapsed: true } : {}) })),
+      recent_contacts: index.state.contacts.slice(-6).map((k) => ({ id: k.recordId, ...contactStatus(index.state, k, tick), kind: k.contactKind, about: k.scopeLabel, scope: `${k.scopeKind}:${k.scopeRef}`, quote: k.quote, ...(jobLapsed(index.state, k, tick) ? { lapsed: true } : {}) })),
       canon_events_now: this.canonNow(index, tick, jumpTo),
       ...this.framesInput(index, tick, a.text + ' ' + (a.userEntry?.text || ''), [...retrieval.canonEvents, ...this.canonNow(index, tick).map((c) => c.id)]),
       player_voice: a.leapTo ? { gm_may_write: Object.keys(LEAP_VOICE), player_only: [] } : voiceInput(playerVoice(this.settings.playerVoice)),
@@ -4579,19 +4946,23 @@ export class CanonEngine {
       ...(a.ruling ? { fight_ruling: rulingForReview(index, a.ruling) } : {}),
       ...(a.chance?.length ? { chance_events_with_companion: a.chance.map((x) => ({ event_id: x.eventId, title: x.title, comes_to: x.who, ...(x.loose ? { by: formatTick(x.lo) } : { starts: formatTick(x.lo) }), what: (pack.events.get(x.eventId)?.summary || '').slice(0, 400) })) } : {}),
     };
-    const evaluation = await this.withTimeout(callStructured<EvalOutput>(this.host.model, 'evaluate', evalPrompt, evalInput,
-      { signal: a.signal, operationId: a.operationId, log: (l) => this.debugLog('task', l), maxTokens: outputBudget(a.text) }), this.settings.taskTimeoutMs * 4, a.signal);
+    const evaluation = await this.withTimeout(signal => callStructured<EvalOutput>(this.host.model, 'evaluate', evalPrompt, evalInput,
+      { signal, operationId: a.operationId, log: (l) => this.debugLog('task', l), maxTokens: outputBudget(a.text) }), this.settings.taskTimeoutMs * 4, a.signal);
     // how long each fact the reply sets holds: a result of a canon event it shows that is that event's own effect holds
     // as the pack says (nothing asked); the rest as the analysis gave it, else asked of it again (src/core/runtime/ends.ts)
     expandCastReferences(evaluation, castRefs);
+    const closing = new Set(evaluation.occurrences.flatMap(o => o.pack_event_id && (o.disposition === 'occurred' || o.disposition === 'diverged') ? [o.pack_event_id] : []));
+    const fixed = new Set<EvalOutput['transitions'][number]>();
     for (const t of evaluation.transitions) {
       const pe = t.op === 'set' && t.occurrence_ref ? pack.events.get(evaluation.occurrences.find((o) => o.ref === t.occurrence_ref)?.pack_event_id || '') : undefined;
       const own = pe?.canonical_effects.find((e) => e.op === 'set' && e.fact.entity_id === t.entity_id && e.fact.predicate === t.predicate && valuesEqual(e.fact.value, t.value as never));
-      if (own && own.op === 'set') t.until = own.until ?? 'lasting';
+      if (own && own.op === 'set') {
+        t.until = own.until ?? 'lasting';
+        fixed.add(t); // A pack rule is not a model guess to be reinterpreted in a follow-up.
+      } else if (t.predicate === 'holder') t.until = 'lasting';
+      else if (t.predicate === 'status' && index.entityExists(t.entity_id))
+        t.until = statedDuration(a.text, t.quote, index.entityName(t.entity_id), t.value) ?? t.until;
     }
-    await this.settleEnds('evaluate', evalPrompt, evalInput, evaluation, evaluation.transitions.filter((t) => needsUntil(t.op))
-      .map((t) => ({ get: () => t.until, set: (u: Until) => { t.until = u; }, text: `${t.entity_id}.${t.predicate} = ${JSON.stringify(t.value)}${t.quote ? ` ("${String(t.quote).slice(0, 60)}")` : ''}` })),
-      pack, index, a.signal, a.operationId, 'this reply');
     if (!this.settings.sceneGrouping) for (const o of evaluation.occurrences) o.continues = null;
     // How far the reply moves story time: the reviewer's estimate, held to what the text accounts for. The reviewer
     // lists the time expressions of the reply and the player's message (a time reached, an amount that passes, a time
@@ -4612,6 +4983,22 @@ export class CanonEngine {
       evaluation.scene_end = settled.end ? { lo: fromTick(settled.end.lo), hi: fromTick(settled.end.hi), precision: settled.end.precision } as EvalOutput['scene_end'] : null;
       this.debugLog('task', { kind: 'scene_end_settled', note: settled.note, evidence: evidenceLine(told.items), mentioned: told.mentioned.slice(0, 6) });
     }
+    const sceneTick = toStoryTime(evaluation.scene_end)?.lo ?? tick;
+    await this.settleEnds('evaluate', evalPrompt, evalInput, evaluation, evaluation.transitions.filter((t) => needsUntil(t.op) && !fixed.has(t))
+      .map(t => {
+        const occurrence = evaluation.occurrences.find(o => o.ref === t.occurrence_ref);
+        const since = toStoryTime(occurrence?.time)?.lo ?? sceneTick;
+        // Staged history can trigger a second review of the exact same draft.
+        // Reuse only identical questions. The read step rechecks any event end.
+        const key = JSON.stringify([sceneTick, since, evaluation.flashback, occurrence?.pack_event_id,
+          t.occurrence_ref, t.entity_id, t.predicate, t.value, t.quote, t.until]);
+        return {
+          since, get: () => a.verifiedEnds?.get(key) ?? t.until,
+          set: (u: Until) => { t.until = u; a.verifiedEnds?.set(key, u); },
+          text: `${t.entity_id}.${t.predicate} = ${JSON.stringify(t.value)}${t.quote ? ` ("${String(t.quote).slice(0, 60)}")` : ''}`,
+        };
+      }),
+      pack, index, a.signal, a.operationId, 'this reply', closing);
     const gate = runGate({
       orderStepIds: orderSteps.length ? orderSteps.map((s) => s.step_id) : undefined,
       sideStepIds: sideSteps.length ? sideSteps.map((s) => s.step_id) : undefined,
@@ -4659,6 +5046,11 @@ export class CanonEngine {
   }
 
   /** Recent actual events for the planner: untyped history (e.g. someone detained) that the fact list does not show. */
+  private gmProse(raw: string, mode?: 'draft' | 'retained'): string {
+    const selected = withoutSuggestions(raw);
+    return this.host.reviewText?.(selected, mode) ?? selected;
+  }
+
   private recentSituation(index: WorldIndex): string {
     const tick = index.state.clock.lo;
     const recent = [...index.state.occurrences.values()].filter((o) => o.time.lo >= tick - 2 * 1440).sort((a, b) => a.time.lo - b.time.lo || a.seq - b.seq).slice(-10);
@@ -4846,7 +5238,7 @@ export class CanonEngine {
       const ev = pack.events.get(t.id)!;
       if (effectiveClassification(pack, index.state, ev.id, this.hardAnchorPolicy(), tick) === 'HARD') continue;
       const beats = index.inProgressBeats(ev.id);
-      out.push({ id: ev.id, title: ev.title, window: `${formatTick(t.lo)} – ${formatTick(t.hi)}`, original: whatHappens(ev, pack.pack.language), ...(beats.length ? { in_progress: beats.map((o) => `${o.title}: ${o.account}`.slice(0, 200)) } : {}) });
+      out.push({ id: ev.id, title: ev.title, window: `${formatTick(t.lo)} – ${formatTick(t.hi)}`, original: routeNote(pack, index.state, routeObstacles(pack, index.state, ev, t.lo, t.hi, tick), tick) || whatHappens(ev, pack.pack.language), ...(beats.length ? { in_progress: beats.map((o) => `${o.title}: ${o.account}`.slice(0, 200)) } : {}) });
       if (out.length >= 10) break;
     }
     return out;
@@ -4878,7 +5270,8 @@ export class CanonEngine {
   activePlan(): PlanRevision | null {
     const c = this.campaign();
     if (!c || !c.activePlanId) return null;
-    return c.planRevisions.find((p) => p.planId === c.activePlanId) || null;
+    const plan=c.planRevisions.find((p) => p.planId === c.activePlanId);
+    return plan && (!plan.anchorPolicy || plan.anchorPolicy===this.hardAnchorPolicy()) ? plan : null;
   }
 
   opportunities(index: WorldIndex, tick: number): { id: string; title: string; hook: string; when: string }[] {
@@ -4897,20 +5290,21 @@ export class CanonEngine {
   cancel() {
     if (this.opActive) {
       this.opActive.abort.abort();
-      this.notice('info', 'Cancelled.');
+      this.notice('info', this.tr('已停止接收。已经发出的请求仍可能计费。', 'Stopped receiving. Requests in flight may still be billed.'));
     } else if (this.reconcileAbort) {
       this.reconcileAbort.abort();
-      this.notice('info', 'Cancelled.');
+      this.notice('info', this.tr('已停止接收。已经发出的请求仍可能计费。', 'Stopped receiving. Requests in flight may still be billed.'));
     }
   }
 
-  private captureFences(c: CampaignData, entries: SourceEntry[], operationId: string): Fences {
+  private captureFences(c: CampaignData, operationId: string): Fences {
     const prefix = this.current?.replay.fingerprint || 'root';
     return { sessionId: c.sessionId, branchId: c.branchId, revision: c.revision, sourcePrefixHash: prefix, operationId, packHash: c.packHash, chatId: this.host.chatId() || '', epoch: this.epoch };
   }
 
   /** Compare every fence with the current source. Stale responses are discarded. */
   checkFences(f: Fences, excludeLastAssistant: boolean): void {
+    if (this.host.isWriter?.() === false) throw new EngineError('stale_response', '本页已失去写入权，已停止当前操作。');
     const c = this.campaign();
     if (!c) throw new EngineError('stale_response', 'campaign no longer bound');
     if ((this.host.chatId() || '') !== f.chatId) throw new EngineError('stale_response', 'chat changed during the operation');
@@ -4924,15 +5318,28 @@ export class CanonEngine {
     if (fp !== f.sourcePrefixHash) throw new EngineError('stale_response', 'the selected transcript changed during the operation');
   }
 
-  private async withTimeout<T>(p: Promise<T>, ms: number, signal?: AbortSignal, message?: string): Promise<T> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const t = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new EngineError('provider_failure', message || `model request timed out after ${Math.round(ms / 1000)}s`)), ms); });
-    const ab = new Promise<never>((_, rej) => { signal?.addEventListener('abort', () => rej(new EngineError('cancelled', 'operation cancelled')), { once: true }); });
-    try { return await Promise.race([p, t, ab]); } finally { clearTimeout(timer); }
+  private async withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, parent?: AbortSignal, message?: string): Promise<T> {
+    if (parent?.aborted) throw new EngineError('cancelled', 'operation cancelled');
+    const child = new AbortController();
+    inheritDispatchGuard(parent, child.signal);
+    let reject!: (e: EngineError) => void;
+    const stop = new Promise<never>((_, fail) => { reject = fail; });
+    const cancel = () => {
+      reject(new EngineError('cancelled', '已中止接收，在途请求仍可能计费。'));
+      child.abort();
+    };
+    parent?.addEventListener('abort', cancel, { once: true });
+    const timer = setTimeout(() => {
+      reject(new EngineError('provider_failure', (message || 'model request timed out after ' + Math.round(ms / 1000) + 's') + '。结果未知，可能已计费，未自动重发。'));
+      child.abort();
+    }, ms);
+    try { return await Promise.race([run(child.signal), stop]); }
+    finally {
+      clearTimeout(timer);
+      parent?.removeEventListener('abort', cancel);
+    }
   }
 
-  /** Live finding: a reasoning story model at high effort ran past the reply timeout and the report only said
-   *  "model request timed out after 300s". */
   private draftTimeoutMessage(): string {
     const s = Math.round(this.settings.draftTimeoutMs / 1000);
     return `the story model did not finish the reply within ${s}s (the reply timeout, draftTimeoutMs = ${this.settings.draftTimeoutMs}). A reasoning model can think for minutes before writing: lower its reasoning effort (e.g. reasoning_effort in the story connection's extra body parameters), or raise "Reply timeout (ms)" in the 世界织机 advanced settings. The provider may still bill what it generated before the stop.`;
@@ -4949,6 +5356,10 @@ export class CanonEngine {
   async runOperation(op: OpType, prior?: unknown): Promise<boolean> {
     const c0 = this.campaign();
     if (!c0 || !c0.enabled) return false;
+    if (c0.recoveryState.status === 'unsaved') {
+      this.notice('warn', '当前正文还没保存，请先补存或抢救正文。未调用模型。');
+      return false;
+    }
     if (this.host.isGroup()) { this.notice('error', '世界织机 does not support group chats; generation was blocked to avoid an unprotected turn.'); return false; }
     if (this.isBusy()) { this.notice('warn', '世界织机 is already working on a reply. Wait or cancel it first.'); return false; }
     if (this.host.isWriter && !this.host.isWriter()) { this.notice('error', 'Another tab is the active writer for this campaign; generation is blocked here.'); return false; }
@@ -4992,25 +5403,16 @@ export class CanonEngine {
       const settled=log.watch('settle');
       await this.host.settle?.();
       settled('ok');
-      // Do not run Persona profile LLM calls while blocked on pending_backfill; let reconcile('operation') enforce the guard with 0 calls.
-      const wasPendingBackfill = c0.recoveryState.errorKind === 'pending_backfill';
-      if (!wasPendingBackfill) {
-        // New chats: the player's profile is read from the Persona before the first turn (its seed enters history).
-        log.stage = 'profile';
-        await this.ensureProfile(abort.signal, operationId);
-      }
+      // No profile request until replay has excluded unpaid history.
       log.stage = 'reconcile';
-      await this.reconcile('operation', { signal: abort.signal, excludeLastAssistant: excludeLast });
-      if (wasPendingBackfill) {
-        log.stage = 'profile';
-        await this.ensureProfile(abort.signal, operationId);
-      }
+      await this.reconcile('operation', { signal: abort.signal, excludeLastAssistant: excludeLast, allowModel: true });
       const c = this.campaign()!;
+      if (c.recoveryState.status === 'unsaved') throw new EngineError('persistence_failure', c.recoveryState.reason || '保存失败，已停止生成。');
       if (c.recoveryState.status === 'conflict') throw new EngineError('conflicting_transcript', `Retained message #${c.recoveryState.messageIndex} is incompatible with the edited history. Edit that message or regenerate from it in a new branch.`);
       if (!this.current) throw new EngineError('incompatible_adapter', 'engine state unavailable');
       return await this.exclusive(async () => {
         const entries = this.transcriptFor({ excludeLastAssistant: excludeLast });
-        const fences = this.captureFences(c, entries, operationId);
+        const fences = this.captureFences(c, operationId);
         const bridge=this.host.cardBridge?.(entries);
         fences.cardStamp=bridge?.stamp;
         this.opActive!.fences = fences;
@@ -5072,7 +5474,7 @@ export class CanonEngine {
           }
           return null;
         })();
-        const prevGm = previous && this.host.reviewText ? { ...previous, text: this.host.reviewText(previous.text) } : previous;
+        const prevGm = previous ? { ...previous, text: this.gmProse(previous.text) } : previous;
         const prevGmInterp = prevGm ? this.sceneView(interpretationsFor(c.interpretations, baseKey(prevGm))[0], index) : null;
         const priorSceneInterp = (() => {
           if (prevGmInterp && !prevGmInterp.flashback) return prevGmInterp;
@@ -5089,17 +5491,22 @@ export class CanonEngine {
         const privateScene = !!c.nsfwMode && !leapTo;
         if (privateScene) this.debugLog('turn', 'NSFW mode: the world does not reach out to the player in this reply');
         let integrationFailed = false;
+        const trialReaction = prof && !leapTo && !privateScene && !!this.host.model.captureReactionRead?.();
         const integP = prof && !leapTo && !privateScene
           ? this.integrate(index, prof.profile, fresh ? userEntry : null, jumpTo, abort.signal, operationId).catch((e) => {
             if (e instanceof EngineError && e.kind === 'cancelled') throw e;
-            integrationFailed = true;
+            integrationFailed = !trialReaction; // Do not replace a rejected trial response with an unchecked invitation.
             this.rejects.push(`integrate: no world reaction this turn (${(e as Error).message.slice(0, 160)})`);
             return null;
           })
           : Promise.resolve(null);
-        let planInfo = await this.ensurePlan(index, abort.signal, operationId);
-        let plan = planInfo.plan;
-        const integ = await integP;
+        const verifyPlan=()=>this.checkFences(fences,excludeLast);
+        // Observe both asynchronous results immediately, including simultaneous cancellation.
+        const [initialPlan,integ]=await Promise.all([
+          this.ensurePlan(index,abort.signal,operationId,{verify:verifyPlan}),integP,
+        ]);
+        let planInfo=initialPlan;
+        let plan=planInfo.plan;
         this.checkFences(fences, excludeLast);
         // the leap's plan and the canon events it crosses, staged for this reply: the GM and the reviewer see the world
         // as it is where the leap lands
@@ -5142,6 +5549,13 @@ export class CanonEngine {
         // All newly produced batches stay in-memory (`stagedLivingBatches`) and persist ONLY when commit() succeeds.
         const lwMode = this.livingWorldMode();
         const lwAllowed = lwMode !== 'off' && !c.nsfwMode;
+        const livingCheck = lwAllowed ? this.host.model.captureLivingRead?.() : undefined;
+        let livingFailed = false;
+        const verifyLiving = (raw: RawLivingWorldOutput, previous: ReducedLivingWorld, tick:number, catchup=false) => {
+          if(!livingCheck) return;
+          livingCheck();
+          checkLivingBatch(raw,rIndex,previous,tick,catchup);
+        };
         const manifestWithUser = entries.map((e) => ({
           messageId: e.messageId,
           variantId: e.variantId,
@@ -5261,18 +5675,19 @@ export class CanonEngine {
                 : {}),
             });
             try {
-              const raw = await this.withTimeout(
+              const raw = await this.withTimeout(signal =>
                 callStructured<RawLivingWorldOutput>(
                   this.host.model,
                   'living_world',
                   PROMPTS.living_world,
                   stepInput,
-                  { signal: abort.signal, operationId, maxTokens: 2400, maxAttempts: 2, callTimeoutMs: lwTimeoutMs, log: (l) => this.debugLog('task', l) },
+                  { signal, operationId, maxTokens: 2400, maxAttempts: 2, callTimeoutMs: lwTimeoutMs, log: (l) => this.debugLog('task', l) },
                 ),
                 lwTimeoutMs,
                 abort.signal,
               );
               this.checkFences(fences, excludeLast);
+              verifyLiving(raw,stepReduced,stepTick);
               const filtered = filterLivingWorldOutput(raw, rIndex, pack, rIndex.state, stepTick, stepReduced, {
                 agendaCandidates: acquaintances.map(a => a.repId),
                 sideLines: c.sideLines,
@@ -5292,6 +5707,7 @@ export class CanonEngine {
                     }
                   : {}),
               });
+              if(livingCheck)checkLivingResult(raw,filtered);
               if (filtered.crossRelations?.length) {
                 stagedCrossRelations = [...stagedCrossRelations, ...filtered.crossRelations];
               }
@@ -5346,7 +5762,7 @@ export class CanonEngine {
           lastTick: lwLastTick,
           ...(hasNewCrossRipple ? { hasNewCrossRipple: true } : {}),
         }) && !hasActiveEvolveAtAnchor) {
-          const tickCacheKey = sha256(JSON.stringify({ kind: 'tick', anchor: lwAnchor, basisStateHash: lwBasisHash, targetTick: lwTargetTick }));
+          const tickCacheKey = sha256(JSON.stringify({ kind: 'tick', policy: this.hardAnchorPolicy(), anchor: lwAnchor, basisStateHash: lwBasisHash, targetTick: lwTargetTick }));
           const cachedTick = c.livingWorldCache?.tick?.key === tickCacheKey ? c.livingWorldCache.tick : null;
           if (cachedTick) {
             stagedLivingBatches.push({
@@ -5387,18 +5803,19 @@ export class CanonEngine {
                 : {}),
             });
             try {
-              const raw = await this.withTimeout(
+              const raw = await this.withTimeout(signal =>
                 callStructured<RawLivingWorldOutput>(
                   this.host.model,
                   'living_world',
                   PROMPTS.living_world,
                   lwInput,
-                  { signal: abort.signal, operationId, maxTokens: 2400, maxAttempts: 2, callTimeoutMs: lwTimeoutMs, log: (l) => this.debugLog('task', l) },
+                  { signal, operationId, maxTokens: 2400, maxAttempts: 2, callTimeoutMs: lwTimeoutMs, log: (l) => this.debugLog('task', l) },
                 ),
                 lwTimeoutMs,
                 abort.signal,
               );
               this.checkFences(fences, excludeLast);
+              verifyLiving(raw,baseLwReduced,lwTargetTick);
               const filtered = filterLivingWorldOutput(raw, rIndex, pack, rIndex.state, lwTargetTick, baseLwReduced, {
                 agendaCandidates: acquaintances.map(a => a.repId),
                 sideLines: c.sideLines,
@@ -5418,6 +5835,7 @@ export class CanonEngine {
                     }
                   : {}),
               });
+              if(livingCheck)checkLivingResult(raw,filtered);
               if (filtered.crossRelations?.length) {
                 stagedCrossRelations = filtered.crossRelations;
               }
@@ -5441,12 +5859,13 @@ export class CanonEngine {
             } catch (e) {
               if (e instanceof EngineError && (e.kind === 'cancelled' || e.kind === 'stale_response')) throw e;
               this.rejects.push(`living_world: kept prior state (${(e as Error).message.slice(0, 160)})`);
+              livingFailed = !!livingCheck;
               this.host.log('warn', 'living_world tick fallback: ' + (e as Error).message);
             }
           }
         }
         // Dormant acquaintance lazy catch-up (auto mode only, !nsfwMode, !leapTo, !continuing, !inOtherFrame)
-        if (lwMode === 'auto' && !c.nsfwMode && !leapTo && !continuing && !this.inOtherFrame()) {
+        if (!livingFailed && lwMode === 'auto' && !c.nsfwMode && !leapTo && !continuing && !this.inOtherFrame()) {
           const midLwState: LivingWorldState = {
             batches: [...(c.livingWorld?.batches || []), ...stagedLivingBatches],
             prefs: c.livingWorld?.prefs || emptyLivingWorldPrefs(),
@@ -5471,7 +5890,7 @@ export class CanonEngine {
             : [];
           const uncachedTargets: { target: LivingWorldAcquaintance; cacheKey: string }[] = [];
           for (const target of dormantTargets) {
-            const ck = dormantCatchupCacheKey(target.clusterKey, target.repId, lwAnchor, lwTargetTick);
+            const ck = sha256(JSON.stringify([dormantCatchupCacheKey(target.clusterKey, target.repId, lwAnchor, lwTargetTick), this.hardAnchorPolicy()]));
             const activeHit = (c.livingWorld?.batches || []).some((b) =>
               midLwReduced.activeBatchIds.has(b.id)
               && b.kind === 'catchup'
@@ -5518,18 +5937,19 @@ export class CanonEngine {
                 : {}),
             });
             try {
-              const raw = await this.withTimeout(
+              const raw = await this.withTimeout(signal =>
                 callStructured<RawLivingWorldOutput>(
                   this.host.model,
                   'living_world',
                   PROMPTS.living_world,
                   catchupInput,
-                  { signal: abort.signal, operationId, maxTokens: 1200, maxAttempts: 2, callTimeoutMs: lwTimeoutMs, log: (l) => this.debugLog('task', l) },
+                  { signal, operationId, maxTokens: 1200, maxAttempts: 2, callTimeoutMs: lwTimeoutMs, log: (l) => this.debugLog('task', l) },
                 ),
                 lwTimeoutMs,
                 abort.signal,
               );
               this.checkFences(fences, excludeLast);
+              verifyLiving(raw,midLwReduced,lwTargetTick,true);
               const filtered = filterLivingWorldOutput(raw, rIndex, pack, rIndex.state, lwTargetTick, midLwReduced, {
                 agendaCandidates: uncachedTargets.map(x => x.target.repId),
                 sideLines: c.sideLines,
@@ -5549,6 +5969,7 @@ export class CanonEngine {
                     }
                   : {}),
               });
+              if(livingCheck)checkLivingResult(raw,filtered);
               for (const { target, cacheKey } of uncachedTargets) {
                 const targetOps = filtered.ops.filter(
                   (opItem) => opItem.kind === 'upsert_agenda' && opItem.agenda.clusterKey === target.clusterKey,
@@ -5730,6 +6151,8 @@ export class CanonEngine {
             : {}),
         };
         // 战斗分析 (combat/turn.ts): a fight under way is judged before the reply and the GM writes the ruling
+        const combatCheck = !leapTo && !continuing && rIndex.pack.combat.none===null && fightNow(rIndex.state).ongoing
+          ? this.host.model.captureCombatRead?.() : undefined;
         const turnCombat = await combatBeforeReply(rIndex, !leapTo && !continuing, async () => {
           this.setStatus('planning', 'Judging the fight…');
           const r = await this.timeStep('fight', this.judge(rIndex, prof?.profile ?? null, userEntry, userInterp, prevGm, prevGmInterp, jumpTo ?? cp, abort.signal, operationId));
@@ -5738,6 +6161,10 @@ export class CanonEngine {
         }, (id) => this.fighterName(rIndex, prof?.profile ?? null, id));
         const ruling = turnCombat.ruling;
         const combatFailed = turnCombat.failed !== null;
+        if(combatCheck){
+          combatCheck();
+          if(combatFailed) throw new EngineError('invalid_model_json',`本轮战斗裁定已暂停，未生成正文。${turnCombat.failed}`);
+        }
         if (turnCombat.failed) this.rejects.push(`combat: the fight was not judged this turn (${turnCombat.failed})`);
         packetArgs.combat = turnCombat.section ?? undefined;
         // 主动敌对 (hostility/turn.ts): a grudge whose time came, or the danger of where the player is, comes for them
@@ -5959,7 +6386,7 @@ export class CanonEngine {
             const recentGmTexts: string[] = [];
             for (let k = entries.length - (continuing ? 2 : 1); k >= 0 && recentGmTexts.length < 2; k--) {
               if (entries[k].role !== 'gm' || (excludedIds && excludedIds.has(entries[k].messageId))) continue;
-              if (entries[k].text) recentGmTexts.push(entries[k].text);
+              if (entries[k].text) recentGmTexts.push(withoutSuggestions(entries[k].text));
             }
             let mvuStatData: unknown = undefined;
             try { mvuStatData = this.host.nativeMvuState?.(entries); } catch { mvuStatData = undefined; }
@@ -5991,10 +6418,11 @@ export class CanonEngine {
           const involved = uniq([...(userInterp?.sceneEntities || []), ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates![0])]);
           const plan=this.host.historyPlan?.(operationId);
           const isolateTemporal = Boolean(rIndex.state.temporal || packetArgs.travelerMemory || packetArgs.absenceFog);
-          const mindText = () => (plan?.excerpts?.size || isolateTemporal)
+          const mindText = (actors: Id[]) => (plan?.excerpts?.size || isolateTemporal || retrieval.occurrences.size || packetArgs.present?.length)
             ? buildPacket({
                 ...packetArgs,
                 forNpcMindPlan: true,
+                memoryAudience: actors,
                 travelerMemory: undefined,
                 absenceFog: undefined,
                 storyRecall: undefined,
@@ -6013,7 +6441,11 @@ export class CanonEngine {
           this.checkFences(fences, excludeLast);
           if (minds) { packetArgs.minds = minds; packet = buildPacket(packetArgs); }
         }
-        const engineContext = this.gmContext(packet.text, userEntry?.text, !!leapTo) + recallNote;
+        const contextLines = entries.slice(-8)
+          .filter(e => e.role !== 'system' && !excludedIds?.has(e.messageId))
+          .map(e => e.role === 'gm' ? this.gmProse(e.text) : this.ooc(e.text).story);
+        const choices = '\n' + choiceContinuityNote(contextLines);
+        const engineContext = this.gmContext(packet.text, userEntry?.text, !!leapTo, choices) + recallNote;
         const loreNames = uniq([...[...(offered?.actors || []), ...required.flatMap((o) => o.actors)].map((a) => index.entityName(a)), ...orderSteps.flatMap((s) => s.actors || []), ...sideSteps.flatMap((s) => s.actors || []), ...this.loreNames(index, retrieval, plan)]).slice(0, 16);
 
         // Draft (private)
@@ -6026,8 +6458,10 @@ export class CanonEngine {
           if (!raw) return raw;
           // Always strip WorldLoom's own <ce_inner_voice> tag if present.
           const ceRes = extractStoryInnerVoices(raw);
-          if (ceRes.entries.length) {
-            extractedStoryVoices = ceRes.entries;
+          const prose = withoutSuggestions(raw);
+          const visibleEntries = prose === raw ? ceRes.entries : extractStoryInnerVoices(prose).entries;
+          if (visibleEntries.length) {
+            extractedStoryVoices = visibleEntries;
             storyVoiceSource = 'story';
             return ceRes.cleanedText;
           }
@@ -6044,7 +6478,7 @@ export class CanonEngine {
             const seenNames = new Set<string>();
             for (const cand of rawCandidates) {
               if (!cand) continue;
-              const rawRes = extractStoryInnerVoices(cand, { allowStandalone: true });
+              const rawRes = extractStoryInnerVoices(withoutSuggestions(cand), { allowStandalone: true });
               for (const entry of rawRes.entries) {
                 const key = entry.name.trim().toLowerCase();
                 if (!key || seenNames.has(key)) continue;
@@ -6060,7 +6494,7 @@ export class CanonEngine {
           }
           if (reuseNativeMind) {
             // Strictly READ-ONLY fallback extraction from native card/preset markup (never mutates ceRes.cleanedText!).
-            const nativeEntries = extractNativeInnerVoicesFromDraft(ceRes.cleanedText, { customHints: nativeMindHints });
+            const nativeEntries = extractNativeInnerVoicesFromDraft(withoutSuggestions(ceRes.cleanedText), { customHints: nativeMindHints });
             if (nativeEntries.length) {
               extractedStoryVoices = nativeEntries;
               storyVoiceSource = 'native';
@@ -6068,26 +6502,19 @@ export class CanonEngine {
           }
           return ceRes.cleanedText;
         };
-        const firstDraft = () => this.timeStep('draft', this.withTimeout(this.host.model.generateDraft({ engineContext, requiredEvidence:recallNote, loreNames, lengthNote: continuing ? '' : this.lengthNote(!!leapTo), ...(innerVoiceNote ? { innerVoiceNote } : {}), instruction: continuing ? applyPrompt(this.host.promptPolicy?.(),'repair',CONTINUE_INSTRUCTION) : '', excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
+        const firstDraft = () => this.timeStep('draft', this.withTimeout(signal => this.host.model.generateDraft({ engineContext, requiredEvidence:recallNote, loreNames, lengthNote: continuing ? '' : this.lengthNote(!!leapTo), ...(innerVoiceNote ? { innerVoiceNote } : {}), instruction: continuing ? applyPrompt(this.host.promptPolicy?.(),'repair',CONTINUE_INSTRUCTION) : '', excludeLastAssistant: excludeLast, signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
         let draft = await firstDraft();
         this.checkFences(fences, excludeLast);
         if (storyMindActive) draft = stripStoryVoices(draft);
         // An empty draft is usually a one-off (live: DeepSeek returned ~3.9k output tokens and no text): ask once more.
-        if (!continuing && !draft.trim()) {
-          const info = this.host.model.lastDraftInfo?.() || null;
-          this.rejects.push(`draft: empty reply resent once${info ? ` (finish ${info.finish ?? '?'}, ${info.outputTokens ?? '?'} output tokens, ${info.reasoningTokens ?? 0} reasoning)` : ''}`);
-          draft = await firstDraft();
-          this.checkFences(fences, excludeLast);
-          if (storyMindActive) draft = stripStoryVoices(draft);
-        }
         let candidate = continuing ? joinContinuation(continuedEntry!.text, draft) : draft;
-        if (!continuing && !draft.trim()) {
+        if (!draft.trim()) {
           const info = this.host.model.lastDraftInfo?.() || null;
-          const why = info ? ` twice (last: finish reason ${info.finish ?? 'unknown'}, ${info.outputTokens ?? '?'} output tokens of which ${info.reasoningTokens ?? 0} reasoning${info.maxTokens ? `, limit ${info.maxTokens}` : ''})` : ' twice';
+          const why = info ? ` (last: finish reason ${info.finish ?? 'unknown'}, ${info.outputTokens ?? '?'} output tokens of which ${info.reasoningTokens ?? 0} reasoning${info.maxTokens ? `, limit ${info.maxTokens}` : ''})` : '';
           const hint = info?.finish === 'length' || (info?.reasoningTokens && info.outputTokens && info.reasoningTokens >= info.outputTokens * 0.9)
             ? ' The model spent its output on reasoning: lower its reasoning effort or raise the max response length.'
             : info?.finish === 'content_filter' ? ' The provider\'s content filter blocked the reply.' : ' If it repeats, check the story connection (a preset or regex that removes the whole reply, a content filter, or a reasoning setting).';
-          throw new EngineError('provider_failure', `the model returned an empty reply${why}.${hint}`);
+          throw new EngineError('provider_failure', `the model returned an empty reply${why}.${hint} 已停止自动重发，请先核对用量。`);
         }
 
         // Validate / repair loop (finite)
@@ -6101,7 +6528,8 @@ export class CanonEngine {
           const actualTravelerMemoryReview = packet.includedTravelerMemory ? temporalCtx.travelerMemoryReview : undefined;
           const actualAbsenceFogReview = packet.includedAbsenceFog ? temporalCtx.absenceFogReview : undefined;
           const allowBackwardClock = Boolean(rIndex.state.temporal?.activeExcursion);
-          let review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, priorSceneInterp, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
+          const verifiedEnds = new Map<string, Until>();
+          let review = await this.reviewCandidate({ text: candidate, verifiedEnds, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, priorSceneInterp, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
           this.checkFences(fences, excludeLast);
           // Interval adjudication for the proposed advance. The review that sees the staged results may place the
           // reply's end later: then the events whose windows close in the extra time are settled too (live finding:
@@ -6128,7 +6556,7 @@ export class CanonEngine {
             log.stage = 'evaluate';
             const stagedIndex = this.readIndex(pack, this.overlay(rIndex.state, adj.records.filter((r) => r.storyTime.lo <= end.lo)));
             const stagedHard = new Map([...(lp?.stagedHard || []), ...adj.stagedHard]);
-            review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...(lp?.notes || []), ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, priorSceneInterp, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
+            review = await this.reviewCandidate({ text: candidate, verifiedEnds, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...(lp?.notes || []), ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, priorSceneInterp, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
             const stagedTimeBound = review.gate.timeBound;
             // Gate HARD crossing with staged offscreen occurrences against the committed clock
             review.gate = runGate({
@@ -6180,13 +6608,15 @@ export class CanonEngine {
             // Plan a concrete in-world route for the broken HARD event(s) from the actual situation, then repair along it.
             const anchors = pendingHard(pack, rIndex.state, this.hardAnchorPolicy(), replyEnd).filter((h) => h.lo <= replyEnd || violations.some((v) => v.includes(h.event.title))).map((h) => h.event.id);
             const c = this.campaign()!;
-            (c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors = uniq([...((c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors || []), ...anchors]);
+              const affected=uniq([...((c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors || []), ...anchors]);
             this.setStatus('planning', 'Planning a route for the HARD event…');
             const situation = `${this.recentSituation(index)}\nCurrent turn — player input: ${this.ooc(userEntry?.text).story || '(none)'}\nWhy the drafts were rejected: ${violations.slice(0, 4).join(' | ')}`;
-            planInfo = await this.ensurePlan(index, abort.signal, operationId, { force: true, situation }).catch((e) => { if (e instanceof EngineError && e.kind === 'cancelled') throw e; return planInfo; });
+              // A failed draft cannot authorize a second trial request in this turn.
+              if (!planInfo.trialRequested) planInfo = await this.ensurePlan(index, abort.signal, operationId, { force:true, situation, affected, verify:verifyPlan })
+                .catch(e=>{if(e instanceof EngineError && (e.kind==='cancelled'||e.kind==='stale_response')) throw e;return planInfo;});
             plan = planInfo.plan;
             packetArgs.plan = plan; packetArgs.forced = planInfo.forced;
-            route = (plan?.steps || []).filter((s) => s.status !== 'invalidated' && (!s.serves_anchor || anchors.includes(s.serves_anchor)))
+            route = (plan?.steps || []).filter((s) => (s.status==='proposed'||s.status==='ready') && (!s.serves_anchor || anchors.includes(s.serves_anchor)))
               .map((s) => `${formatTick(s.earliest)}–${formatTick(s.latest)} ${s.actors.map((a) => index.entityName(a)).join(', ')}: ${s.action} (${s.means})`).slice(0, 6);
             try {
               packet = buildPacket(packetArgs);
@@ -6198,12 +6628,13 @@ export class CanonEngine {
               }
             }
           }
-          const repairCtx = this.gmContext(packet.text, userEntry?.text, !!leapTo) + recallNote;
+          const repairCtx = this.gmContext(packet.text, userEntry?.text, !!leapTo, choices) + recallNote;
           trace.prompts.push({ kind: hardStuck ? 'repair_hard_last_resort' : `repair_${attempt + 1}`, text: repairCtx });
           const repairInstruction = applyPrompt(this.host.promptPolicy?.(),'repair',hardStuck ? HARD_LAST_RESORT_INSTRUCTION(violations.slice(0, 8), hardReqs, facts.slice(0, 6000), route) : REPAIR_INSTRUCTION(violations.slice(0, 8), facts.slice(0, 6000)));
-          draft = await this.timeStep('repair', this.withTimeout(this.host.model.generateDraft({ engineContext: repairCtx, requiredEvidence:recallNote, loreNames: uniq([...loreNames, ...this.loreNames(index, retrieval, plan)]).slice(0, 16), lengthNote: continuing ? '' : this.lengthNote(!!leapTo), ...(innerVoiceNote ? { innerVoiceNote } : {}), instruction: (continuing ? CONTINUE_INSTRUCTION + '\n' : '') + repairInstruction + (continuing ? `\nExisting part of the reply (keep it unchanged; output only the continuation):\n${continuedEntry!.text}` : ''), excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
+          draft = await this.timeStep('repair', this.withTimeout(signal => this.host.model.generateDraft({ engineContext: repairCtx, requiredEvidence:recallNote, loreNames: uniq([...loreNames, ...this.loreNames(index, retrieval, plan)]).slice(0, 16), lengthNote: continuing ? '' : this.lengthNote(!!leapTo), ...(innerVoiceNote ? { innerVoiceNote } : {}), instruction: (continuing ? CONTINUE_INSTRUCTION + '\n' : '') + repairInstruction + (continuing ? `\nExisting part of the reply (keep it unchanged; output only the continuation):\n${continuedEntry!.text}` : ''), excludeLastAssistant: excludeLast, signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
           this.checkFences(fences, excludeLast);
           if (storyMindActive) draft = stripStoryVoices(draft);
+          if (!draft.trim()) throw new EngineError('provider_failure', '修订正文为空，已停止自动重发。');
           candidate = continuing ? joinContinuation(continuedEntry!.text, draft) : draft;
         }
         if (!accepted) {
@@ -6219,7 +6650,7 @@ export class CanonEngine {
         const messageId = (op === 'swipe' || op === 'continue') && lastEntry && lastEntry.role === 'gm' ? lastEntry.messageId : newId('msg');
         const variantId = newId('var');
         const contentHash = this.host.hashAssistant(candidate);
-        const interp = this.interpretationFromGate(messageId, variantId, contentHash, accepted.review.gate, accepted.review, index, userEntry, clock, 'engine_commit', commitId);
+        const interp = this.interpretationFromGate(messageId, variantId, contentHash, accepted.review.gate, accepted.review, index, userEntry, 'engine_commit', commitId);
         if (plan) interp.planId = plan.planId;
         if (turn?.accept) interp.accepted = { waived: accepted.review.gate.waived || [] };
         if (accepted.adj) {
@@ -6249,7 +6680,7 @@ export class CanonEngine {
         for (const r of await this.relationRecords(index.state, interp.records, abort.signal, operationId)) { r.triggerCommitId = commitId; interp.records.push(r); }
         this.checkFences(fences, excludeLast);
         if (prof && this.host.panelRelations) {
-          recordPanelRelations(rIndex,interp,prof.profile.playerId,this.host.panelRelations(candidate,true));
+          recordPanelRelations(rIndex,interp,prof.profile.playerId,this.host.panelRelations(withoutSuggestions(candidate),true));
         }
         // M28.12: non-fatal automatic outfit/equipment/carried tracking (standard lasting turn facts; 0 touches to assets.ts)
         const gearIndex = this.readIndex(pack, this.overlay(rIndex.state, interp.records));
@@ -6295,7 +6726,8 @@ export class CanonEngine {
         const gearRec = await this.extractGearUpdates({
           index: gearIndex,
           interp,
-          candidate,
+          priorNotes: prevGmInterp?.gearNotes,
+          candidate: withoutSuggestions(candidate),
           userEntry,
           playerId: prof?.profile.playerId || gearIndex.playerId || null,
           personaText: this.host.persona().description || '',
@@ -6359,7 +6791,7 @@ export class CanonEngine {
         // Post-commit impact (best effort; never blocks the accepted reply)
         const impactDone=log.watch('post_commit');
         try { await this.postCommitImpact(interp, abort.signal, operationId); impactDone('ok'); } catch (e) { impactDone('fallback',(e as Error).message); this.host.log('warn', 'impact assessment failed: ' + (e as Error).message); }
-        this.setStatus('idle', 'Ready');
+        if (this.campaign() === c && c.recoveryState.status !== 'unsaved') this.setStatus('idle', 'Ready');
         return true;
       });
     } catch (e) {
@@ -6383,8 +6815,8 @@ export class CanonEngine {
         } else if ((kind as string) === 'pending_backfill') {
           const c = this.campaign();
           const pendingBackfillCount = typeof err.details === 'number' ? err.details : this.status.pendingBackfillCount;
-          if (c) c.recoveryState = { status: 'error', errorKind: 'pending_backfill', reason: redactDiagnostic(err.message), at: this.host.now() };
-          this.setStatus('error', err.message, { errorKind: 'pending_backfill', canRetry: true, ...(pendingBackfillCount !== undefined ? { pendingBackfillCount } : {}) });
+          if (c && c.recoveryState.errorKind !== 'pending_backfill') c.recoveryState = { status: 'error', errorKind: 'pending_backfill', reason: redactDiagnostic(err.message), at: this.host.now() };
+          this.setStatus('error', err.message, { errorKind: 'pending_backfill', canRetry: true, historyDivergenceIndex: this.status.historyDivergenceIndex, ...(pendingBackfillCount !== undefined ? { pendingBackfillCount } : {}) });
           if (!turn) this.notice('error', `${labelForError(kind)}: ${err.message}`);
         } else {
           // what failed is kept with the game (Retry runs the same operation again, also after a reload)
@@ -6456,7 +6888,9 @@ export class CanonEngine {
         }
       }
       // Rebuild once more in case the source changed while we were busy (deterministic, no model).
-      if (!committed) void this.reconcile('post_operation', { allowModel: false }).catch(() => undefined);
+      if (!committed && this.campaign() === c0 && this.host.isWriter?.() !== false && this.campaign()?.recoveryState.status !== 'unsaved') {
+        await this.reconcile('post_operation', { allowModel: false }).catch(() => undefined);
+      }
     }
   }
 
@@ -6573,7 +7007,7 @@ export class CanonEngine {
         ...(postLw.fogChronicle || []),
       ].filter((p) => p.fogVeiled && !p.discoveredByPlayer);
       if (veiledPulses.length > 0) {
-        const probeText = `${leapText(a.userText || '')}\n${a.candidate}`.trim();
+        const probeText = `${leapText(a.userText || '')}\n${withoutSuggestions(a.candidate)}`.trim();
         const fogHits = detectFogDiscoveriesInText(probeText, veiledPulses, unrevealedFogSegs);
         if (fogHits.length > 0) {
           const revealTick = r.state.clock.lo;
@@ -6703,45 +7137,67 @@ export class CanonEngine {
   }
 
   /** Retry: save again after a persistence failure, then run the failed operation again (the same kind). */
+  private retryPending = false;
+  private savingOnly = false;
+
   async retry(): Promise<void> {
+    if (this.retryPending || this.isBusy() || this.reconcileAbort || this.host.isWriter?.() === false) return;
+    this.retryPending = true;
+    try { await this.retryOnce(); }
+    finally { this.retryPending = false; }
+  }
+
+  /** A stale save button must never fall through to analysis or generation. */
+  async retrySaveOnly(): Promise<void> {
     const c = this.campaign();
-    if (!c || this.opActive) return;
-    const failed = c.recoveryState.op;
-    if (c.recoveryState.status === 'unsaved') {
-      const before = c.recoveryState;
-      let monitor:import('./diagnostics').MonitorSink|undefined,done:ReturnType<import('./diagnostics').MonitorSink['begin']>|undefined;
+    if (!c || c.recoveryState.status !== 'unsaved' || this.isBusy() || this.reconcileAbort ||
+        this.changing || this.hasPendingUnbindVerification() || this.host.isWriter?.() === false) return;
+    const before = c.recoveryState;
+    let monitor:import('./diagnostics').MonitorSink|undefined,done:ReturnType<import('./diagnostics').MonitorSink['begin']>|undefined;
+    try{
+      monitor=this.host.monitor?.({id:newId('op'),op:'save',started:Date.now(),revision:c.revision,messages:c.manifest.length,pack:c.packVersion});
+      done=monitor?.begin('save');
+    }catch{ /* optional */ }
+    const recorded=(reason?:string)=>{
       try{
-        monitor=this.host.monitor?.({id:newId('op'),op:'save',started:Date.now(),revision:c.revision,messages:c.manifest.length,pack:c.packVersion});
-        done=monitor?.begin('save');
+        done?.(reason?'failed':'ok',reason);
+        monitor?.finish({outcome:reason?'failed':'committed',where:reason?'save':undefined,reason,notes:[],revision:c.revision});
       }catch{ /* optional */ }
-      const recorded=(reason?:string)=>{
-        try{
-          done?.(reason?'failed':'ok',reason);
-          monitor?.finish({outcome:reason?'failed':'committed',where:reason?'save':undefined,reason,notes:[],revision:c.revision});
-        }catch{ /* optional */ }
-      };
-      // saved as settled: a reload after this save must not ask for it again
-      c.recoveryState = { status: 'ok' };
-      try {
-        await this.host.save();
-        recorded();
-        this.setStatus('idle', 'Saved');
-      } catch (e) {
-        recorded((e as Error).message||'保存失败');
-        c.recoveryState = { ...before, diagnostic: undefined, reason: redactDiagnostic((e as Error).message), at: this.host.now() };
-        this.setStatus('error', 'Save failed again: ' + (e as Error).message, { errorKind: 'persistence_failure', canRetry: true });
-        return;
-      }
-      if (!failed) return;
+    };
+    // saved as settled: a reload after this save must not ask for it again
+    const epoch = this.bindingEpoch;
+    this.savingOnly = true;
+    c.recoveryState = { status: 'ok' };
+    try {
+      await this.host.save();
+      recorded();
+      if (this.campaign() !== c || this.bindingEpoch !== epoch) return;
+      this.savingOnly = false;
+      this.setStatus('idle', 'Saved');
+    } catch (e) {
+      recorded((e as Error).message||'保存失败');
+      c.recoveryState = { ...before, diagnostic: undefined, reason: redactDiagnostic((e as Error).message), at: this.host.now() };
+      if (this.campaign() !== c || this.bindingEpoch !== epoch) return;
+      this.savingOnly = false;
+      this.setStatus('error', 'Save failed again: ' + (e as Error).message, { errorKind: 'persistence_failure', canRetry: true });
+      return;
+    } finally {
+      this.savingOnly = false;
     }
-    // A stored conflict is replayed as-is; on Retry, drop it so the message is checked again by the current code
-    // (live finding: a conflict stored before a gate fix kept the replay stopped after the update).
+  }
+
+  private async retryOnce(): Promise<void> {
+    const c = this.campaign();
+    if (!c) return;
+    const failed = c.recoveryState.op;
+    if (c.recoveryState.status === 'unsaved') return this.retrySaveOnly();
+
     const issue = this.current?.replay.issue;
     if (issue?.status === 'conflict' && issue.entry) {
       const key = baseKey(issue.entry);
       const keep = interpretationsFor(c.interpretations, key).filter((i) => !(i as Interpretation & { conflict?: unknown }).conflict);
       if (keep.length) c.interpretations[key] = keep; else delete c.interpretations[key];
-      await this.reconcile('retry').catch(() => undefined);
+      await this.reconcile('retry', { allowModel: true }).catch(() => undefined);
       return;
     }
     const isPendingBackfill = c.recoveryState.errorKind === 'pending_backfill' || this.status.errorKind === 'pending_backfill';
@@ -6759,7 +7215,7 @@ export class CanonEngine {
       return;
     }
     // no operation failed: what is left is reading the conversation (the error is over when that goes through)
-    const r = await this.reconcile('retry').catch(() => null);
+    const r = await this.reconcile('retry', { allowModel: true }).catch(() => null);
     const cc = this.campaign();
     if (r && !r.issue && cc && cc.recoveryState.status === 'error') {
       cc.recoveryState = { status: 'ok' };
@@ -6775,7 +7231,16 @@ export class CanonEngine {
   /** Read the Persona into a checked profile (one model call). */
   private async readProfile(persona: Persona, prev: PlayerProfile | null, signal: AbortSignal | undefined, operationId: string): Promise<{ profile: PlayerProfile; runtimeEntities: import('../domain/types').RuntimeEntity[] }> {
     const initial = this.campaign(), chat = this.host.chatId(), epoch = this.epoch, integrity = this.host.integrity();
+    const guard = this.host.model.capturePersonaRead?.();
+    const worldGuard = this.host.model.captureWorldRead?.();
     const verify = () => {
+      if (guard || worldGuard) {
+        guard?.();
+        worldGuard?.();
+        const active = this.persona();
+        if (active.name !== persona.name || active.description !== persona.description)
+          throw new EngineError('stale_response', '玩家人设已切换，未更新本局身份。');
+      }
       if (initial !== this.campaign() || chat !== this.host.chatId() || epoch !== this.epoch || integrity !== this.host.integrity())
         throw new EngineError('stale_response', '读取玩家人设时聊天已变化。');
       if (signal?.aborted) throw new EngineError('cancelled', '已停止读取玩家人设。');
@@ -6805,8 +7270,12 @@ export class CanonEngine {
       ...(prev ? { previous_profile: { summary: prev.summary, affiliations: prev.affiliations.map((a) => a.name), places: prev.places.map((p) => p.name) } } : {}),
     };
     // the same Persona read against the same world again (a new game): the reading it had (memo.ts)
-    const out = await this.asked<ProfileOut>('profile', PROMPTS.profile, profileInput, () => this.withTimeout(callStructured<ProfileOut>(this.host.model, 'profile', PROMPTS.profile, profileInput,
-      { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 6000 }), this.settings.taskTimeoutMs * 4, signal));
+    const out = await this.asked<ProfileOut>('profile', PROMPTS.profile, profileInput, () => this.withTimeout(signal => callStructured<ProfileOut>(this.host.model, 'profile', PROMPTS.profile, profileInput,
+      { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 6000 }), this.settings.taskTimeoutMs * 4, signal), guard && (answer => {
+        verify();
+        if (!answer.player.name.trim() || answer.affiliations.some(a => !a.name.trim()))
+          throw new EngineError('invalid_model_json', '玩家或组织缺少名称，未更新本局身份。');
+      }));
     verify();
     // 本局设定 is the Persona's alone, read apart from the start-dependent rest (the organizations' people at the game's
     // time): a game started at another time takes the same reading, and with it every lorebook verdict made for it
@@ -6816,11 +7285,19 @@ export class CanonEngine {
       world: { title: pack.pack.title, description: pack.pack.description, language: pack.pack.language },
       ...(lore.length ? { background_lore: lore.map((l) => ({ title: l.title, text: l.text })) } : {}),
     };
-    const wc = await this.asked<{ world_changes: NonNullable<ProfileOut['world_changes']> }>('world_changes', PROMPTS.world_changes, wcInput, () => this.withTimeout(callStructured(this.host.model, 'world_changes', PROMPTS.world_changes, wcInput,
-      { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 4000 }), this.settings.taskTimeoutMs * 2, signal));
+    const worldPrompt = PROMPTS.world_changes + (worldGuard ? WORLD_EXCERPTS : '');
+    const wc = await this.asked<{ world_changes: NonNullable<ProfileOut['world_changes']> }>('world_changes', worldPrompt, wcInput, () => {
+      verify();
+      return this.withTimeout(signal => callStructured(this.host.model, 'world_changes', worldPrompt, wcInput,
+        { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 4000 }), this.settings.taskTimeoutMs * 2, signal);
+    }, worldGuard && (answer => {
+      verify();
+      if (answer.world_changes.some(w => !worldExcerpt(persona.description, w.text)))
+        throw new EngineError('invalid_model_json', '模型给出的本局设定对不上人设原文，已停止更新。');
+    }));
     verify();
     out.world_changes = wc.world_changes;
-    out.affiliations = await this.checkAffiliations(out, pack, persona, signal, operationId);
+    out.affiliations = await this.checkAffiliations(out, pack, persona, signal, operationId, guard && verify);
     verify();
     const built = buildProfile(out, pack, index, persona, prev);
     if (lore.length) built.profile.lore = this.lastProfileLore;
@@ -6833,11 +7310,15 @@ export class CanonEngine {
         setting: personaSettingMenu(pack),
         ...(lore.length ? { background_lore: lore.map((l) => ({ title: l.title, text: l.text.slice(0, 1500) })) } : {}),
       };
-      const ab = await this.asked<PersonaAbilitiesOut>('persona_abilities', PROMPTS.persona_abilities, abInput, () => this.withTimeout(callStructured<PersonaAbilitiesOut>(this.host.model, 'persona_abilities', PROMPTS.persona_abilities, abInput,
-        { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 5000 }), this.settings.taskTimeoutMs * 2, signal));
+      const ab = await this.asked<PersonaAbilitiesOut>('persona_abilities', PROMPTS.persona_abilities, abInput, () => this.withTimeout(signal => callStructured<PersonaAbilitiesOut>(this.host.model, 'persona_abilities', PROMPTS.persona_abilities, abInput,
+        { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 5000 }), this.settings.taskTimeoutMs * 2, signal), guard && (answer => {
+          verify();
+          if (answer.abilities.some(a => !a.name.trim() || (!a.gist.trim() && !a.parts.some(p => p.part === 'effect' && p.text.trim()))))
+            throw new EngineError('invalid_model_json', '能力缺少名称或效果，未更新本局身份。');
+        }));
       built.profile.notes.push(...applyPersonaAbilities(ab, built, pack));
     } catch (e) {
-      if (signal?.aborted) throw e;
+      if (guard || signal?.aborted) throw e;
       built.profile.notes.push(`abilities not read from the Persona: ${(e as Error).message}`);
     }
     verify();
@@ -6849,8 +7330,8 @@ export class CanonEngine {
    *  organization she was only managed from was made hers). The candidates come from the code: the world's
    *  organizations the Persona names (by name or alias), the ones this game's 本局设定 renamed, and the ones the read
    *  gave; a focused call says for each whether the player is a member, about to join, a former member or none. A
-   *  failed call keeps the read's. */
-  private async checkAffiliations(out: ProfileOut, pack: LoadedPack, persona: Persona, signal: AbortSignal | undefined, operationId: string): Promise<ProfileOut['affiliations']> {
+   *  failed call keeps the original reading unless an atomic Persona read is required. */
+  private async checkAffiliations(out: ProfileOut, pack: LoadedPack, persona: Persona, signal: AbortSignal | undefined, operationId: string, verify?: () => void): Promise<ProfileOut['affiliations']> {
     const read = out.affiliations || [];
     const text = normalizeName(`${persona.name}\n${persona.description}`);
     const base = this.basePack();
@@ -6864,17 +7345,29 @@ export class CanonEngine {
     const index = this.current?.index || new WorldIndex(pack, reduceRecords(pack, []));
     const members = memberships(index, index.state.clock.lo);
     const asRead = (a?: ProfileOut['affiliations'][number]) => (a ? { status: a.status, role: a.role || '' } : null);
+    // The pack can itself use IDs such as own1. Only generated refs belong to this map.
+    const personal = new Map<string, typeof own[number]>();
+    let serial = 1;
+    for (const a of own) {
+      while (pack.entities.has('own' + serial)) serial++;
+      personal.set('own' + serial++, a);
+    }
     const cands = [
       ...ids.map((id) => { const e = pack.entities.get(id)!; return { ref: id, name: e.name, aliases: e.aliases, about: index.entityNote(id), members: (members.get(id) || []).slice(0, 20).map((m) => index.entityName(m)), read: asRead(readOf(id)) }; }),
-      ...own.map((a, i) => ({ ref: `own${i + 1}`, name: a.name.trim(), aliases: [], about: (a.description || '').slice(0, 300), members: a.members || [], read: asRead(a) })),
+      ...[...personal].map(([ref, a]) => ({ ref, name: a.name.trim(), aliases: [], about: (a.description || '').slice(0, 300), members: a.members || [], read: asRead(a) })),
     ];
     let res: { organizations: { ref: string; status: 'member' | 'joining' | 'former' | 'none'; role?: string; leads?: boolean; secrecy?: 'public' | 'restricted' | 'secret' }[] };
     try {
       const input = { persona: { name: persona.name, description: persona.description }, organizations: cands };
-      res = await this.asked('affiliations', PROMPTS.affiliations, input, () => this.withTimeout(callStructured<typeof res>(this.host.model, 'affiliations', PROMPTS.affiliations, input,
-        { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 3000 }), this.settings.taskTimeoutMs * 2, signal));
+      res = await this.asked<typeof res>('affiliations', PROMPTS.affiliations, input, () => this.withTimeout(signal => callStructured<typeof res>(this.host.model, 'affiliations', PROMPTS.affiliations, input,
+        { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 3000 }), this.settings.taskTimeoutMs * 2, signal), verify && (answer => {
+          verify();
+          const pending = new Set(cands.map(c => c.ref));
+          if (answer.organizations.some(o => !pending.delete(o.ref)) || pending.size)
+            throw new EngineError('invalid_model_json', '组织归属的回答有遗漏、重复或未知编号，未更新本局身份。');
+        }));
     } catch (e) {
-      if ((e as Error).name === 'AbortError') throw e;
+      if (verify || (e as Error).name === 'AbortError') throw e;
       this.host.log('warn', `organizations of the Persona not checked: ${(e as Error).message}`);
       return read;
     }
@@ -6882,10 +7375,10 @@ export class CanonEngine {
     const result: ProfileOut['affiliations'] = [];
     for (const c of cands) {
       const v = verdict.get(c.ref);
-      const r = c.ref.startsWith('own') ? own[Number(c.ref.slice(3)) - 1] : readOf(c.ref);
+      const r = personal.get(c.ref) ?? readOf(c.ref);
       if (!v) { if (r) result.push(r); continue; }
       if (v.status === 'none') continue;
-      result.push({ ...(r || { kind: 'organization' as const }), name: r?.name || c.name, existing_id: c.ref.startsWith('own') ? r?.existing_id ?? null : c.ref, status: v.status,
+      result.push({ ...(r || { kind: 'organization' as const }), name: r?.name || c.name, existing_id: personal.has(c.ref) ? r?.existing_id ?? null : c.ref, status: v.status,
         role: v.role?.trim() || r?.role || '', leads: v.status === 'member' && !!(v.leads ?? r?.leads), secrecy: v.secrecy || r?.secrecy || 'public' });
     }
     return result;
@@ -6906,42 +7399,74 @@ export class CanonEngine {
   // 本局设定: this game's changes of the world, and the lorebook entries and pack texts rewritten for them
 
   /** The changes in effect: the Persona's (marked lines first) and the user's own. */
-  worldChanges(): WorldChange[] {
+  worldChanges(prof = this.playerProfile()?.profile): WorldChange[] {
     const c = this.campaign();
-    const prof = this.playerProfile()?.profile;
     return [
       ...(prof?.worldChanges || []).map((w) => ({ id: `wc_${textHash(w.text)}`, text: w.text, terms: w.terms, ...(w.alters ? { alters: w.alters } : {}), source: (w.marked ? 'marked' : 'persona') as WorldChange['source'] })),
       ...(c?.worldManual || []),
     ];
   }
 
-  /** Check the lorebook entries and pack texts the changes' search words find (all of them, in batches read in full)
-   *  and keep what they become in this game. The user's own edits of an entry still found are kept. No changes: no
-   *  call. Kept with the chat; applied to the host's lore scan and to this chat's pack.
-   *  Each text's verdict is kept in the pack's memo (memo.ts) under the changes, the player and the text itself: a new
-   *  game with the same 本局设定 asks only about texts no game asked about (fresh, 重新检查: all asked again). */
-  private async checkWorld(signal: AbortSignal | undefined, operationId: string, fresh = false): Promise<void> {
-    const c = this.campaign();
-    if (!c) return;
-    const changes0 = this.worldChanges();
-    const prev = c.worldSettings;
-    const empty = { lore: 0, entities: 0, events: 0, generic: [] as string[] };
-    if (!changes0.length) {
-      c.worldSettings = prev && (prev.overrides.some((o) => o.edited) || prev.additions.some((a) => a.edited))
-        ? { ...prev, basis: '', at: this.host.now(), changes: [], overrides: prev.overrides.filter((o) => o.edited), additions: prev.additions.filter((a) => a.edited), checked: empty }
+  /** Stage a local overlay. Publish with the profile only after checking the pinned game again. */
+  private async checkWorld(signal: AbortSignal | undefined, operationId: string, fresh = false, prof = this.playerProfile()?.profile): Promise<() => void> {
+    const fence = this.captureMutationFence('mutate');
+    const c = fence.campaignRef;
+    if (!c) throw new EngineError('stale_response', '当前聊天未绑定世界织机。');
+    const guard = this.host.model.captureWorldRead?.();
+    const revision = c.revision, prev = c.worldSettings, manual = c.worldManual;
+    const verify = () => {
+      if (signal?.aborted) throw new EngineError('cancelled', '已停止核对本局设定。');
+      this.assertMutationFence(fence, 'check_world');
+      if (this.epoch !== fence.epoch || this.host.integrity() !== fence.integrity || c.revision !== revision ||
+          c.worldSettings !== prev || c.worldManual !== manual)
+        throw new EngineError('stale_response', '核对期间本局已变化，已停止更新。');
+      guard?.();
+    };
+    verify();
+    const changes0 = this.worldChanges(prof);
+    // A pack synopsis cannot reverse a disposition, a scene in play, or a reference-only event.
+    const protectedEvents = new Set(c.referenceOnlyEventIds || []);
+    const protect = (o: { packEventId?: string; inProgressOf?: string; afterOf?: string }) => {
+      if (o.packEventId) protectedEvents.add(o.packEventId);
+      if (o.inProgressOf) protectedEvents.add(o.inProgressOf);
+      if (o.afterOf) protectedEvents.add(o.afterOf);
+    };
+    // The pack's pre-game timeline is source material. Player actions after it are not.
+    const bootstrap = new Set(c.bootstrapRecords.map(r => r.recordId));
+    const protectRecord = (record: Pick<LedgerRecord, 'packEventId' | 'occurrences'>) => {
+      protect(record);
+      record.occurrences?.forEach(protect);
+    };
+    for (const record of c.ledgerRecords) if (!bootstrap.has(record.recordId)) protectRecord(record);
+    for (const m of c.manualRecords || []) protectRecord(m.record);
+    const state = this.current?.replay.state;
+    state?.dispositions.forEach((d, id) => { if (!bootstrap.has(d.recordId)) protectedEvents.add(id); });
+    state?.occurrences.forEach(o => { if (!bootstrap.has(o.recordId)) protect(o); });
+    const lockedEvent = (x: { kind: string; target?: string }) => x.kind === 'event' && !!x.target && protectedEvents.has(x.target);
+    const locked = (prev?.overrides || []).filter(o => o.edited || lockedEvent(o) ||
+      (o.kind === 'lore' && o.action === 'disable' && o.reason === LOCAL_LORE_MUTE_REASON));
+    const pinned = new Set(locked.map(worldTarget));
+    const edited = (prev?.additions || []).filter(a => a.edited);
+    if (!changes0.length) return () => {
+      verify();
+      c.worldSettings = locked.length || edited.length
+        ? { basis: '', at: this.host.now(), changes: [], overrides: locked, additions: edited, checked: { lore: 0, entities: 0, events: 0, generic: [] } }
         : undefined;
       this.overlayCache = null;
-      return;
+    };
+    let lore: LoreEntry[];
+    try { lore = (await this.host.lore?.entries()) || []; }
+    catch {
+      verify();
+      throw new EngineError('provider_failure', '世界书暂时无法读取，已保留上次核对结果。请稍后再试。');
     }
-    this.setStatus('planning', 'Checking the lorebook against this game’s world…');
-    let lore: LoreEntry[] = [];
-    try { lore = (await this.host.lore?.entries()) || []; } catch (e) { this.host.log('warn', 'lorebook read failed: ' + (e as Error).message); }
+    verify();
     const base = this.basePack();
     const changes = changes0.map((ch) => ({ ...ch, terms: termsFor(ch, lore, base) }));
     const search = searchTerms(changes, lore, base);
     const found = worldItems(search.use, lore, base);
-    const items = found.items, generic = uniq([...found.generic, ...search.common]);
-    const prof = this.playerProfile()?.profile;
+    const generic = uniq([...found.generic, ...search.common]);
+    const items = found.items.filter(it => !lockedEvent(it) && !pinned.has(worldTarget(it)));
     // an event's time and whether it comes before the game's start (live: the player's transfer into an organization,
     // decided now, was written into the organization's events of a year before)
     const origin = c.binding.originDate || null, start = c.binding.startTick;
@@ -6951,11 +7476,15 @@ export class CanonEngine {
       return s ? { time: formatTick(s.lo, origin), when: s.lo < start ? 'before the game starts' : 'after the game starts (still to come)' } : {};
     };
     const kindText = (it: (typeof items)[number]) => it.kind === 'lore' ? 'lorebook entry' : it.kind === 'entity' ? 'pack: who or what it is' : 'pack: event summary';
-    // what a verdict is a verdict about: the instructions, the changes, the player, and the text (with its time)
+    const texts = changes.map(x => x.text);
     const memo = this.memo();
+    const prompt = PROMPTS.world_check + (guard ? WORLD_REVIEW : '');
+    const proof = PROMPTS.world_confirm + (guard ? WORLD_PROOF : '');
+    // Retire pre-review verdicts. Isolate the optional protocol by game and branch.
     await memo?.asking('world_check', PROMPTS.world_check);
-    const basis = memoKey('world_check', PROMPTS.world_check, changes.map((x) => x.text), prof ? prof.personaName : null);
-    const keyOf = (it: (typeof items)[number]) => memoKey(basis, kindText(it), it.title, it.text, timeOf(it));
+    const basis = memoKey('verified-world-v2', prompt, proof, texts, prof?.personaName || null,
+      guard ? [c.sessionId, c.branchId, start] : null);
+    const keyOf = (it: (typeof items)[number]) => memoKey(basis, worldTarget(it), it.title, it.text, timeOf(it));
     type Verdict = Omit<WorldCheckOut['items'][number], 'ref'>;
     const known: WorldCheckOut = { items: [] };
     const ask: typeof items = [];
@@ -6964,107 +7493,128 @@ export class CanonEngine {
       if (v) known.items.push({ ...v, ref: it.ref }); else ask.push(it);
     }
     const addKey = memoKey(basis, 'additions');
-    const knownAdditions = memo && !fresh ? await memo.get<NonNullable<WorldCheckOut['additions']>>(addKey) : undefined;
-    if (knownAdditions) known.additions = knownAdditions;
+    if (memo && !fresh) known.additions = await memo.get<NonNullable<WorldCheckOut['additions']>>(addKey);
     const batches = worldBatches(ask);
+    const unchecked: NonNullable<WorldSettings['unchecked']> = [];
     const doubted: NonNullable<WorldSettings['rejected']> = [];
-    const check = (b: typeof items, i: number) => callStructured<WorldCheckOut>(this.host.model, 'world_check', PROMPTS.world_check, {
+    const stopped = (e: unknown, batch: typeof items) => {
+      verify();
+      if (e instanceof EngineError && (e.kind === 'cancelled' || e.kind === 'stale_response')) throw e;
+      const why = e instanceof EngineError && e.kind === 'provider_failure'
+        ? this.tr('模型请求失败，已保留上次结果。', 'Model request failed. Previous result retained.')
+        : this.tr('核对结果不完整或格式有误，已保留上次结果。', 'Review incomplete or invalid. Previous result retained.');
+      unchecked.push(...batch.map(it => ({ title: it.title, kind: it.kind, why })));
+    };
+    const check = (b: typeof items, i: number) => callStructured<WorldCheckOut>(this.host.model, 'world_check', prompt, {
       game_start: formatTick(start, origin),
       changes: changes.map((x) => ({ id: x.id, text: x.text })),
       // the player by name only: what about them changes the world is in the changes (a summary of the whole Persona
       // is read anew with every start time, and would make every verdict a new question)
       player: prof ? { name: prof.personaName } : null,
       ...(batches.length > 1 ? { part: `${i + 1} of ${batches.length}` } : {}),
-      additions_wanted: i === 0 && !knownAdditions,
+      additions_wanted: i === 0 && !known.additions,
       items: b.map((it) => ({ ref: it.ref, kind: kindText(it), title: it.title, ...timeOf(it), text: it.text })),
-    // (no whole-step limit: the parts wait for each other in a host that sends one call at a time; each call has its
-    // own limit from when it is sent)
-    }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 12000 })
-      .then(async (out) => {
-        const refs = new Map(b.map((it) => [it.ref, it]));
-        // every rewrite or removal gets a second look of its own (world_confirm); one it does not hold up is kept as
-        // it is and listed with why. A second look that fails leaves the verdict as it was.
-        await Promise.all((out.items || []).map(async (r) => {
-          const it = refs.get(r.ref);
-          if (!it || r.action === 'keep') return;
-          const why = await this.secondLook(it, r, changes.map((x) => x.text), formatTick(start, origin), prof?.personaName || null, timeOf(it), kindText(it), signal, operationId);
-          if (why) { doubted.push({ title: it.title, kind: it.kind, reason: r.reason || '', why }); r.action = 'keep'; }
-        }));
-        // what the model said about each text of the part is kept (a text it left out is asked again next time)
-        // (a keep is only its action: nothing else of it is used, and most of thousands of texts are kept)
-        for (const r of out.items || []) { const it = refs.get(r.ref); if (it) { const { ref: _ref, ...v } = r; await memo?.put(keyOf(it), r.action === 'keep' ? { action: 'keep' } : v, 'world_check'); } }
-        if (i === 0 && !knownAdditions) await memo?.put(addKey, out.additions || [], 'world_check');
-        return out;
-      });
+    }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 12000 });
     if (memo && items.length) this.debugLog('task', { kind: 'world_check_memo', texts: items.length, known: items.length - ask.length, asked: ask.length, calls: batches.length });
-    // one part failing does not lose the others (live: one of 45 timed out and the turn failed with all of them):
-    // it is tried once more, then left unchecked and listed
-    const unchecked: NonNullable<WorldSettings['unchecked']> = [];
-    const outs = await Promise.all(batches.map(async (b, i) => {
-      for (let attempt = 0; ; attempt++) {
-        try { return await check(b, i); } catch (e) {
-          if (signal?.aborted || (e instanceof EngineError && e.kind === 'cancelled')) throw e;
-          if (attempt) {
-            this.host.log('warn', `This game's world: part ${i + 1} of ${batches.length} not checked: ${(e as Error).message}`);
-            unchecked.push(...b.map((it) => ({ title: it.title, kind: it.kind, why: (e as Error).message.slice(0, 200) })));
-            return { items: [] } as WorldCheckOut;
+    // No speculative calls. An ambiguous ref invalidates the batch before any second look or cache write.
+    for (const [i, batch] of batches.entries()) {
+      verify();
+      let out: WorldCheckOut;
+      try { out = await check(batch, i); }
+      catch (e) { stopped(e, batch); continue; }
+      verify();
+      const wantsAdditions = i === 0 && !known.additions;
+      if (!reviewRefs(batch, out, !!guard) || (guard && out.additions?.length &&
+          (!wantsAdditions || out.additions.some(a => !supportedAddition(a, changes))))) {
+        stopped(null, batch);
+        continue;
+      }
+      const refs = new Map(batch.map(it => [it.ref, it]));
+      for (const r of out.items) {
+        const it = refs.get(r.ref)!;
+        if (r.action !== 'keep') {
+          const checked = worldResults([it], [{ items: [r] }]);
+          if (!checked.overrides.length || (guard && checked.overrides[0].name && !r.untrue?.some(s => s.trim() && it.title.includes(s.trim())))) {
+            doubted.push(...(checked.rejected.length ? checked.rejected :
+              [{ title: it.title, kind: it.kind, reason: r.reason || '', why: this.tr('原文与改写内容对不上。', 'Unsupported rewrite.') }]));
+            continue;
+          }
+          verify();
+          let why: string | null;
+          try {
+            why = await this.secondLook(it, r, texts, formatTick(start, origin), prof?.personaName || null, timeOf(it), kindText(it), signal, operationId, proof, !!guard);
+          } catch (e) { stopped(e, [it]); continue; }
+          verify();
+          if (why) {
+            doubted.push({ title: it.title, kind: it.kind, reason: r.reason || '', why });
+            continue;
           }
         }
+        known.items.push(r);
       }
-    }));
-    if (unchecked.length) this.notice('warn', this.tr(`本局设定：有 ${unchecked.length} 条没能检查（模型超时或连续出错两次），已列在世界织机面板里，点「重新检查」再查。`,
-      `This game's world: ${unchecked.length} text(s) could not be checked (the model timed out or failed twice); they are listed in the 世界织机 panel — Check again checks them.`));
+      // Do not use an empty first-batch answer to erase additions when its review failed.
+      if (wantsAdditions && out.additions && !unchecked.length && !doubted.length) known.additions = out.additions;
+    }
+    verify();
+    const decisions = new Map(known.items.map(r => [r.ref, r]));
+    for (const it of ask) {
+      const row = decisions.get(it.ref);
+      if (!row) continue;
+      const { ref: _ref, ...v } = row;
+      await memo?.put(keyOf(it), row.action === 'keep' ? { action: 'keep' } : v, 'world_check');
+    }
+    if (known.additions) await memo?.put(addKey, known.additions, 'world_check');
     await this.flushMemo();
-    const res = worldResults(items, [known, ...outs]);
-    // the user's own edits stay while their original is still found as it was
-    const same = (a: WorldOverride, b: WorldOverride) => a.kind === b.kind && a.book === b.book && String(a.uid) === String(b.uid) && a.target === b.target;
-    const isLocalMute = (o: WorldOverride) => o.kind === 'lore' && o.action === 'disable' && o.reason === LOCAL_LORE_MUTE_REASON;
-    const overrides = res.overrides.filter((o) => !prev?.overrides.some((p) => (p.edited || isLocalMute(p)) && same(p, o)));
-    for (const p of prev?.overrides || []) if (isLocalMute(p) || (p.edited && items.some((it) => it.kind === p.kind && it.book === p.book && String(it.uid) === String(p.uid) && it.target === p.target && textHash(it.text) === p.originalHash))) overrides.push(p);
-    const additions = [...res.additions.filter((a) => !prev?.additions.some((p) => p.edited && p.id === a.id)), ...(prev?.additions || []).filter((a) => a.edited)];
-    c.worldSettings = {
-      basis: hashObject(changes.map((x) => [x.text, x.terms])), at: this.host.now(), changes, overrides, additions,
-      checked: { lore: items.filter((x) => x.kind === 'lore').length, entities: items.filter((x) => x.kind === 'entity').length, events: items.filter((x) => x.kind === 'event').length, generic },
-      ...(res.rejected.length || doubted.length ? { rejected: [...res.rejected, ...doubted] } : {}),
-      ...(unchecked.length ? { unchecked } : {}),
+    return () => {
+      verify();
+      if (unchecked.length) this.notice('warn', this.tr(`本局设定有 ${unchecked.length} 条未完成核对。请先查看原因和用量，再决定是否重新检查。`,
+        `Review incomplete for ${unchecked.length} entries. Check the reasons and usage before trying again.`));
+      const res = worldResults(items, [known]);
+      const pending = new Set(items.filter(it => !decisions.has(it.ref)).map(worldTarget));
+      const overrides = [...res.overrides, ...(prev?.overrides || []).filter(o => pinned.has(worldTarget(o)) || pending.has(worldTarget(o)))];
+      const additions = known.additions === undefined ? prev?.additions || [] :
+        [...res.additions.filter(a => !edited.some(p => p.id === a.id)), ...edited];
+      c.worldSettings = {
+        basis: hashObject(changes.map((x) => [x.text, x.terms])), at: this.host.now(), changes, overrides, additions,
+        checked: { lore: items.filter((x) => x.kind === 'lore').length, entities: items.filter((x) => x.kind === 'entity').length, events: items.filter((x) => x.kind === 'event').length, generic },
+        ...(res.rejected.length || doubted.length ? { rejected: [...res.rejected, ...doubted] } : {}),
+        ...(unchecked.length ? { unchecked } : {}),
+      };
+      this.overlayCache = null;
+      c.configRevisions.push({ at: this.host.now(), summary: this.tr(`本局设定已检查：${changes.length} 处改动，读了 ${items.length} 条，改写或停用 ${overrides.length} 条，新增 ${additions.length} 条`,
+        `This game's world checked: ${changes.length} change(s), ${items.length} text(s) read, ${overrides.length} rewritten or disabled, ${additions.length} added`) });
     };
-    this.overlayCache = null;
-    c.configRevisions.push({ at: this.host.now(), summary: this.tr(`本局设定已检查：${changes.length} 处改动，读了 ${items.length} 条，改写或停用 ${overrides.length} 条，新增 ${additions.length} 条`,
-      `This game's world checked: ${changes.length} change(s), ${items.length} text(s) read, ${overrides.length} rewritten or disabled, ${additions.length} added`) });
   }
 
-  /** Why a proposed rewrite or removal does not hold up on a second look, or null when it does (or the look failed).
+  /** A rejected proposal returns the reason. Unavailable reviews must propagate as unchecked.
    *  The model must quote the change's own words about what the text's untrue words are about (checked here). */
   private async secondLook(it: { title: string; text: string }, r: WorldCheckOut['items'][number], changes: string[], gameStart: string, player: string | null,
-    time: { time?: string; when?: string }, kind: string, signal: AbortSignal | undefined, operationId: string): Promise<string | null> {
+    time: { time?: string; when?: string }, kind: string, signal: AbortSignal | undefined, operationId: string, proof: string, complete: boolean): Promise<string | null> {
     const input = { game_start: gameStart, changes, player: player ? { name: player } : null, text: { kind, title: it.title, ...time, text: it.text },
-      untrue: r.action === 'disable' ? ['(the whole text: it is about something that does not exist in this game)'] : (r.untrue || []), proposed: r.action };
-    try {
-      const out = await callStructured<{ about?: string; change_says?: string; ok: boolean; why?: string }>(this.host.model, 'world_confirm', PROMPTS.world_confirm, input,
-        { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 600 });
-      const flat = (s: string) => s.normalize('NFKC').replace(/\s+/g, '');
-      // every quote (several changes may be quoted, " / " between them) is a change's own words
-      const quotes = String(out.change_says || '').split(' / ').map(flat).filter(Boolean);
-      const quoted = quotes.length > 0 && quotes.every((q) => changes.some((c) => flat(c).includes(q)));
-      if (out.ok && quoted) return null;
-      return this.tr(`再看一次：${out.ok ? '引用的改动原文对不上' : String(out.why || '这条改动并不让原文这几个字不成立')}`, `On a second look: ${out.ok ? 'the change it quoted is not one of the changes' : String(out.why || 'the change does not make these words untrue')}`).slice(0, 300);
-    } catch (e) {
-      if (signal?.aborted || (e instanceof EngineError && e.kind === 'cancelled')) throw e;
-      return null;
-    }
+      untrue: r.action === 'disable' ? ['(the whole text: it is about something that does not exist in this game)'] : (r.untrue || []), proposed: r.action,
+      ...(r.action === 'replace' ? { replacement: { content: r.content || it.text, name: r.name || it.title } } : {}) };
+    const out = await callStructured<{ about?: string; change_says?: string; ok: boolean; why?: string }>(this.host.model, 'world_confirm', proof, input,
+      { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 600 });
+    if (out.ok && quotesChanges(out.change_says || '', changes, complete)) return null;
+    return this.tr(`再看一次：${out.ok ? '引用的改动原文对不上' : String(out.why || '这条改动并不让原文这几个字不成立')}`, `On a second look: ${out.ok ? 'the change it quoted is not one of the changes' : String(out.why || 'the change does not make these words untrue')}`).slice(0, 300);
   }
 
-  /** 重新检查 (panel): check again with the changes as they are now. */
+  private readonly worldRechecks = new WeakMap<CampaignData, Promise<void>>();
+  /** Rechecking the source texts is not a transcript reconciliation. Keep the live replay and ledger intact. */
   async recheckWorld(): Promise<void> {
-    const fence = this.captureMutationFence('mutate');
-    this.assertMutationFence(fence, 'recheck_world:pre_queue');
-    return this.change(async () => {
-      this.assertMutationFence(fence, 'recheck_world:entered_queue');
-      await this.checkWorld(undefined, 'world', true);
-      this.assertMutationFence(fence, 'recheck_world:post_check');
-      await this.host.save();
-      await this.reconcileInner('world_settings', { allowModel: false });
+    const active = this.campaign();
+    if (!active) throw new EngineError('invalid_input', '当前聊天未绑定世界织机。');
+    const running = this.worldRechecks.get(active);
+    if (running) return running;
+    const job = this.runScopedCampaignMutation('mutate', 'recheck_world', async ({ campaign: c, saveNow }) => {
+      const publish = await this.checkWorld(undefined, 'world', true);
+      publish();
+      await saveNow();
+      if (this.current && c.enabled) this.current.index = this.readIndex(this.pack(), this.current.replay.state);
+      this.emit();
     });
+    this.worldRechecks.set(active, job);
+    try { await job; } finally { this.worldRechecks.delete(active); }
   }
 
   /** The user's own changes (panel): replaced as a whole; checked again with 重新检查. */
@@ -7074,7 +7624,7 @@ export class CanonEngine {
       const next = texts.map((t) => t.trim()).filter(Boolean).map((text) => ({ id: `wm_${textHash(text)}`, text, terms: [], source: 'manual' as const }));
       if (JSON.stringify(c.worldManual ?? []) === JSON.stringify(next)) return;
       c.worldManual = next;
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
     });
   }
 
@@ -7140,7 +7690,7 @@ export class CanonEngine {
         summary: this.tr(`本局世界书静默屏蔽已更新：新增屏蔽 ${added} 条，恢复 ${removed} 条（不改原世界书文件）`,
           `Per-chat lorebook mute updated: +${added} disabled, -${removed} restored (source files untouched)`),
       }];
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       if (c.enabled && this.packCache?.hash === c.packHash) {
         await this.refreshLocalReplayAndPersist(c, this.packCache.loaded, saveNow, 'world_settings');
       } else {
@@ -7169,7 +7719,7 @@ export class CanonEngine {
       }
       if (JSON.stringify(ws) === beforeJson) return;
       this.overlayCache = null;
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       if (c.enabled && this.packCache?.hash === c.packHash) {
         await this.refreshLocalReplayAndPersist(c, this.packCache.loaded, saveNow, 'world_settings');
       } else {
@@ -7307,7 +7857,7 @@ export class CanonEngine {
 
   /** New chats: read the Persona before the first turn and seed the player into the world. Afterwards, a changed
    *  Persona is reported once (the player chooses to update this game's identity or keep it). */
-  private async ensureProfile(signal: AbortSignal | undefined, operationId: string): Promise<void> {
+  private async ensureProfile(signal: AbortSignal | undefined, operationId: string, persist: () => Promise<void>): Promise<void> {
     const c = this.campaign();
     if (!c?.integration) return;
     const persona = this.persona();
@@ -7317,19 +7867,14 @@ export class CanonEngine {
       this.setStatus('planning', 'Reading the Persona…');
       const { profile, runtimeEntities } = await this.readProfile(persona, null, signal, operationId);
       if (signal?.aborted || c !== this.campaign() || this.host.chatId() !== c.chatId) throw new EngineError('stale_response','建立玩家档案时聊天已变化。');
+      const publish = await this.checkWorld(signal, operationId, false, profile);
+      await this.flushMemo();
+      publish();
       const rev: ProfileRevision = { rev: 1, afterMessageId: null, profile, createdAt: this.host.now() };
       c.playerProfiles = [rev];
       c.manualRecords = [...(c.manualRecords || []), { afterMessageId: null, record: seedRecord(profile, runtimeEntities, c.binding.startTick, 1), at: this.host.now() }];
       c.configRevisions.push({ at: this.host.now(), summary: `player profile read from the Persona "${persona.name}" (${persona.description.length} characters)` });
-      const verifyChat = () => {
-        if (signal?.aborted || c !== this.campaign() || this.host.chatId() !== c.chatId)
-          throw new EngineError('stale_response', '建立玩家档案时聊天已变化。');
-      };
-      await this.checkWorld(signal, operationId);
-      verifyChat();
-      await this.flushMemo();
-      verifyChat();
-      await this.host.save();
+      await persist();
       return;
     }
     const h = personaHash(persona);
@@ -7356,58 +7901,62 @@ export class CanonEngine {
   /** 更新本局身份: read the active Persona as a new profile revision, in effect from after the current last message
    *  (earlier messages keep the identity they were written with). */
   async updateIdentity(): Promise<void> {
-    const fence = this.captureMutationFence('mutate');
-    this.assertMutationFence(fence, 'update_identity:pre_queue');
-    return this.change(async () => {
-      this.assertMutationFence(fence, 'update_identity:entered_queue');
-      await this.updateIdentityNow(fence);
+    return this.runScopedCampaignMutation('mutate', 'update_identity', async ({ campaign: c, assertAlive, saveNow }) => {
+      const prev = this.playerProfile();
+      const persona = this.persona();
+      const { profile, runtimeEntities } = await this.readProfile(persona, prev && prev.profile.personaName === persona.name ? prev.profile : null, undefined, 'identity');
+      assertAlive('post_read_profile');
+      const publish = await this.checkWorld(undefined, 'identity', false, profile);
+      await this.flushMemo();
+      assertAlive('post_check_world');
+      publish();
+      c.integration ||= { since: ENGINE_RELEASE };
+      const last = this.host.readTranscript().filter((e) => e.role !== 'system').slice(-1)[0];
+      const rev = (prev?.rev || 0) + 1;
+      c.playerProfiles = [...(c.playerProfiles || []), { rev, afterMessageId: last ? last.messageId : null, profile, createdAt: this.host.now() }];
+      const tick = this.current?.replay.state.clock.lo ?? c.binding.startTick;
+      c.manualRecords = [...(c.manualRecords || []), { afterMessageId: last ? last.messageId : null, record: seedRecord(profile, runtimeEntities, tick, rev, prev?.profile || null), at: this.host.now() }];
+      delete c.personaKeptHash;
+      delete c.integrationCache;
+      c.configRevisions.push({ at: this.host.now(), summary: `player identity updated from the Persona "${persona.name}" (revision ${rev})` });
+      await saveNow();
+      await this.reconcileInner('identity_updated', { allowModel: false });
     });
-  }
-  private async updateIdentityNow(fence: ReturnType<CanonEngine['captureMutationFence']>): Promise<void> {
-    const c = this.campaign();
-    if (!c) return;
-    c.integration ||= { since: ENGINE_RELEASE };
-    const prev = this.playerProfile();
-    const persona = this.persona();
-    const { profile, runtimeEntities } = await this.readProfile(persona, prev && prev.profile.personaName === persona.name ? prev.profile : null, undefined, 'identity');
-    this.assertMutationFence(fence, 'update_identity:post_read_profile');
-    const last = this.host.readTranscript().filter((e) => e.role !== 'system').slice(-1)[0];
-    const rev = (prev?.rev || 0) + 1;
-    c.playerProfiles = [...(c.playerProfiles || []), { rev, afterMessageId: last ? last.messageId : null, profile, createdAt: this.host.now() }];
-    const tick = this.current?.replay.state.clock.lo ?? c.binding.startTick;
-    c.manualRecords = [...(c.manualRecords || []), { afterMessageId: last ? last.messageId : null, record: seedRecord(profile, runtimeEntities, tick, rev, prev?.profile || null), at: this.host.now() }];
-    delete c.personaKeptHash;
-    delete c.integrationCache;
-    c.configRevisions.push({ at: this.host.now(), summary: `player identity updated from the Persona "${persona.name}" (revision ${rev})` });
-    await this.checkWorld(undefined, 'identity');
-    this.assertMutationFence(fence, 'update_identity:post_check_world');
-    await this.flushMemo();
-    this.assertMutationFence(fence, 'update_identity:pre_save');
-    await this.host.save();
-    await this.reconcileInner('identity_updated', {});
   }
 
   /** 重新评估 (尚未发生的可能接触): ask the world-reaction step again now, ignoring the cached result. Suggestions
    *  only — nothing is recorded; the next turn offers the GM one of the new ones. */
+  private readonly reactionRechecks = new WeakMap<CampaignData, Promise<number>>();
   async refreshIntegration(): Promise<number> {
-    if (this.opActive) throw new EngineError('incompatible_adapter', '世界织机 is working on a reply; try again when it is done.');
-    const fence = this.captureMutationFence('mutate');
-    this.assertMutationFence(fence, 'refresh_integration:pre');
-    const prof = this.playerProfile();
-    if (!this.campaign() || !this.current || !prof) throw new EngineError('incompatible_adapter', 'Narrative integration is not active in this chat.');
-    const abort = new AbortController();
-    this.opActive = { operationId: 'refresh_integration', abort, fences: null, op: 'normal' }; // the status bar's cancel and the send guard apply
-    try {
-      this.setStatus('planning', 'Re-evaluating how the world may reach the player…');
-      const cache = await this.integrate(this.current.index, prof.profile, null, null, abort.signal, 'refresh_integration', true);
-      this.assertMutationFence(fence, 'refresh_integration:pre_save');
-      await this.host.save();
-      return cache?.opportunities.length ?? 0;
-    } finally {
-      this.pendingTurnMindPlans = null;
-      this.opActive = null;
-      this.setStatus('idle', '');
-    }
+    const active = this.campaign();
+    if (!active) throw new EngineError('invalid_input', '当前聊天未绑定世界织机。');
+    const running = this.reactionRechecks.get(active);
+    if (running) return running;
+    const assertIdle = () => {
+      if (this.opActive) throw new EngineError('incompatible_adapter', '世界织机 is working on a reply; try again when it is done.');
+    };
+    assertIdle();
+    const job = this.runScopedCampaignMutation('mutate', 'refresh_integration', async ({ campaign: c, assertAlive, saveNow }) => {
+      assertIdle();
+      const prof = this.playerProfile();
+      if (!this.current || !prof) throw new EngineError('incompatible_adapter', 'Narrative integration is not active in this chat.');
+      const abort = new AbortController();
+      this.opActive = { operationId: 'refresh_integration', abort, fences: null, op: 'normal' };
+      try {
+        this.setStatus('planning', 'Re-evaluating how the world may reach the player…');
+        const cache = await this.integrate(this.current.index, prof.profile, null, null, abort.signal, 'refresh_integration', true);
+        assertAlive('pre_publish');
+        if (cache) c.integrationCache = cache;
+        await saveNow();
+        return cache?.opportunities.length ?? 0;
+      } finally {
+        this.pendingTurnMindPlans = null;
+        this.opActive = null;
+        if (this.campaign() === c && this.status.phase === 'planning') this.setStatus('idle', '');
+      }
+    });
+    this.reactionRechecks.set(active, job);
+    try { return await job; } finally { this.reactionRechecks.delete(active); }
   }
 
   /** 保留本局身份: keep this game's identity although the active Persona differs. */
@@ -7417,7 +7966,7 @@ export class CanonEngine {
       const nextHash = personaHash(this.persona());
       if (c.personaKeptHash === nextHash) return;
       c.personaKeptHash = nextHash;
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -7438,7 +7987,7 @@ export class CanonEngine {
     return {
       player_entity: { id: profile.playerId, name: profile.personaName },
       decisions: engagementView(index.state, pack, { sideLines: this.campaign()?.sideLines }).lines(tick),
-      recent_contacts: contacts.map((k) => ({ id: k.recordId, kind: k.contactKind, about: k.scopeLabel, scope: `${k.scopeKind}:${k.scopeRef}`, by: k.actors.map((a) => ({ id: a, name: index.entityName(a) })), quote: k.quote })),
+      recent_contacts: contacts.map((k) => ({ id: k.recordId, ...contactStatus(index.state, k, tick), kind: k.contactKind, about: k.scopeLabel, scope: `${k.scopeKind}:${k.scopeRef}`, by: k.actors.map((a) => ({ id: a, name: index.entityName(a) })), quote: k.quote })),
       events: evIds.map((id) => { const e = pack.events.get(id)!; return { id, title: e.title, arc_id: e.arc_id }; }),
       arcs: arcIds.map((id) => { const a = pack.pack.arcs.find((x) => x.id === id); return { id, title: a?.title || id }; }),
       organizations: orgIds.slice(0, 24).map((id) => ({ id, name: index.entityName(id), player_member: mine.some((o) => o.id === id && isIn(o)) })),
@@ -7458,11 +8007,22 @@ export class CanonEngine {
    *  checked suggestions. Failures leave this turn without a suggestion; the player's decisions still apply. */
   private async integrate(index: WorldIndex, profile: PlayerProfile, userEntry: SourceEntry | null, jumpTo: number | null, signal: AbortSignal, operationId: string, force = false): Promise<IntegrationCache | null> {
     const c = this.campaign()!;
+    const guard = this.host.model.captureReactionRead?.();
+    const fence = this.captureMutationFence('mutate');
+    const previous = c.integrationCache;
+    const verify = () => {
+      if (signal.aborted) throw new EngineError('cancelled', '已停止重新评估世界反应。');
+      this.assertMutationFence(fence, 'integrate');
+      if (this.epoch !== fence.epoch || this.host.integrity() !== fence.integrity || c.integrationCache !== previous)
+        throw new EngineError('stale_response', '评估期间剧情或已有建议发生变化，未采用迟到的回答。');
+      guard?.();
+    };
+    verify();
     const tick = index.state.clock.lo;
     const focus = c.focusEvents || [];
     const candidates = integrationCandidates(index, profile, tick, { jumpTo, focus });
     const quiet = this.settings.quietDayJobs && jumpTo === null && quietDay(index, tick);
-    const key = integrationKey(index, profile, candidates, focus, jumpTo, quiet);
+    const key = sha256(JSON.stringify([integrationKey(index, profile, candidates, focus, jumpTo, quiet), this.hardAnchorPolicy(), 'reactions-v2', !!guard]));
     if (!force && c.integrationCache?.key === key) return c.integrationCache;
     const eng = engagementView(index.state, index.pack, { sideLines: c.sideLines });
     const withIds = uniq(candidates.flatMap((x) => x.event.entity_ids));
@@ -7471,7 +8031,7 @@ export class CanonEngine {
     const underWay = underWayEvents(index.state);
     const pref = new Set(c.preferredScopes || []);
     const kept = force ? (c.integrationCache?.opportunities || []).filter((o) => (!o.sideJob || quiet) && (aboutUnderWay(o, index, underWay) || pref.has(`${o.scopeKind}:${o.scopeRef}`))
-      && !index.state.contacts.some((x) => x.opportunityId === o.id) && !(o.latest !== null && o.latest < tick)
+      && !suspendedOffer(index, o, tick) && !index.state.contacts.some((x) => x.opportunityId === o.id) && !(o.latest !== null && o.latest < tick)
       && !(o.targetEventId && index.state.dispositions.has(o.targetEventId)) && !eng.blockedBy({ eventId: o.targetEventId, scopeKind: o.scopeKind, scopeRef: o.scopeRef, actors: o.actors }, tick)) : [];
     const keptScopes = new Set(kept.map((o) => `${o.scopeKind}:${o.scopeRef}`));
     // the small matters the player was actually brought (records: they follow edits, swipes and deletes), so the next one differs
@@ -7484,7 +8044,7 @@ export class CanonEngine {
           return [...r.active, ...r.recentlyEnded, ...r.upcoming].flatMap((s) => s.actors);
         })()
       : [];
-    const out = await this.withTimeout(callStructured<IntegrateOut>(this.host.model, 'integrate', PROMPTS.integrate, {
+    const out = await this.withTimeout(signal => callStructured<IntegrateOut>(this.host.model, 'integrate', PROMPTS.integrate, {
       now: { label: formatTick(tick, c.binding.originDate || null), ...fromTick(tick) },
       ...(jumpTo !== null ? { time_jump_to: formatTick(jumpTo) } : {}),
       player_input: this.ooc(userEntry?.text).story,
@@ -7492,7 +8052,7 @@ export class CanonEngine {
       player: playerContext(index, profile, tick, { historyWith: withIds }),
       candidate_events: candidates.map((x) => candidateInput(index, x, tick, eng.blockedBy({ eventId: x.event.id }, tick), profile, this.hardAnchorPolicy())),
       engagement: eng.lines(tick),
-      recent_contacts: index.state.contacts.slice(-8).map((k) => ({ id: k.recordId, time: formatTick(k.tick), kind: k.contactKind, about: k.scopeLabel, scope: `${k.scopeKind}:${k.scopeRef}`, by: k.actors.map((a) => index.entityName(a)), quote: k.quote, ...(jobLapsed(index.state, k, tick) ? { lapsed: true } : {}) })),
+      recent_contacts: index.state.contacts.slice(-8).map((k) => ({ id: k.recordId, ...contactStatus(index.state, k, tick), kind: k.contactKind, about: k.scopeLabel, scope: `${k.scopeKind}:${k.scopeRef}`, by: k.actors.map((a) => index.entityName(a)), quote: k.quote, ...(jobLapsed(index.state, k, tick) ? { lapsed: true } : {}) })),
       focus: focus.filter((f) => index.pack.events.has(f)).map((f) => ({ id: f, title: index.pack.events.get(f)!.title })),
       ...(c.preferredScopes?.length ? { preferred: c.preferredScopes } : {}),
       ...(c.avoidedScopes?.length ? { avoided: c.avoidedScopes } : {}),
@@ -7503,11 +8063,14 @@ export class CanonEngine {
       ...(kept.length ? { already_kept: kept.map((o) => ({ scope: `${o.scopeKind}:${o.scopeRef}`, about: o.scopeLabel, contact: o.contact })) } : {}),
       registry: this.registry(index, `${userEntry?.text || ''} ${candidates.map((x) => x.event.title).join(' ')}`, [...withIds, ...playedProfile(index, profile).relationships.map((r) => r.entityId).filter(Boolean) as Id[], ...playLinks(index, profile, 16), ...grudgesNow(index.state).map((g) => g.holder), ...schActors], { notes: true }),
     }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 8000 }), this.settings.taskTimeoutMs * 4, signal);
-    const checked = checkOpportunities(out, index, profile, candidates, tick, quiet);
+    verify();
+    const checked = checkOpportunities(out, index, profile, candidates, tick, quiet, !!guard);
+    if (guard && out.opportunities.length && !checked.valid.length)
+      throw new EngineError('invalid_model_json', '世界反应与本局记录不符，已保留原建议。');
     const dropped = [...checked.dropped, ...checked.valid.filter((o) => keptScopes.has(`${o.scopeKind}:${o.scopeRef}`)).map((o) => ({ id: o.id, reason: `${o.scopeLabel} is kept as it was` }))];
     const valid = withRequired([...kept, ...checked.valid.filter((o) => !keptScopes.has(`${o.scopeKind}:${o.scopeRef}`))], index, profile, candidates, tick);
     const cache: IntegrationCache = { key, at: this.host.now(), tick, opportunities: valid, assessments: (out.assessments || []).slice(0, 30), dropped };
-    c.integrationCache = cache;
+    if (!force) c.integrationCache = cache;
     this.debugLog('integration', { candidates: candidates.map((x) => `${x.event.id}:${x.status}`), valid: valid.map((o) => `${o.id} ${o.kind} ${o.scopeLabel}`), dropped });
     return cache;
   }
@@ -7515,34 +8078,31 @@ export class CanonEngine {
   // ---------------------------------------------------------------------------------------------
   // Planning helpers
 
-  private async ensurePlan(index: WorldIndex, signal: AbortSignal, operationId: string, opts: { force?: boolean; situation?: string } = {}): Promise<{ plan: PlanRevision | null; forced: boolean }> {
+  private async ensurePlan(index: WorldIndex, signal: AbortSignal, operationId: string,
+    opts: { force?:boolean; situation?:string; affected?:Id[]; verify:()=>void }
+  ): Promise<{ plan:PlanRevision|null; forced:boolean; trialRequested?:boolean }> {
+    opts.verify();
     const c = this.campaign()!;
     const pack = this.pack();
     const state = index.state;
     const clock = state.clock.lo;
     const policy = this.hardAnchorPolicy();
-    let plan = this.activePlan();
+    const previous=this.activePlan();
+    let plan=previous;
+    const affected=opts.affected ?? (c as CampaignData & { _affectedAnchors?:Id[] })._affectedAnchors ?? [];
     const pend = pendingHard(pack, state, policy, clock);
     if (!pend.length) {
       if (plan && (plan.status === 'active' || plan.status === 'stale')) plan.status = 'superseded';
       c.activePlanId = null;
       return { plan: null, forced: false };
     }
-    let needs = !plan || plan.status !== 'active';
-    if (plan && plan.status === 'stale') {
-      // Revalidate: assumptions must still hold; otherwise replan.
-      const broken = plan.assumptions.some((a) => a.fact && (() => { const f = factAt(state, a.fact!.entity_id, a.fact!.predicate, { tick: clock }); return f.known && !valuesEqual(f.value!, a.fact!.value); })());
-      const protectedGone = plan.protectedAnchorIds.some((id) => state.dispositions.get(id)?.disposition === 'occurred' || effectiveClassification(pack, state, id, policy, clock) !== 'HARD');
-      needs = broken || protectedGone || plan.steps.some((s) => s.status === 'enacted' && !state.enactedSteps.has(s.step_id));
-      if (!needs) { plan.status = 'active'; plan.sourcePrefixHash = this.current?.replay.fingerprint || plan.sourcePrefixHash; }
-    }
-    if (plan && !needs) {
-      const { plan: p2, invalidated } = refreshPlan(plan, state, clock, this.settings.readyWindowMinutes);
-      c.planRevisions = c.planRevisions.map((x) => (x.planId === p2.planId ? p2 : x));
-      plan = p2;
-      if (invalidated.length) needs = true; // C08: a due step became impossible -> replan
-      const detailedDone = plan.protectedAnchorIds.filter((id) => state.dispositions.get(id)?.disposition === 'occurred' || effectiveClassification(pack, state, id, policy, clock) !== 'HARD');
-      if (detailedDone.length) needs = true; // roll the horizon forward
+    let needs = !plan || plan.status === 'superseded' || affected.some(id=>pend.some(h=>h.event.id===id));
+    if (plan) {
+      // Refresh a copy. A rejected proposal must not overwrite the previous revision.
+      const refreshed=refreshPlan(plan,state,clock,this.settings.readyWindowMinutes);
+      if (refreshed.invalidated.length || plan.steps.some(s=>s.status==='enacted'&&!state.enactedSteps.has(s.step_id))
+          || plan.protectedAnchorIds.some(id=>!pend.some(h=>h.event.id===id))) needs=true;
+      plan=refreshed.plan;
     }
     if (plan && !needs) {
       // Deterministic triggers independent of the impact model: a protected anchor's prerequisite
@@ -7557,37 +8117,104 @@ export class CanonEngine {
     const persona = this.persona();
     const player = prof ? playerContext(index, prof.profile, clock, { historyLimit: 12 }) : { name: persona.name, persona: persona.description };
     const pHash = playerContextHash(index, prof?.profile || null, persona);
-    if (plan && !needs && plan.playerContextHash !== pHash) needs = true;
-    if (opts.force) needs = true;
-    if (!needs) return { plan, forced: plan!.mode === 'FORCED_CONVERGENCE' };
+    const samePlayer = plan?.playerContextHash === pHash;
+    const conflicts=plan&&samePlayer&&plan.status!=='superseded'?conflictingRoutes(plan,index,clock,player):null;
+    if (opts.force || !conflicts || conflicts.length) needs=true;
+    if (!needs && plan) {
+      plan.status='active';
+      plan.sourcePrefixHash=this.current?.replay.fingerprint || plan.sourcePrefixHash;
+      c.planRevisions=c.planRevisions.map(x=>x===previous?plan!:x);
+      return {plan,forced:plan.mode==='FORCED_CONVERGENCE'};
+    }
+    const guard=this.host.model.capturePlanRead?.();
+    const check=()=>{
+      if(signal.aborted)throw new EngineError('cancelled','已停止生成剧情计划。');
+      opts.verify();
+      if(c!==this.campaign() || previous!==this.activePlan() || policy!==this.hardAnchorPolicy())
+        throw new EngineError('stale_response','本局剧情已变化，未采用新计划。');
+      try {guard?.();} catch {throw new EngineError('stale_response','连接或人设已变化，未采用新计划。');}
+    };
     const facts = this.stateFacts(index, [...pack.entities.keys(), ...state.runtimeEntities.keys()], clock);
     const res = await runPlanning({
       port: this.host.model, pack, index, state, clockTick: clock, worldRevision: c.revision, prefixHash: this.current?.replay.fingerprint || '',
-      affected: (c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors || [], maxOrdinary: this.settings.maxOrdinaryPlanner, allowForcedAttempt: this.settings.forcedPlannerAttempt,
+      affected:conflicts?.length?[...new Set([...affected,...conflicts])]:affected,
+      previous:plan, retainIndependent:conflicts!==null, trial:!!guard, verify:check, maxOrdinary: this.settings.maxOrdinaryPlanner, allowForcedAttempt: this.settings.forcedPlannerAttempt,
       signal, operationId, readyWindow: this.settings.readyWindowMinutes, facts, player, log: (l) => this.debugLog('task', l),
       situation: opts.situation ?? this.recentSituation(index),
       // With narrative integration, 关注 contacts come from the integrate task (one policy for every way in); the
       // HARD planner only plans world obligations.
       interests: c.integration ? [] : focusedLive(pack, state, c.focusEvents || [], clock, 24 * 60, policy).filter((f) => !engagementView(state, pack, { sideLines: c.sideLines }).blockedBy({ eventId: f.event.id }, clock)).map((f) => ({ id: f.event.id, title: f.event.title, window: `${formatTick(f.lo)} – ${formatTick(f.hi)}`, original_route: f.event.summary })),
-      impactForced: !!(c as CampaignData & { _impactForced?: boolean })._impactForced,
+      // Only the planner's independent diagnosis can require extraordinary means.
       policy,
       allowTemporalTimeline: Boolean(
         state.temporal
         && (state.temporal.epoch > 0 || state.temporal.activeExcursion || state.temporal.ghostConduits.length > 0 || state.temporal.trialStubs.length > 0),
       ),
     });
+    check();
     // While HARD events are ahead, a turn never goes on without a plan for them: no valid plan (or no valid JSON,
     // thrown by the call itself) fails the turn, and Retry plans again.
+    if (!res.plan && (guard || res.errors.length)) throw new EngineError('narrative_validation_failure',
+      '新计划与本局事实、约定或步骤要求不符，已保留上一版。请核对运行记录后再决定是否重试。');
     if (!res.plan) throw new EngineError('narrative_validation_failure', `The planner produced no valid plan (${res.errors.slice(-2).join(' | ') || 'no output'}). The turn does not go on without one; use Retry.`);
     for (const p of c.planRevisions) if (p.status === 'active' || p.status === 'stale') p.status = 'superseded';
     res.plan.preconditionSignature = preconditionSignature(pack, state, res.plan.protectedAnchorIds, clock);
     res.plan.playerContextHash = pHash;
     c.planRevisions.push(res.plan);
     c.planRevisions = c.planRevisions.slice(-10);
+    res.plan.anchorPolicy = policy;
     c.activePlanId = res.plan.planId;
     delete (c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors;
     delete (c as CampaignData & { _impactForced?: boolean })._impactForced;
-    return { plan: res.plan, forced: res.forced };
+    return { plan:res.plan, forced:res.forced, trialRequested:!!guard };
+  }
+
+  private impactRead(c: CampaignData, signal: AbortSignal) {
+    const fence = this.captureMutationFence('mutate');
+    const config = this.host.model.captureImpactRead?.();
+    const view = this.current?.replay, revision = c.revision, policy = this.hardAnchorPolicy();
+    const plan = this.activePlan(), manual = c.manualRecords, head = c.acceptedHead, token = c.saveToken;
+    const fingerprint = replayFingerprint(this.host.readTranscript());
+    const verify = () => {
+      if (signal.aborted) throw new EngineError('cancelled', '已停止剧情影响评估。');
+      this.assertMutationFence(fence, 'impact');
+      if (c !== this.campaign() || this.current?.replay !== view || c.revision !== revision || c.acceptedHead !== head || c.saveToken !== token
+          || this.epoch !== fence.epoch || this.host.integrity() !== fence.integrity || c.manualRecords !== manual
+          || this.activePlan() !== plan || this.hardAnchorPolicy() !== policy || c.recoveryState.status !== 'ok'
+          || replayFingerprint(this.host.readTranscript()) !== fingerprint)
+        throw new EngineError('stale_response', '评估时本局或剧情已变化，未采用这次回答。');
+      config?.();
+    };
+    verify();
+    return { verify, fence, trial: !!config };
+  }
+
+  private async saveImpact(c: CampaignData, read: ReturnType<CanonEngine['impactRead']>,
+    patch: Pick<CampaignData, 'interpretations' | 'manualRecords'>, affected: Id[], summary?: string) {
+    read.verify();
+    const pack = this.pack();
+    const result = replay({
+      pack, branchId:c.branchId, bootstrap:c.bootstrapRecords, entries:this.host.readTranscript(),
+      store:patch.interpretations, manual:patch.manualRecords, skipMessageIds:c.binding.takeoverBaselineIds, readOnly:true,
+    });
+    if (result.issue || result.fingerprint !== this.current!.replay.fingerprint)
+      throw new EngineError('stale_response', '本次影响评估与现有剧情不一致，已保留原计划。');
+    const index = this.readIndex(pack,result.state);
+    const { saveNow } = this.lockedMutation(read.fence, 'apply_impact');
+    const plan = this.activePlan();
+    Object.assign(c,patch);
+    c.ledgerRecords = result.ledger;
+    if (summary) c.configRevisions.push({at:this.host.now(), summary});
+    if (plan && plan.status === 'active') plan.status = 'stale';
+    if (affected.length) {
+      const target = c as CampaignData & { _affectedAnchors?: Id[] };
+      target._affectedAnchors = uniq([...(target._affectedAnchors || []), ...affected]);
+    }
+    delete c.integrationCache;
+    await saveNow();
+    this.current!.replay = result;
+    this.current!.index = index;
+    this.emit();
   }
 
   private async postCommitImpact(interp: Interpretation, signal: AbortSignal, operationId: string) {
@@ -7605,7 +8232,7 @@ export class CanonEngine {
     for (const r of interp.records) {
       if (r.enactedStepIds && r.enactedStepIds.length) continue;
       for (const o of r.occurrences || []) {
-        if (o.unverified === true || o.undated === true || o.origin === 'bootstrap') continue;
+        if (!verifiedImpactSource(o, state.clock.lo)) continue;
         verifiedOffPlanOccs.push(o);
         for (const eid of [...o.actors, ...o.affected, ...o.locations]) changedEntities.add(eid);
         const textScan = `${o.title || ''} ${o.account || ''}`.trim();
@@ -7649,7 +8276,7 @@ export class CanonEngine {
           && (thisTurnOccIds.has(r.sourceId) || (Number.isFinite(prevClock) && r.arrivalTick > prevClock && r.arrivalTick <= state.clock.lo)),
       );
     if (!cand.relevant && !hasFreshRippleExposure) return;
-    const candidateAnchors = impactIsMultiWorld
+    const matchedAnchors = impactIsMultiWorld
       ? uniq([...cand.anchors, ...exposedHardIds]).filter((id) => isEventAllowedAtTick(id, impactConv, state.clock.lo))
       : cand.anchors;
     const enacted = new Set(interp.records.flatMap((r) => r.enactedStepIds || []));
@@ -7667,11 +8294,15 @@ export class CanonEngine {
       };
     };
     const hardRegisterIds = uniq([
-      ...pack.hardEvents.filter((id) => !state.dispositions.has(id) && (!impactConv || isEventAllowedAtTick(id, impactConv, state.clock.lo))),
-      ...exposedHardIds.filter((id) => pack.events.has(id) && !state.dispositions.has(id) && (!impactConv || isEventAllowedAtTick(id, impactConv, state.clock.lo))),
+      ...pack.hardEvents.filter((id) => !state.dispositions.has(id) && !isReferenceOnly(pack,id) && (!impactConv || isEventAllowedAtTick(id, impactConv, state.clock.lo))),
+      ...exposedHardIds.filter((id) => pack.events.has(id) && !state.dispositions.has(id) && !isReferenceOnly(pack,id) && (!impactConv || isEventAllowedAtTick(id, impactConv, state.clock.lo))),
     ]);
     const hardRegister = hardRegisterIds.map(makeHardRegisterEntry);
-    const out = await this.withTimeout(assessImpact(this.host.model, {
+    const eligibleIds = new Set(hardRegisterIds);
+    const candidateAnchors = matchedAnchors.filter(id=>eligibleIds.has(id));
+    const arrived = activeRipples.filter(r=>r.arrived && r.arrivalTick <= state.clock.lo).slice(0,4);
+    const read = this.impactRead(c,signal);
+    const out = await this.withTimeout(signal => assessImpact(this.host.model, {
       accepted_changes: interp.records.flatMap((r) => r.factsSetOrUnset.map((d) => ({ entity_id: d.entity_id, predicate: d.predicate, op: d.op, value: d.op === 'unset' ? null : d.value, by_plan_step: (r.enactedStepIds || [])[0] || null, event: r.summary }))),
       accepted_occurrences: verifiedOffPlanOccs.map((o) => ({
         occurrence_id: o.occurrenceId,
@@ -7689,7 +8320,7 @@ export class CanonEngine {
       hard_register: hardRegister,
       ...(impactIsMultiWorld && activeRipples.length > 0
         ? {
-            cross_world_ripples: activeRipples.slice(0, 4).map((r) => ({
+            cross_world_ripples: arrived.map((r) => ({
               id: r.id,
               source_occurrence_id: r.sourceId,
               source_world: r.sourceWorldKey,
@@ -7705,76 +8336,42 @@ export class CanonEngine {
           }
         : {}),
     }, signal, operationId, (l) => this.debugLog('task', l)), this.settings.taskTimeoutMs * 4, signal);
-    // Layer 2 piggyback semantic causal erosion: validate strictly and attach directly to this GM Interpretation.records
-    // so deleting, swiping, or editing the reply rolls back the erosion 100% atomically. Never emit notices/toasts.
-    if (Array.isArray(out.anchor_erosions) && out.anchor_erosions.length > 0) {
-      const checked = validateSemanticErosions(pack, state, out.anchor_erosions, 'impact');
-      if (checked.rejected.length) {
-        this.debugLog('task', { kind: 'causal_erosion_rejected', source: 'impact', rejected: checked.rejected });
-      }
-      if (checked.accepted.length) {
-        const erosionRec: RecordDraft = {
-          recordId: newId('rec'),
-          kind: 'causal_erosion',
-          storyTime: { ...state.clock },
-          sourceRefs: [],
-          factsSetOrUnset: [],
-          eventOccurrenceIds: [],
-          visibility: { mode: 'secret', knower_ids: [] },
-          summary: `Causal erosion (impact): ${checked.accepted.map((a) => `${a.eventId}=${a.status}`).join(', ')}`.slice(0, 300),
-          evidenceKind: 'adjudication',
-          triggerCommitId: interp.commitId,
-          causalErosions: checked.accepted,
-        };
-        const list = interpretationsFor(c.interpretations, interp.key);
-        const mine = list.find((x) => x.commitId === interp.commitId);
-        if (mine) mine.records.push(erosionRec);
-        else interp.records.push(erosionRec);
-        const refreshed = replay({
-          pack,
-          branchId: c.branchId,
-          bootstrap: c.bootstrapRecords,
-          entries: this.host.readTranscript(),
-          store: c.interpretations,
-          manual: c.manualRecords,
-          skipMessageIds: c.binding.takeoverBaselineIds,
-        });
-        if (!refreshed.issue) {
-          this.current.replay = refreshed;
-          this.current.index = this.readIndex(pack, refreshed.state);
-          c.ledgerRecords = refreshed.ledger;
-        }
-        if (plan) plan.status = 'stale';
-        delete c.integrationCache;
-      }
+    read.verify();
+    const checked = checkImpact(out, {
+      pack, state, plan, policy, enacted, source:'impact', trial:read.trial,
+      candidates:candidateAnchors, offered:verifiedOffPlanOccs.map(o=>o.occurrenceId), arrived,
+      changes:offPlan.flatMap(r=>r.factsSetOrUnset),
+      deviations:interp.records.flatMap(r=>r.packEventId && r.disposition && r.disposition!=='occurred' ? [r.packEventId] : []),
+    });
+    if (checked.rejected.length) this.debugLog('task', { kind:'causal_erosion_rejected', source:'impact', rejected:checked.rejected });
+    if (!checked.anchors.length && !checked.accepted.length) return;
+    const list = interpretationsFor(c.interpretations, interp.key);
+    const mine = list.find(i=>i.commitId===interp.commitId);
+    if (!mine || c.acceptedHead !== interp.commitId || !this.current.replay.applied.some(a=>a.interp.commitId===interp.commitId))
+      throw new EngineError('stale_response','当前楼层已变化，未写入影响评估。');
+    const next = {...mine};
+    if (checked.accepted.length) {
+      const erosionRec: RecordDraft = {
+        recordId: newId('rec'),
+        kind: 'causal_erosion',
+        storyTime: { ...state.clock },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: 'secret', knower_ids: [] },
+        summary: `Causal erosion (impact): ${checked.accepted.map((a) => `${a.eventId}=${a.status}`).join(', ')}`.slice(0, 300),
+        evidenceKind: 'adjudication',
+        triggerCommitId: interp.commitId,
+        causalErosions: checked.accepted,
+      };
+      next.records = [...mine.records, erosionRec];
     }
-    const postState = this.current.replay.state;
-    const validAnchors = out.affected_anchors.filter(
-      (a) => pack.events.has(a) && effectiveClassification(pack, postState, a, policy, postState.clock.lo) === 'HARD',
-    );
-    const effectiveCandAnchors = candidateAnchors.filter(
-      (a) => pack.events.has(a) && effectiveClassification(pack, postState, a, policy, postState.clock.lo) === 'HARD',
-    );
-    if (out.replan || out.scope !== 'local') {
-      if (plan) plan.status = 'stale';
-      const nextAffected = uniq([...validAnchors, ...(out.scope !== 'local' ? effectiveCandAnchors : [])]);
-      if (nextAffected.length) (c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors = nextAffected;
-      if (out.scope === 'global' && out.severity === 'major' && (validAnchors.length > 0 || pendingHard(pack, postState, policy, postState.clock.lo).length > 0)) {
-        (c as CampaignData & { _impactForced?: boolean })._impactForced = true;
-      }
+    if (checked.major) {
+      next.banner = { severity:'major', commitId:interp.commitId, reason:'verified_change', text:this.tr('严重历史偏离：已确认的变化影响了后续安排，下次推进时会重新核对。',
+        'Major deviation: confirmed changes affect a future route. It will be checked on the next turn.') };
     }
-    // Controller verification of a major banner: real effective-HARD anchors referenced AND a material replan/forced correction.
-    if (out.severity === 'major' && validAnchors.length && (out.replan || (c as CampaignData & { _impactForced?: boolean })._impactForced)) {
-      const routeBroken = validAnchors.some((a) => postState.dispositions.get(a)?.disposition !== 'occurred');
-      if (routeBroken) {
-        const banner: Banner = { severity: 'major', text: this.tr('严重历史偏离：本次变化显著影响了既定历史的实现路径，世界收束机制正在调整后续事件。', 'Major deviation: this change significantly affects how established history can come about; the world is adjusting the events ahead.'), commitId: interp.commitId, reason: out.explanation.slice(0, 300) };
-        const list = interpretationsFor(c.interpretations, interp.key);
-        const mine = list.find((x) => x.commitId === interp.commitId);
-        if (mine) mine.banner = banner;
-      }
-    }
-    await this.host.save();
-    this.emit();
+    const interpretations = {...c.interpretations, [interp.key]:list.map(i=>i===mine ? next : i)};
+    await this.saveImpact(c, read, {interpretations,manualRecords:c.manualRecords}, checked.anchors);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -7785,12 +8382,12 @@ export class CanonEngine {
     if (!h) return '';
     let st = h.status();
     if (!st.available) return '';
-    if (st.busy) await this.withTimeout(h.waitForIdle(this.settings.trackerWaitMs), this.settings.trackerWaitMs + 1000, signal).catch(() => false);
+    if (st.busy) await this.withTimeout(() => h.waitForIdle(this.settings.trackerWaitMs), this.settings.trackerWaitMs + 1000, signal).catch(() => false);
     st = h.status();
     if (st.staleIndexes.length) {
       // Supported repair: re-analyze affected messages once, then verify freshness.
       for (const i of st.staleIndexes.slice(0, 20)) { try { await h.reanalyze(i); } catch { /* verified below */ } }
-      await this.withTimeout(h.waitForIdle(this.settings.trackerWaitMs), this.settings.trackerWaitMs + 1000, signal).catch(() => false);
+      await this.withTimeout(() => h.waitForIdle(this.settings.trackerWaitMs), this.settings.trackerWaitMs + 1000, signal).catch(() => false);
       st = h.status();
     }
     if (st.staleIndexes.length || st.busy) {
@@ -7852,31 +8449,49 @@ export class CanonEngine {
     });
   }
 
-  /** Compute current content-bound unsaved protection fingerprint (invalidates on equal-length middle edits, chat switch, or lock change). */
+  /** The in-memory manifest may already include the very turn that failed to save. */
+  private emergencyFloors(raw?: readonly RawChatFloorForEmergency[]) {
+    const entries = this.peekTranscript();
+    const allFloors: RawChatFloorForEmergency[] = raw ? [...raw] : entries.map(e => ({
+      floorIndex: e.index, messageId: e.ephemeralId ? null : e.messageId,
+      variantId: e.ephemeralId ? null : e.variantId, name: e.name, role: e.role, text: e.text,
+    }));
+    const seen = new Set((this.campaign()?.manifest ?? []).map(m => JSON.stringify([m.messageId, m.variantId, m.contentHash])));
+    const dirty = new Set(entries.filter(e => e.ephemeralId ||
+      !seen.has(JSON.stringify([e.messageId, e.variantId, e.contentHash]))).map(e => e.index));
+    const reply = [...allFloors].reverse().find(f => f.role === 'gm' && f.text.trim());
+    const last = [...allFloors].reverse().find(f => f.role !== 'system' && f.text.trim());
+    const targets = allFloors.filter(f => f === reply || f === last || (f.role !== 'system' && dirty.has(f.floorIndex)));
+    return { allFloors, targets: targets.length ? targets : allFloors.slice(-1) };
+  }
+
+  /** Detached snapshot only. Never assign IDs, replay, or flush the source chat. */
+  prepareRecoveryCopy(): CampaignData {
+    const source = this.campaign();
+    if (!source || this.isBusy() || this.changing || this.reconcileAbort || source.pendingTransaction ||
+        this.hasPendingUnbindVerification()) throw Error('本轮尚未结束或解绑待核实，请先保留本地文件。');
+    const copy = mintIndependentForkCampaign(source, source.chatId, null, this.peekTranscript(), this.host.now());
+    if (copy.manualRecords?.length !== source.manualRecords?.length ||
+        copy.assetJournal?.length !== source.assetJournal?.length ||
+        copy.playerProfiles?.length !== source.playerProfiles?.length)
+      throw Error('部分手动记录找不到对应消息。已停止另存，请保留本页和本机文件。');
+    if (copy.recoveryState.status === 'unsaved') copy.recoveryState = { status: 'ok' };
+    return copy;
+  }
+
+  private keepBlindBoundary(restored: CampaignData, active?: CampaignData | null) {
+    if (active?.uiPreferences?.spoilers !== true || restored.uiPreferences?.spoilers !== true) {
+      restored.uiPreferences = { ...restored.uiPreferences, spoilers: false };
+    }
+  }
+
   getUnsavedProtectionFingerprint(opts?: {
     unsavedDraftInput?: string;
     unsavedEditDraft?: string;
     rawFloors?: readonly RawChatFloorForEmergency[];
   }): string {
     const c = this.campaign();
-    const entries = this.peekTranscript();
-    const rawFloors: RawChatFloorForEmergency[] = opts?.rawFloors
-      ? [...opts.rawFloors]
-      : entries.map((e) => ({
-          floorIndex: e.index,
-          messageId: e.ephemeralId ? null : e.messageId,
-          variantId: e.ephemeralId ? null : e.variantId,
-          role: e.role,
-          name: e.name,
-          text: e.text,
-        }));
-    const manifestById = new Set((c?.manifest || []).map((m) => `${m.messageId}:${m.variantId}:${m.contentHash}`));
-    const unsavedFloors = rawFloors.filter((f, idx) => {
-      const e = entries[idx];
-      if (!e || e.ephemeralId) return true;
-      return !manifestById.has(`${e.messageId}:${e.variantId}:${e.contentHash}`);
-    });
-    const targetList = unsavedFloors.length > 0 ? unsavedFloors : rawFloors.slice(-1);
+    const { targets } = this.emergencyFloors(opts?.rawFloors);
     return computeUnsavedContentFingerprint({
       chatId: this.host.chatId(),
       sessionId: c?.sessionId ?? null,
@@ -7885,7 +8500,7 @@ export class CanonEngine {
       recoveryStatus: c?.recoveryState.status ?? 'unbound',
       unsavedDraftInput: opts?.unsavedDraftInput,
       unsavedEditDraft: opts?.unsavedEditDraft,
-      unsavedFloors: targetList,
+      unsavedFloors: targets,
     });
   }
 
@@ -7904,28 +8519,7 @@ export class CanonEngine {
     suggestedFilename: string;
   } {
     const c = this.campaign();
-    const entries = this.peekTranscript();
-    const allFloors: RawChatFloorForEmergency[] = opts?.rawFloors
-      ? [...opts.rawFloors]
-      : entries.map((e) => ({
-          floorIndex: e.index,
-          messageId: e.ephemeralId ? null : e.messageId,
-          variantId: e.ephemeralId ? null : e.variantId,
-          role: e.role,
-          name: e.name,
-          text: e.text,
-        }));
-    const manifestKeys = new Set((c?.manifest || []).map((m) => `${m.messageId}:${m.variantId}:${m.contentHash}`));
-    const unsavedIndices: number[] = [];
-    for (let i = 0; i < entries.length; i++) {
-      const e = entries[i];
-      if (e.ephemeralId || !manifestKeys.has(`${e.messageId}:${e.variantId}:${e.contentHash}`)) {
-        unsavedIndices.push(e.index);
-      }
-    }
-    if (unsavedIndices.length === 0 && allFloors.length > 0) {
-      unsavedIndices.push(allFloors[allFloors.length - 1].floorIndex);
-    }
+    const { allFloors, targets } = this.emergencyFloors(opts?.rawFloors);
     return buildUnsavedEmergencyCopy({
       chatId: this.host.chatId(),
       integrity: this.host.integrity(),
@@ -7934,7 +8528,7 @@ export class CanonEngine {
       now: this.host.now(),
       reason: opts?.reason || c?.recoveryState.reason || 'manual_emergency_export',
       allFloors,
-      unsavedFloorIndices: unsavedIndices,
+      unsavedFloorIndices: targets.map(f => f.floorIndex),
       unsavedDraftInput: opts?.unsavedDraftInput,
       unsavedEditDraft: opts?.unsavedEditDraft,
       privacy: {
@@ -8000,6 +8594,8 @@ export class CanonEngine {
 
       const loaded = rec.loadedPack;
       const donorCamp = deepClone(rec.fullBackup.campaign);
+      // Restoring content is never consent to reveal spoilers (including a new fork).
+      this.keepBlindBoundary(donorCamp, fence.campaignRef);
       if ('convergence' in donorCamp) {
         const cleanConvergence = sanitizeConvergenceConfig(donorCamp.convergence);
         if (cleanConvergence) donorCamp.convergence = cleanConvergence;
@@ -8015,7 +8611,7 @@ export class CanonEngine {
         const mergedSettingsCamp = applyPortableSettingsFromBackup(cur, donorCamp, this.host.now());
         this.host.setCampaign(mergedSettingsCamp);
         this.overlayCache = null;
-        await saveNow({ activeCampaign: mergedSettingsCamp, requireFullReadback: true });
+        await saveNow({ activeCampaign: mergedSettingsCamp });
         this.emit();
         return {
           matchedMessages: preview.reusableProgress.reusableStoryFloors,
@@ -8317,6 +8913,7 @@ export class CanonEngine {
         missingPackMeta,
         now: this.host.now(),
       });
+      this.keepBlindBoundary(transformed, fence.campaignRef);
       if (preRollback) transformed.upgradeRollback = preRollback;
 
       this.resetPackAnomalyState();
@@ -8362,6 +8959,10 @@ export class CanonEngine {
         throw new EngineError('configuration_conflict', check.summaryZh);
       }
       const restored = deepClone(check.restoredCampaign);
+      this.keepBlindBoundary(restored, curCamp);
+      if ((restored.worldProfileId || 'default') !== (curCamp.worldProfileId || 'default')
+        || restored.sessionId !== curCamp.sessionId || restored.branchId !== curCamp.branchId)
+        throw new EngineError('configuration_conflict','此还原点属于其他存档、分支或世界观。请回到原档案再还原。');
       restored.chatId = this.host.chatId() || restored.chatId;
       restored.integrity = this.host.integrity();
       const probed = await this.inspectPackReadOnly(restored, { bypassCache: true });
@@ -8381,7 +8982,7 @@ export class CanonEngine {
         } else {
           this.packUnreadable = null;
         }
-        await saveNow({ activeCampaign: restored, requireFullReadback: true });
+        await saveNow({ activeCampaign: restored });
         this.current = null;
         if (!restored.enabled) {
           this.setStatus('disabled', '');
@@ -8477,6 +9078,7 @@ export class CanonEngine {
   previewPackUpdateReadOnly(newText: string): {
     diff: ReturnType<CanonEngine['diffPack']>;
     previewFingerprint: string;
+    continuity?: ReturnType<typeof compareProgress>;
     reusableStoryFloors: number;
     pendingStoryFloors: number;
     autoModelCallsOnUpdate: 0;
@@ -8498,16 +9100,30 @@ export class CanonEngine {
     if (!r.ok || !r.loaded) {
       return { diff, previewFingerprint, reusableStoryFloors: 0, pendingStoryFloors: 0, autoModelCallsOnUpdate: 0 };
     }
+    const {rep,continuity} = this.previewContinuity(c,r.loaded,entries);
+    const skipSet = new Set(c.binding.takeoverBaselineIds || []);
+    let pendingStoryFloors = 0;
+    if (rep.issue) {
+      for (const e of entries.slice(rep.issue.index)) {
+        if (e.role !== 'system' && !(skipSet.has(e.messageId) && !e.ephemeralId)) pendingStoryFloors++;
+      }
+    }
+    return {diff, previewFingerprint, continuity, reusableStoryFloors: rep.applied.length, pendingStoryFloors, autoModelCallsOnUpdate: 0};
+  }
+
+  private previewContinuity(c: CampaignData, loaded: LoadedPack, entries: SourceEntry[]) {
+    const old = this.packCache?.hash === c.packHash ? this.packCache.loaded
+      : c.packSnapshot ? validatePack(c.packSnapshot).loaded : undefined;
     const ws = c.worldSettings;
     const own = (ws?.overrides || []).filter((o) => o.kind !== 'lore');
-    let candidatePack = own.length ? overlayPack(r.loaded, ws) : r.loaded;
+    let candidatePack = own.length ? overlayPack(loaded, ws) : loaded;
     const corePredicates = candidatePack.events.size === 0 || !!c.originalLine?.length;
     if (corePredicates && CORE_PREDICATES.some((p) => !candidatePack.predicates.has(p.id))) {
       const predicates = new Map(candidatePack.predicates);
       for (const p of CORE_PREDICATES) if (!predicates.has(p.id)) predicates.set(p.id, p);
       candidatePack = { ...candidatePack, predicates };
     }
-    const boot = buildBootstrap(r.loaded, Math.max(r.loaded.coverage.start, Math.min(r.loaded.coverage.end, c.binding.startTick))).records;
+    const boot = updateBootstrap(c,loaded);
     const replayEntries = entries.map((e) =>
       e.ephemeralId
         ? { ...e, messageId: `__unmatched_ephemeral_${e.index}`, variantId: `__unmatched_var_${e.index}` }
@@ -8523,21 +9139,8 @@ export class CanonEngine {
       skipMessageIds: c.binding.takeoverBaselineIds,
       readOnly: true,
     });
-    const skipSet = new Set(c.binding.takeoverBaselineIds || []);
-    let pendingStoryFloors = 0;
-    if (rep.issue) {
-      for (let i = rep.issue.index; i < entries.length; i++) {
-        const e = entries[i];
-        if (e.role !== 'system' && !(skipSet.has(e.messageId) && !e.ephemeralId)) pendingStoryFloors++;
-      }
-    }
-    return {
-      diff,
-      previewFingerprint,
-      reusableStoryFloors: rep.applied.length,
-      pendingStoryFloors,
-      autoModelCallsOnUpdate: 0,
-    };
+    const referenceOnly = earlierReferences(c,candidatePack,rep.state.clock.lo,old ?? undefined);
+    return {rep, boot, referenceOnly, continuity: compareProgress(c,candidatePack,rep,old ?? undefined,referenceOnly)};
   }
 
   /** Apply a reviewed pack update as a new binding revision (persists & verifies even while paused, captures rollback point, 0 automatic model calls!). */
@@ -8547,46 +9150,41 @@ export class CanonEngine {
   ): Promise<void> {
     if (!this.campaign()) return;
     return this.runScopedCampaignMutation('mutate', 'apply_pack_update', async ({ campaign: c, assertAlive, saveNow }) => {
+      checkProfileUpdate(c,opts);
       if (this.packTransientError()) {
         throw new EngineError('provider_failure', this.tr('当前资料包处于网络或登录临时故障状态，请先重试检查或恢复连接，禁止在临时故障下直接覆盖换包。', 'Pack load failed due to a transient network/auth/server issue; retry checking first instead of replacing the pack.'));
       }
       const r = validatePackText(newText);
       if (!r.ok || !r.loaded) throw new EngineError('invalid_pack', r.errors.map((e) => e.message).join('; '));
-      if (opts?.expectedPreviewFingerprint) {
-        const liveFp = computeImportPreviewFingerprint({
-          rawBackupHash: sha256(newText),
-          currentChatId: this.host.chatId(),
-          currentIntegrity: this.host.integrity(),
-          currentCampaign: c,
-          entries: this.peekTranscript(),
-        });
-        if (liveFp !== opts.expectedPreviewFingerprint) {
-          throw new EngineError('stale_response', this.tr('更新确认前聊天或存档内容已变化，请重新查看更新预览后再应用。', 'Chat or campaign changed after update preview; review preview again.'));
-        }
-      }
-      const rollbackPoint = captureCampaignRollbackPoint(c, this.peekTranscript(), 'pack_update', this.host.now());
+      const entries=this.peekTranscript();
+      const rawBackupHash=sha256(newText);
+      const fingerprint = (rows: SourceEntry[])=>computeImportPreviewFingerprint({
+        rawBackupHash, currentChatId:this.host.chatId(), currentIntegrity:this.host.integrity(),
+        currentCampaign:c, entries:rows,
+      });
+      const reviewed = fingerprint(entries);
+      if (opts?.expectedPreviewFingerprint && reviewed!==opts.expectedPreviewFingerprint)
+        throw new EngineError('stale_response',this.tr('更新确认前聊天或存档内容已变化，请重新查看更新预览后再应用。','Review the update again. Chat or campaign changed.'));
+      // Recompute from the same pinned input used to write. A stale dialog, or
+      // a caller bypassing the UI, must not be able to apply a conflicting pack.
+      const {boot,continuity,referenceOnly} = this.previewContinuity(c,r.loaded,entries);
+      if (continuity.blocked) throw new EngineError('configuration_conflict',continuity.blocked);
+      const rollbackPoint = captureCampaignRollbackPoint(c, entries, 'pack_update', this.host.now());
       const oldPackHash = c.packHash;
       const prevState = this.current?.replay.state;
       let nextRef: PackRef | undefined;
       if (this.host.packStore) {
         nextRef = await this.storePack(r.loaded, newText);
         assertAlive('after_update_store_pack');
+        if (fingerprint(this.peekTranscript())!==reviewed)
+          throw new EngineError('stale_response',this.tr('保存资料期间聊天有变化，请重新核对后再应用。','Chat changed while storing material. Review the update again.'));
       }
       if (nextRef) { c.packRef = nextRef; delete c.packSnapshot; }
       else { c.packSnapshot = deepClone(r.loaded.pack); delete c.packRef; }
       c.packHash = r.loaded.hash;
       c.packVersion = r.loaded.pack.pack_version;
       c.upgradeRollback = rollbackPoint;
-      if (opts && 'worldProfileId' in opts) {
-        const nextProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
-        if (nextProfileId) c.worldProfileId = nextProfileId;
-        else delete c.worldProfileId;
-      }
-      if (opts && 'worldBaseline' in opts) {
-        const cleanBaseline = opts.worldBaseline !== undefined ? sanitizeWorldbookBaseline(opts.worldBaseline) : undefined;
-        if (cleanBaseline) c.worldBaseline = cleanBaseline;
-        else delete c.worldBaseline;
-      }
+      applyWorldProfile(c,opts);
       if (opts && 'convergence' in opts) {
         const cleanConvergence = opts.convergence != null ? sanitizeConvergenceConfig(opts.convergence) : undefined;
         if (cleanConvergence) c.convergence = cleanConvergence;
@@ -8596,10 +9194,15 @@ export class CanonEngine {
         const migrated = resolveUpdatedPlayerIdentity(oldPackHash, r.loaded, prevState, c.playerIdentity);
         if (migrated) c.playerIdentity = migrated;
       }
-      c.bootstrapRecords = buildBootstrap(r.loaded, c.binding.startTick).records;
+      c.bootstrapRecords = boot;
+      if (referenceOnly.length) c.referenceOnlyEventIds = referenceOnly;
+      else delete c.referenceOnlyEventIds;
       const ilCount = r.loaded.identityLinks.size;
       c.configRevisions.push({ at: this.host.now(), summary: `pack updated to ${r.loaded.pack.pack_id}@${r.loaded.pack.pack_version}${ilCount ? ` (identity_links: ${ilCount})` : ''}` });
       c.planRevisions.forEach((p) => (p.status = 'stale'));
+      delete c.integrationCache;
+      delete c.livingWorldCache;
+      this.pendingTurnMindPlans = this.lastTurnMindPlans = null;
       this.resetPackAnomalyState();
       this.packCache = { hash: r.loaded.hash, loaded: r.loaded };
       this.lastPackOutcome = { status: 'ok', text: null, file: nextRef?.file, transient: false };
@@ -8638,6 +9241,7 @@ export class CanonEngine {
       throw new EngineError('incompatible_adapter', 'Another tab is the active writer for this campaign; this tab is read-only.');
     }
     this.assertReplayComplete();
+    checkProfileUpdate(c,opts);
     const r = validatePackText(mergedPackText);
     if (!r.ok || !r.loaded) {
       throw new EngineError('invalid_pack', r.errors.map((e) => e.message).join('; ') || 'invalid merged pack');
@@ -8689,22 +9293,16 @@ export class CanonEngine {
     }
     c.packHash = r.loaded.hash;
     c.packVersion = r.loaded.pack.pack_version;
-    if (opts && 'worldProfileId' in opts) {
-      const nextProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
-      if (nextProfileId) c.worldProfileId = nextProfileId;
-      else delete c.worldProfileId;
-    }
-    if (opts && 'worldBaseline' in opts) {
-      const cleanBaseline = opts.worldBaseline !== undefined ? sanitizeWorldbookBaseline(opts.worldBaseline) : undefined;
-      if (cleanBaseline) c.worldBaseline = cleanBaseline;
-      else delete c.worldBaseline;
-    }
+    applyWorldProfile(c,opts);
     if (c.playerIdentity) {
       const migrated = resolveUpdatedPlayerIdentity(oldPackHash, r.loaded, prevState, c.playerIdentity);
       if (migrated) c.playerIdentity = migrated;
     }
-    c.bootstrapRecords = buildBootstrap(r.loaded, c.binding.startTick).records;
+    c.bootstrapRecords = buildBootstrap(withReferenceOnly(r.loaded,c.referenceOnlyEventIds), c.binding.startTick).records;
     c.planRevisions.forEach((p) => (p.status = 'stale'));
+    delete c.integrationCache;
+    delete c.livingWorldCache;
+    this.pendingTurnMindPlans = this.lastTurnMindPlans = null;
     this.packUnreadable = null;
     this.packCache = null;
     this.overlayCache = null;
@@ -8819,8 +9417,11 @@ export class CanonEngine {
       const migrated = resolveUpdatedPlayerIdentity(oldPackHash, r.loaded, prevState, c.playerIdentity);
       if (migrated) c.playerIdentity = migrated;
     }
-    c.bootstrapRecords = buildBootstrap(r.loaded, c.binding.startTick).records;
+    c.bootstrapRecords = buildBootstrap(withReferenceOnly(r.loaded,c.referenceOnlyEventIds), c.binding.startTick).records;
     c.planRevisions.forEach((p) => (p.status = 'stale'));
+    delete c.integrationCache;
+    delete c.livingWorldCache;
+    this.pendingTurnMindPlans = this.lastTurnMindPlans = null;
     this.packUnreadable = null;
     this.packCache = null;
     this.overlayCache = null;
@@ -9169,7 +9770,7 @@ export class CanonEngine {
       c.configRevisions.push({ at: this.host.now(), summary: `re-analysed ${src.length} message(s) that recorded story events` });
       c.planRevisions.forEach((p) => { if (p.status === 'active') p.status = 'stale'; });
     });
-    await this.reconcile('reanalyze_occurrences');
+    await this.reconcile('reanalyze_occurrences', { allowModel: true });
     await this.host.save();
     return src.length;
   }
@@ -9190,7 +9791,7 @@ export class CanonEngine {
       c.configRevisions.push({ at: this.host.now(), summary: `re-analysed the message that recorded ${eventId}` });
       c.planRevisions.forEach((p) => { if (p.status === 'active') p.status = 'stale'; });
     });
-    await this.reconcile('reanalyze_event');
+    await this.reconcile('reanalyze_event', { allowModel: true });
     await this.host.save();
     const d = this.current?.replay.state.dispositions.get(eventId);
     if (d) return d.disposition;
@@ -9416,7 +10017,7 @@ export class CanonEngine {
         c.manualRecords = [...(c.manualRecords || []), { afterMessageId: last ? last.messageId : null, record: rec, at: this.host.now() }];
         delete c.integrationCache;
       }
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       if (blocked && c.enabled && this.packCache?.hash === c.packHash) {
         await this.refreshLocalReplayAndPersist(c, this.packCache.loaded, saveNow, 'reopen_focus');
       }
@@ -9449,7 +10050,7 @@ export class CanonEngine {
       if (on) cur.add(scope); else cur.delete(scope);
       c.preferredScopes = [...cur];
       if (on && c.avoidedScopes?.includes(scope)) c.avoidedScopes = c.avoidedScopes.filter((x) => x !== scope);
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       return on;
     });
   }
@@ -9464,7 +10065,7 @@ export class CanonEngine {
       if (on) cur.add(scope); else cur.delete(scope);
       c.avoidedScopes = [...cur];
       if (on && c.preferredScopes?.includes(scope)) c.preferredScopes = c.preferredScopes.filter((x) => x !== scope);
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
       return on;
     });
@@ -9490,7 +10091,7 @@ export class CanonEngine {
       // short aliases instead of long occurrence ids: cheaper, and nothing to mistype
       const alias = new Map(batch.map((o, i) => [`e${i + 1}`, o.occurrenceId]));
       const pos = new Map(batch.map((o, i) => [o.occurrenceId, i]));
-      const out = await this.withTimeout(callStructured<{ groups: { member_ids: string[]; title: string; summary: string }[] }>(this.host.model, 'digest', PROMPTS.digest, {
+      const out = await this.withTimeout(signal => callStructured<{ groups: { member_ids: string[]; title: string; summary: string }[] }>(this.host.model, 'digest', PROMPTS.digest, {
         events: batch.map((o, i) => ({ id: `e${i + 1}`, time: formatTick(o.time.lo, origin), title: o.title, what: o.account.length > 140 ? o.account.slice(0, 137) + '…' : o.account, where: names(o.locations), who: names(o.actors) })),
       }, { signal, operationId: 'digest', log: (l) => this.debugLog('task', l), maxTokens: 6000 }), this.settings.taskTimeoutMs * 4, signal);
       this.assertMutationFence(fence, 'digest_events:batch');
@@ -9514,7 +10115,7 @@ export class CanonEngine {
     return this.runScopedCampaignMutation('mutate', 'clear_digest', async ({ campaign: c, saveNow }) => {
       if (!c.eventDigest) return;
       delete c.eventDigest;
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
     });
   }
 
@@ -9935,14 +10536,14 @@ export class CanonEngine {
       if (Boolean(c.nsfwMode) === Boolean(on)) return;
       c.nsfwMode = Boolean(on);
       c.configRevisions.push({ at: this.host.now(), summary: `NSFW mode ${on ? 'on' : 'off'}` });
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
 
   /** Director narrative pacing tier for this campaign ('slow' | 'episodic' | 'chapter'). */
   pacing(): NarrativePacing {
-    return normalizePacing(this.campaign()?.pacing ?? this.settings.narrativePacing);
+    return normalizePacing(this.gameplaySource('narrativePacing').value ?? this.settings.narrativePacing);
   }
 
   /** Alias of `pacing()` for host/UI callers. */
@@ -9952,17 +10553,16 @@ export class CanonEngine {
 
   /** True when this campaign has an explicit local narrative pacing override (Scheme A). */
   hasPacingOverride(): boolean {
-    return this.campaign()?.pacing !== undefined;
+    return this.gameplaySource('narrativePacing').source !== 'global';
   }
 
   /** Restore this campaign's narrative pacing to follow global defaults (Scheme A: removes local override & verifies on disk). */
   async clearPacingOverride(): Promise<void> {
     if (!this.campaign()) return;
     return this.runScopedCampaignMutation('mutate', 'clear_pacing_override', async ({ campaign: c, saveNow }) => {
-      if (c.pacing === undefined) return;
-      delete c.pacing;
+      if (!writeGameplayValue(c, 'narrativePacing')) return;
       c.configRevisions.push({ at: this.host.now(), summary: 'Narrative pacing restored to follow global default' });
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -9972,10 +10572,9 @@ export class CanonEngine {
     if (!this.campaign()) return;
     return this.runScopedCampaignMutation('mutate', 'set_pacing', async ({ campaign: c, saveNow }) => {
       const next = normalizePacing(mode);
-      if (c.pacing === next) return;
-      c.pacing = next;
+      if (!writeGameplayValue(c, 'narrativePacing', next)) return;
       c.configRevisions.push({ at: this.host.now(), summary: `Narrative pacing set to ${next}` });
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -10391,22 +10990,21 @@ export class CanonEngine {
 
   /** Living World evolution mode for this campaign ('auto' | 'manual' | 'off'). */
   livingWorldMode(): LivingWorldMode {
-    return normalizeLivingWorldMode(this.campaign()?.livingWorldMode ?? this.settings.livingWorldMode);
+    return normalizeLivingWorldMode(this.gameplaySource('livingWorldMode').value ?? this.settings.livingWorldMode);
   }
 
   /** True when this campaign has an explicit local Living World mode override (Scheme A). */
   hasLivingWorldModeOverride(): boolean {
-    return this.campaign()?.livingWorldMode !== undefined;
+    return this.gameplaySource('livingWorldMode').source !== 'global';
   }
 
   /** Restore this campaign's Living World mode to follow global defaults (Scheme A: removes local override & verifies on disk). */
   async clearLivingWorldModeOverride(): Promise<void> {
     if (!this.campaign()) return;
     return this.runScopedCampaignMutation('mutate', 'clear_living_world_override', async ({ campaign: c, saveNow }) => {
-      if (c.livingWorldMode === undefined) return;
-      delete c.livingWorldMode;
+      if (!writeGameplayValue(c, 'livingWorldMode')) return;
       c.configRevisions.push({ at: this.host.now(), summary: 'Living World mode restored to follow global default' });
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -10416,10 +11014,9 @@ export class CanonEngine {
     if (!this.campaign()) return;
     return this.runScopedCampaignMutation('mutate', 'set_living_world_mode', async ({ campaign: c, saveNow }) => {
       const next = normalizeLivingWorldMode(mode);
-      if (c.livingWorldMode === next) return;
-      c.livingWorldMode = next;
+      if (!writeGameplayValue(c, 'livingWorldMode', next)) return;
       c.configRevisions.push({ at: this.host.now(), summary: `Living World mode set to ${next}` });
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -10675,7 +11272,7 @@ export class CanonEngine {
       const idx = lw.prefs.followedIds.indexOf(pulseId);
       if (idx >= 0) lw.prefs.followedIds.splice(idx, 1);
       else lw.prefs.followedIds.push(pulseId);
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -10700,7 +11297,7 @@ export class CanonEngine {
         if (!pulseId || lw.prefs.readIds.includes(pulseId)) return;
         lw.prefs.readIds.push(pulseId);
       }
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -10715,7 +11312,7 @@ export class CanonEngine {
       if (alreadyDismissed && !wasFollowed) return;
       if (!alreadyDismissed) lw.prefs.dismissedIds.push(pulseId);
       lw.prefs.followedIds = lw.prefs.followedIds.filter((id) => id !== pulseId);
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -10729,6 +11326,10 @@ export class CanonEngine {
     if (this.opActive || this.editingWorkshop || this.livingWorldBusy) return { ok: false, reason: 'busy' };
     if (this.livingWorldMode() === 'off') return { ok: false, reason: 'off' };
     if (c0.nsfwMode) return { ok: false, reason: 'nsfw_silenced' };
+    if (c0.recoveryState.status==='unsaved') return { ok:false,reason:'上次保存结果未确认，请先核对存档。' };
+    const fence = this.captureMutationFence('mutate');
+    const fingerprint = replayFingerprint(this.host.readTranscript());
+    const verifySettings = this.host.model.captureLivingRead?.();
 
     return this.exclusive(async () => {
       const c = this.campaign();
@@ -10737,6 +11338,8 @@ export class CanonEngine {
       if (this.livingWorldMode() === 'off') return { ok: false, reason: 'off' };
       if (c.nsfwMode) return { ok: false, reason: 'nsfw_silenced' };
 
+      if(c!==c0 || c.recoveryState.status==='unsaved'||this.host.isWriter&&!this.host.isWriter()||
+        replayFingerprint(this.host.readTranscript())!==fingerprint)return {ok:false,reason:'stale'};
       const operationId = newId('lw');
       const abort = new AbortController();
       const startChat = this.host.chatId() || '';
@@ -10803,13 +11406,13 @@ export class CanonEngine {
             : {}),
         });
         const timeoutMs = Math.min(this.settings.taskTimeoutMs, 60_000);
-        const raw = await this.withTimeout(
+        const raw = await this.withTimeout(signal =>
           callStructured<RawLivingWorldOutput>(
             this.host.model,
             'living_world',
             PROMPTS.living_world,
             input,
-            { signal: abort.signal, operationId, maxTokens: 2400, maxAttempts: 2, callTimeoutMs: timeoutMs, log: (l) => this.debugLog('task', l) },
+            { signal, operationId, maxTokens: 2400, maxAttempts: 2, callTimeoutMs: timeoutMs, log: (l) => this.debugLog('task', l) },
           ),
           timeoutMs,
           abort.signal,
@@ -10818,6 +11421,9 @@ export class CanonEngine {
         if (this.campaign() !== c || (this.host.chatId() || '') !== startChat || this.epoch !== startEpoch || c.revision !== startRev || !this.current) {
           return { ok: false, reason: 'stale' };
         }
+        if(this.campaign()?.recoveryState.status==='unsaved'||replayFingerprint(this.host.readTranscript())!==fingerprint)return {ok:false,reason:'stale'};
+        verifySettings?.();
+        if(verifySettings)checkLivingBatch(raw,index,existingReduced,targetTick);
         const filtered = filterLivingWorldOutput(raw, index, pack, index.state, targetTick, existingReduced, {
           agendaCandidates: acquaintances.map(a => a.repId),
           sideLines: c.sideLines,
@@ -10847,22 +11453,20 @@ export class CanonEngine {
           basisStateHash,
           ops: filtered.ops,
         };
-        const lw = this.ensureLivingWorldState(c);
-        lw.batches.push(batch);
-        const addedCrossManual = this.stageOrCommitCrossRelations(c, index, filtered.crossRelations, anchor, targetTick);
-        try {
-          await this.host.save();
-        } catch (saveErr) {
-          lw.batches.pop();
-          if (addedCrossManual.length && c.manualRecords) {
-            const addedKeys = new Set(addedCrossManual.map((m) => m.convergenceRippleId));
-            c.manualRecords = c.manualRecords.filter((m) => !m.convergenceRippleId || !addedKeys.has(m.convergenceRippleId));
-          }
-          throw saveErr;
-        }
-        if (addedCrossManual.length > 0) {
-          await this.reconcileInner('living_world_relations', { allowModel: false });
-          await this.host.save();
+        if(verifySettings)checkLivingResult(raw,filtered);
+        const pending = {...c};
+        const addedCrossManual = this.stageOrCommitCrossRelations(pending,index,filtered.crossRelations,anchor,targetTick);
+        const rebuilt = addedCrossManual.length ? replay({
+          pack, branchId:c.branchId, bootstrap:c.bootstrapRecords, entries:this.host.readTranscript(),
+          store:c.interpretations, manual:pending.manualRecords, skipMessageIds:c.binding.takeoverBaselineIds, readOnly:true,
+        }) : undefined;
+        if(rebuilt && (rebuilt.issue || rebuilt.fingerprint!==replayRes.fingerprint)) return {ok:false,reason:'stale'};
+        const {saveNow} = this.lockedMutation(fence,'living_world');
+        this.ensureLivingWorldState(c).batches.push(batch);
+        if(rebuilt){c.manualRecords=pending.manualRecords;c.ledgerRecords=rebuilt.ledger;}
+        await saveNow();
+        if(rebuilt && this.campaign()===c && this.current?.replay===replayRes){
+          this.current={replay:rebuilt,index:this.readIndex(pack,rebuilt.state)};
         }
         return { ok: true, addedOps: filtered.ops.length };
       } catch (e) {
@@ -11152,16 +11756,19 @@ export class CanonEngine {
     const idx = this.current.index;
     const origin = c.binding.originDate;
     const policy = this.hardAnchorPolicy();
+    const playerId = this.playerProfile()?.profile.playerId ?? idx.playerId;
     const facts = [...s.facts.keys()].map((k) => {
       const [e, p] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
       const f = factAt(s, e, p);
       const rec = f.supportRecordId ? s.recordById.get(f.supportRecordId) : undefined;
       const pd = pack.predicates.get(p);
-      return f.known ? { entity: idx.entityName(e), entityId: e, type: pd?.value_type || (Array.isArray(f.value) ? 'entity_set' : typeof f.value), allowed: pd?.allowed_values || [], predicate: p, value: JSON.stringify(f.value), since: formatTick(f.validFrom!, origin), source: rec ? `${rec.kind}: ${rec.summary}` : '' } : null;
+      if(!spoilers&&(!rec||rec.visibility?.mode!=='public'||!playerVisible(idx,rec.visibility,playerId)||
+        f.validFrom==null||f.validFrom>s.clock.lo||e!==playerId||typeof f.value==='string'||Array.isArray(f.value)))return null;
+      return f.known ? { entity: idx.entityName(e), entityId: e, type: pd?.value_type || (Array.isArray(f.value) ? 'entity_set' : typeof f.value), allowed: pd?.allowed_values || [], predicate: p, value: JSON.stringify(f.value), since: formatTick(f.validFrom!, origin), source: spoilers&&rec ? `${rec.kind}: ${rec.summary}` : '' } : null;
     }).filter(Boolean);
-    const playerId = this.playerProfile()?.profile.playerId ?? idx.playerId;
     const hidden = (o: Occurrence & { recordId?: string }) => {
       if (spoilers) return false;
+      if(o.packEventId&&o.time.lo>s.clock.lo)return true;
       if (o.packEventId && pack.events.get(o.packEventId)?.visibility.mode === 'secret') return true;
       if (!playerVisible(idx, o.visibility, playerId)) return true;
       const parentRec = o.recordId ? s.recordById.get(o.recordId) : undefined;
@@ -11169,22 +11776,22 @@ export class CanonEngine {
       return false;
     };
     return {
-      factKinds: [...pack.predicates.values()].map((p) => ({ id: p.id, type: p.value_type, allowed: (p.allowed_values || []).map(String) })),
-      title: `${pack.pack.title} (${pack.pack.pack_version})`,
+      factKinds: !spoilers?[]:[...pack.predicates.values()].map((p) => ({ id: p.id, type: p.value_type, allowed: (p.allowed_values || []).map(String) })),
+      title: spoilers ? `${pack.pack.title} (${pack.pack.pack_version})` : '资料包（盲玩已隐藏名称）',
       packHash: c.packHash.slice(0, 12),
       time: formatStoryTime(s.clock, origin),
       revision: c.revision,
       branchId: c.branchId,
-      recovery: c.recoveryState,
+      recovery: spoilers?c.recoveryState:{status:c.recoveryState.status,errorKind:c.recoveryState.errorKind,reason:''},
       facts,
       occurrences: [...s.occurrences.values()].filter((o) => !hidden(o)).map((o) => ({ id: o.occurrenceId, title: o.title, time: formatStoryTime(o.time, origin), before: o.undated ? formatTick(o.time.hi, origin) : undefined, origin: o.origin, account: o.account })),
-      deviations: [...s.dispositions].filter(([, d]) => d.disposition !== 'occurred').map(([id, d]) => ({ id, title: pack.events.get(id)?.title, disposition: d.disposition, reason: d.reason })),
+      deviations: !spoilers?[]:[...s.dispositions].filter(([, d]) => d.disposition !== 'occurred').map(([id, d]) => ({ id, title: pack.events.get(id)?.title, disposition: d.disposition, reason: d.reason })),
       anchors: pack.hardEvents.map((id) => {
         const e = pack.events.get(id)!;
         const d = s.dispositions.get(id);
         const status = d ? d.disposition : (pack.timeIndex.find((t) => t.id === id)!.lo > s.clock.lo ? 'pending' : 'due');
         if (!spoilers) {
-          return { id, title: e.title, when: '—', status, required: '(hidden — enable spoilers)' };
+          return { id, title: '未公开节点', when: '—', status, required: '(hidden — enable spoilers)' };
         }
         const rep = evaluateCausalErosion(pack, s, id, policy, s.clock.lo);
         return {
@@ -11202,13 +11809,25 @@ export class CanonEngine {
         };
       }),
       plan: spoilers ? this.activePlan() : (this.activePlan() ? { mode: this.activePlan()!.mode, steps: this.activePlan()!.steps.length } : null),
-      lastTrace: this.settings.debug ? this.lastTrace : null,
-      manifests: this.settings.debug ? Object.values(c.manifests).slice(-5) : [],
-      notices: this.notices.slice(-10),
-      integration: this.integrationView(spoilers),
+      lastTrace: spoilers&&this.settings.debug ? this.lastTrace : null,
+      manifests: spoilers&&this.settings.debug ? Object.values(c.manifests).slice(-5) : [],
+      notices: spoilers?this.notices.slice(-10):[],
+      integration: (()=>{
+        const view=this.integrationView(spoilers);
+        if(spoilers||!view)return view;
+        return {...view,profile:null,contacts:[],unanswered:[],suggestions:null,dropped:null,decisions:view.decisions.map(x=>({...x,linkedEntityNames:[]})),
+          topicBlocks:view.topicBlocks.map(b=>({...b,linkedEntityNames:[]}))};
+      })(),
     };
   }
 
+  /** The status badge needs no profile, contact history, member lists or display labels. */
+  topicBlockCount(): number {
+    const c = this.campaign();
+    if (!c?.integration || !this.current) return 0;
+    const { replay: { state }, index } = this.current;
+    return engagementView(state, index.pack, { sideLines: c.sideLines }).topicBlocks(state.clock.lo).length;
+  }
   /** The Inspector's 叙事融入 view: the player's profile and what was read, their decisions (with the scope they
    *  apply to), the contacts that reached them, and — only with spoilers or debug — the pending suggestions. */
   integrationView(spoilers: boolean) {
@@ -11246,7 +11865,6 @@ export class CanonEngine {
       const bits = [leader.known && typeof leader.value === 'string' ? `${zh ? '首领' : 'leader'} ${idx.entityName(leader.value)}` : '', ms.length ? `${zh ? '成员' : 'members'} ${ms.map((m) => idx.entityName(m)).join(zh ? '、' : ', ')}` : ''].filter(Boolean);
       return bits.length ? ` [${bits.join(zh ? '；' : '; ')}]` : '';
     };
-    const underWay = underWayEvents(s);
     return {
       profile: prof ? {
         rev: prof.rev, name: prof.profile.personaName, chars: prof.profile.personaText.length, source: prof.profile.source, lore: prof.profile.lore || [],
@@ -11401,26 +12019,21 @@ export class CanonEngine {
 
   /** Active HARD anchor policy for this campaign ('causal' default | 'strict' | 'sandbox'). */
   hardAnchorPolicy(): HardAnchorPolicy {
-    return normalizeHardAnchorPolicy(this.campaign()?.hardAnchorPolicy ?? this.settings.hardAnchorPolicy ?? 'causal');
+    return normalizeHardAnchorPolicy(this.gameplaySource('hardAnchorPolicy').value ?? this.settings.hardAnchorPolicy ?? 'causal');
   }
 
   /** True when this campaign has an explicit local Hard Anchor policy override (Scheme A). */
   hasHardAnchorPolicyOverride(): boolean {
-    return this.campaign()?.hardAnchorPolicy !== undefined;
+    return this.gameplaySource('hardAnchorPolicy').source !== 'global';
   }
 
   /** Restore this campaign's Hard Anchor policy to follow global defaults (Scheme A: removes local override & verifies on disk). */
   async clearHardAnchorPolicyOverride(): Promise<void> {
     if (!this.campaign()) return;
     return this.runScopedCampaignMutation('mutate', 'clear_hard_anchor_override', async ({ campaign: c, saveNow }) => {
-      if (c.hardAnchorPolicy === undefined) return;
-      delete c.hardAnchorPolicy;
-      const plan = this.activePlan();
-      if (plan && (plan.status === 'active' || plan.status === 'stale')) plan.status = 'stale';
-      delete c.integrationCache;
-      delete c.livingWorldCache;
+      if (!writeGameplayValue(c, 'hardAnchorPolicy')) return;
       c.configRevisions.push({ at: this.host.now(), summary: 'Hard anchor policy restored to follow global default' });
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -11430,21 +12043,14 @@ export class CanonEngine {
     if (!this.campaign()) return;
     return this.runScopedCampaignMutation('mutate', 'set_hard_anchor_policy', async ({ campaign: c, saveNow }) => {
       const next = normalizeHardAnchorPolicy(policy);
-      if (c.hardAnchorPolicy === next) return;
-      c.hardAnchorPolicy = next;
+      if (!writeGameplayValue(c, 'hardAnchorPolicy', next)) return;
       const plan = this.activePlan();
-      if (plan && (plan.status === 'active' || plan.status === 'stale')) {
-        plan.status = 'stale';
-      }
-      // Never call `this.pack()` unconditionally here — on a paused or pack-missing campaign `packCache` may be null!
       if (this.current && !pendingHard(this.current.index.pack, this.current.replay.state, next).length) {
         if (plan) plan.status = 'superseded';
         c.activePlanId = null;
       }
-      delete c.integrationCache;
-      delete c.livingWorldCache;
       c.configRevisions.push({ at: this.host.now(), summary: `Hard anchor policy set to ${next}` });
-      await saveNow({ requireFullReadback: true });
+      await saveNow();
       this.emit();
     });
   }
@@ -11521,7 +12127,7 @@ export class CanonEngine {
     const remainingHardIds: Id[] = [];
 
     for (const id of pack.hardEvents) {
-      if (state.dispositions.has(id)) continue;
+      if (state.dispositions.has(id) || isReferenceOnly(pack,id)) continue;
       const ev = pack.events.get(id)!;
       const rep = evaluateCausalErosion(pack, state, id, policy, nowTick);
       if (policy === 'sandbox') {
@@ -11535,7 +12141,7 @@ export class CanonEngine {
       if (rep.override === 'auto' && rep.score >= 2) {
         deterministicHits.push({ eventId: id, title: ev.title, effective: rep.effective, tier: rep.tier, reasons: rep.reasons });
       }
-      if (rep.override === 'lock_hard' || rep.override === 'free' || rep.score >= 4) continue;
+      if (rep.override !== 'auto' || rep.score >= 4) continue;
       remainingHardIds.push(id);
     }
 
@@ -11544,7 +12150,7 @@ export class CanonEngine {
     }
 
     const eligibleOccs = [...state.occurrences.values()].filter(
-      (o) => o.origin !== 'bootstrap' && o.unverified !== true && o.undated !== true,
+      (o) => verifiedImpactSource(o, nowTick),
     );
     if (!eligibleOccs.length) {
       return { policy, deterministicHits, candidateHardCount: 0, matchedOccurrenceCount: 0, batchCount: 0, estimatedInputTokens: 0, batches: [] };
@@ -11668,7 +12274,7 @@ export class CanonEngine {
       const slice = matchedHards.slice(i, i + MAX_HARD_PER_BATCH);
       const eventIds = slice.map((x) => x.eventId);
       const occurrenceIds = uniq(slice.flatMap((x) => x.occurrenceIds));
-      let payloadChars = PROMPTS.impact.length;
+      let payloadChars = PROMPTS.impact.length + JSON.stringify(slice).length;
       for (const eid of eventIds) {
         const ev = pack.events.get(eid)!;
         payloadChars += (ev.title.length + (ev.required_description || '').length + 120);
@@ -11680,6 +12286,7 @@ export class CanonEngine {
       batches.push({
         eventIds,
         occurrenceIds,
+        byEvent: slice,
         estimatedInputTokens: Math.max(1, Math.ceil(payloadChars / 3)),
       });
     }
@@ -11699,11 +12306,29 @@ export class CanonEngine {
   }
 
   /** Execute causal erosion backfill (rulesOnly or batchCount===0 uses 0 model calls; otherwise bounded <= 5 impact batches). Never emits notices. */
+  private readonly impactReviews = new WeakMap<CampaignData, Promise<CausalBackfillResult>>();
   async runCausalBackfill(opts?: { rulesOnly?: boolean }): Promise<CausalBackfillResult> {
+    const c = this.campaign();
+    if (!c || opts?.rulesOnly) return this.reviewImpactHistory(true);
+    const running = this.impactReviews.get(c);
+    if (running) return running;
+    const abort = new AbortController();
+    const read = this.impactRead(c,abort.signal);
+    const job = this.change(async()=>{
+      read.verify();
+      this.opActive = { operationId:'causal_backfill', abort, fences:null, op:'normal' };
+      try { return await this.reviewImpactHistory(false, read, abort.signal); }
+      finally { this.opActive=null; this.emit(); }
+    });
+    this.impactReviews.set(c,job);
+    try { return await job; } finally { this.impactReviews.delete(c); }
+  }
+
+  private async reviewImpactHistory(rulesOnly:boolean, read?:ReturnType<CanonEngine['impactRead']>, signal?:AbortSignal): Promise<CausalBackfillResult> {
     const preview = this.previewCausalBackfill();
     const deterministicIds = preview.deterministicHits.map((h) => h.eventId);
     const deterministicCount = deterministicIds.length;
-    if (opts?.rulesOnly === true || preview.batchCount === 0) {
+    if (rulesOnly || !read || preview.batchCount === 0) {
       return {
         deterministicCount,
         semanticApplied: 0,
@@ -11712,7 +12337,6 @@ export class CanonEngine {
         changedEventIds: deterministicIds,
       };
     }
-    if (this.opActive) throw new EngineError('busy', this.tr('世界织机正在工作，稍后再试。', '世界织机 is working; try again when it is done.'));
     const c = this.campaign();
     if (!c || !this.current) {
       return { deterministicCount, semanticApplied: 0, semanticRejected: 0, batchesRun: 0, changedEventIds: deterministicIds };
@@ -11727,6 +12351,7 @@ export class CanonEngine {
     let batchesRun = 0;
 
     for (const batch of preview.batches) {
+      read.verify();
       const batchSet = new Set(batch.eventIds);
       const batchOccs = batch.occurrenceIds
         .map((oid) => state.occurrences.get(oid))
@@ -11771,14 +12396,17 @@ export class CanonEngine {
         plan: null,
         candidate_anchors: batch.eventIds,
         hard_register: hardRegister,
+        evidence_by_event: batch.byEvent?.map(e=>({event_id:e.eventId,occurrence_ids:e.occurrenceIds})),
       };
-      const out = await this.withTimeout(
-        assessImpact(this.host.model, input, undefined, 'causal_backfill', (l) => this.debugLog('task', l)),
-        this.settings.taskTimeoutMs * 4,
+      const out = await this.withTimeout(signal =>
+        assessImpact(this.host.model, input, signal, 'causal_backfill', (l) => this.debugLog('task', l)),
+        this.settings.taskTimeoutMs * 4, signal,
       );
       batchesRun++;
       if (Array.isArray(out.anchor_erosions) && out.anchor_erosions.length > 0) {
-        const checked = validateSemanticErosions(pack, state, out.anchor_erosions, 'backfill');
+        read.verify();
+        const checked = checkImpact(out, {pack,state,policy,trial:read.trial,source:'backfill',
+          candidates:batch.eventIds, offered:batch.occurrenceIds, byEvent:batch.byEvent});
         semanticRejected += checked.rejected.length;
         if (checked.rejected.length) {
           this.debugLog('task', { kind: 'causal_erosion_rejected', source: 'backfill', rejected: checked.rejected });
@@ -11793,6 +12421,7 @@ export class CanonEngine {
       }
     }
 
+    read.verify();
     const appliedList = [...acceptedByEvent.values()];
     if (appliedList.length > 0) {
       const anchor = this.manualAnchorRef();
@@ -11814,13 +12443,8 @@ export class CanonEngine {
         record: rec,
         at: this.host.now(),
       };
-      c.manualRecords = [...(c.manualRecords || []), manualEntry];
-      const plan = this.activePlan();
-      if (plan && plan.status === 'active') plan.status = 'stale';
-      delete c.integrationCache;
-      c.configRevisions.push({ at: this.host.now(), summary: `Causal backfill applied (${appliedList.length} anchor(s))` });
-      await this.host.save();
-      await this.reconcile('causal_backfill', { allowModel: false });
+      await this.saveImpact(c,read,{ interpretations:c.interpretations, manualRecords:[...(c.manualRecords || []),manualEntry] },
+        [],`Causal backfill applied (${appliedList.length} anchor(s))`);
     }
 
     return {
@@ -12860,7 +13484,7 @@ export class CanonEngine {
   private copilotTurn: { id: string; accept: boolean; decide: (x: { reply: string; waived: string[] }, signal: AbortSignal) => Promise<boolean> } | null = null;
   private copilotResolve: ((ok: boolean) => void) | null = null;
   private copilotAbort: AbortController | null = null;
-  private copilotPending: { id: string; manual: ManualRecord[]; lists: Record<string, Interpretation[]>; fingerprint: string } | null = null;
+  private copilotPending: { verify:()=>void; id: string; manual: ManualRecord[]; lists: Record<string, Interpretation[]>; fingerprint: string } | null = null;
   private setCopilot(v: CopilotView) { this.copilot = v; this.emit(); }
 
   /** Where the game is stuck in a way a correction of the books can help: stopped at a message, or a turn whose
@@ -12891,12 +13515,23 @@ export class CanonEngine {
     const c = this.campaign();
     if (!c) return;
     if (this.opActive || this.copilot.phase === 'working' || this.copilot.phase === 'pending') throw new EngineError('busy', this.tr('世界织机正在工作，稍后再试。', '世界织机 is working; try again when it is done.'));
+    if (this.host.isWriter?.() === false) throw new EngineError('busy', '当前页面为只读，请在管理本局的标签页撤销。');
     const had = (c.manualRecords || []).length;
+    const match = c.manualRecords?.find(m => m.record.correction?.id === id);
+    if (match?.record.correction?.memory) {
+      if (!this.current || this.stuck() || !c.uiPreferences?.spoilers || this.reconcileAbort || this.changing)
+        throw new EngineError('busy', '请先开启剧透并核对本局，再撤销记忆调整。');
+      return this.saveAnchoredCorrection(this.current.replay, c.manualRecords!.filter(m => m !== match),
+        '撤销记忆调整 ' + id, 'memory_correction');
+    }
+    if (match?.record.factsSetOrUnset.some(d => textGearSlot(d.predicate)) && this.current && !this.stuck()) {
+      return this.saveAnchoredCorrection(this.current.replay, c.manualRecords!.filter(m => m !== match), 'correction undone: ' + id);
+    }
     c.manualRecords = (c.manualRecords || []).filter((m) => m.record.correction?.id !== id);
     if (c.manualRecords.length === had) return;
     c.configRevisions.push({ at: this.host.now(), summary: `correction undone: ${id}` });
     await this.host.save();
-    await this.reconcile('correction_undone').catch(() => undefined);
+    await this.reconcile('correction_undone', { allowModel: false }).catch(() => undefined);
   }
 
   private copilotInput(wish: string, st: NonNullable<ReturnType<CanonEngine['stuck']>>, attempts: { proposal: CopilotOut; refused: string[] }[]): object {
@@ -12940,9 +13575,21 @@ export class CanonEngine {
     const abort = new AbortController();
     this.copilotAbort = abort;
     const chat = this.host.chatId();
+    const fence=this.captureMutationFence('mutate');
+    let digest=canonicalCampaignSaveDigest(c);
+    const original=replayFingerprint(this.host.readTranscript());
+    const verifySettings=opts.byHand||opts.acceptOnly ? undefined : this.host.model.captureCopilotRead?.();
+    const verifyProposal=()=>{
+      if(abort.signal.aborted) throw new EngineError('cancelled','更正已停止。');
+      this.assertMutationFence(fence,'copilot');
+      verifySettings?.();
+      if(c.recoveryState.status==='unsaved'||digest!==canonicalCampaignSaveDigest(c)||
+        original!==replayFingerprint(this.host.readTranscript()))
+        throw new EngineError('stale_response','等待期间剧情或更正记录已改变，请重新核对。');
+    };
     const guide = (this.settings.copilotPrompt || '').trim() || this.tr(COPILOT_GUIDE_ZH, COPILOT_GUIDE_EN);
     const attempts: { proposal: CopilotOut; refused: string[] }[] = [];
-    const rounds = opts.acceptOnly ? 0 : opts.byHand ? 1 : st0.kind === 'turn' ? 2 : 3;
+    const rounds = opts.acceptOnly ? 0 : opts.byHand || verifySettings ? 1 : st0.kind === 'turn' ? 2 : 3;
     let diagnosis = '';
     let triedAccept = false;
     try {
@@ -12951,7 +13598,7 @@ export class CanonEngine {
         if (this.host.chatId() !== chat) throw new EngineError('cancelled', 'the conversation changed');
         if (!st) break; // no longer stuck this way (the last try ended on something else: see the refusals)
         const lastResort = round > rounds;
-        if (lastResort && opts.byHand) break; // what the player wrote is tried as written, and nothing else
+        if (lastResort && (opts.byHand || verifySettings)) break; // what the player wrote is tried as written, and nothing else
         if (lastResort && triedAccept) break;
         let out: CopilotOut;
         if (lastResort) {
@@ -12960,8 +13607,12 @@ export class CanonEngine {
         } else if (opts.byHand) {
           out = opts.byHand;
         } else {
+          verifyProposal();
           this.setCopilot({ phase: 'working', message: this.tr(`第 ${round} 次提议：询问 copilot…`, `Proposal ${round}: asking the copilot…`) });
           out = await callStructured<CopilotOut>(this.host.model, 'copilot', copilotSystem(guide), this.copilotInput(wish, st, attempts), { signal: abort.signal, operationId: 'copilot', maxTokens: 4096, log: (l) => this.debugLog('task', l) });
+          verifyProposal();
+          if(verifySettings && (!out.diagnosis.trim() || (out.accept_as_is && out.corrections.length)))
+            throw new EngineError('invalid_model_json','更正建议缺少解释或前后矛盾，已停止试跑。');
           diagnosis = out.diagnosis || diagnosis;
         }
         const chk = checkProposal(this.current!.index, out, this.hardAnchorPolicy());
@@ -12969,9 +13620,12 @@ export class CanonEngine {
         triedAccept ||= out.accept_as_is;
         this.setCopilot({ phase: 'working', message: lastResort ? this.tr('按原样接受：引擎试跑中…', 'Taking it as it stands: the engine is trying it…') : this.tr(`第 ${round} 次提议：引擎试跑中…`, `Proposal ${round}: the engine is trying it…`) });
         const proposal: CopilotProposal = { id: newId('fix'), diagnosis: out.diagnosis || diagnosis, statement: (out.statement || '').trim(), lines: chk.lines, accept: out.accept_as_is, waived: [], round, kind: st.kind, ...(st.kind === 'conflict' ? { messageIndex: st.index } : {}) };
-        const res = st.kind === 'conflict' ? await this.tryOnCopy(st, proposal, chk.deltas, wish, abort.signal) : await this.tryInTurn(proposal, chk.deltas, wish);
+        const res = st.kind === 'conflict' ? await this.tryOnCopy(st, proposal, chk.deltas, wish, abort.signal,verifyProposal) : await this.tryInTurn(proposal, chk.deltas, wish, verifySettings);
         if (res.ok) return;
         if (res.stop) { this.setCopilot({ phase: 'idle' }); return; }
+        // A rejected legacy turn trial removes its provisional record and
+        // records a new recovery status. Only the next legacy attempt re-bases.
+        if (!verifySettings && st.kind==='turn' && this.campaign()===c) digest=canonicalCampaignSaveDigest(c);
         attempts.push({ proposal: out, refused: res.refused });
       }
       this.setCopilot({ phase: 'failed', message: this.tr('没有找到引擎能接受的更正。', 'No correction was found that the engine accepts.'), refusals: attempts.flatMap((a, i) => a.refused.slice(0, 3).map((x) => `${i + 1}. ${x.slice(0, 400)}`)) });
@@ -12984,18 +13638,134 @@ export class CanonEngine {
     }
   }
 
+  // Commit the projected changes and their correction together. A definite write failure
+  // rolls both back, while an indeterminate result must stay blocked for recovery.
+  async adjustMemory(view: ReplayResult, command: MemoryCommand): Promise<string> {
+    this.assertReplayComplete();
+    const c = this.campaign(), current = this.current;
+    if (!c?.enabled || !c.uiPreferences?.spoilers || !current || current.replay !== view ||
+        this.isBusy() || this.stuck() || this.reconcileAbort || this.changing ||
+        this.host.isWriter?.() === false || this.copilot.phase === 'pending' || this.copilot.phase === 'working')
+      throw new EngineError('busy', '本局只读或已变化，请重新核对人物。');
+    const { index } = current;
+    if (!validMemoryEdit(index,command)) throw new EngineError('invalid_input','缺少这段经历的依据，或调整已失效。');
+    const anchor = this.manualAnchorRef();
+    if (!anchor.messageId || !anchor.variantId || !anchor.contentHash)
+      throw new EngineError('invalid_input','需要有一条已保存的消息才能调整记忆。');
+    const {person,edit} = command;
+    const tick = index.state.clock.lo;
+    const id = newId('fix');
+    const label = edit.kind === 'ability' ? '记性改为' + memoryLabel(edit.profile) :
+      memoryActions[edit.action] + ' · ' + index.state.occurrences.get(edit.event)!.title.slice(0,70);
+    const statement = index.entityName(person) + ' · ' + label;
+    // A scoped instruction for future recall only. No synthetic public occurrence or fact.
+    const record: RecordDraft = {
+      recordId:newId('rec'), kind:'configuration_revision', storyTime:{lo:tick,hi:tick,precision:'minute'},
+      sourceRefs:[{messageId:anchor.messageId,variantId:anchor.variantId,contentHash:anchor.contentHash,spans:[]}],
+      factsSetOrUnset:[],eventOccurrenceIds:[],visibility:{mode:'secret',knower_ids:[person]},
+      evidenceKind:'direct',summary:'本局角色记忆调整',
+      correction:{id,wish:'玩家调整角色记忆',statement,
+        memory:{...deepClone(edit),person,identity:memoryIdentity(index,person)}},
+    };
+    const entry: ManualRecord = {afterMessageId:anchor.messageId,afterVariantId:anchor.variantId,
+      afterContentHash:anchor.contentHash,at:this.host.now(),record};
+    await this.saveAnchoredCorrection(view,[...(c.manualRecords||[]),entry],'角色记忆调整 ' + id,'memory_correction');
+    return id;
+  }
+
+  private async saveAnchoredCorrection(view: ReplayResult, next: ManualRecord[], summary: string, reason: 'memory_correction'|'gear_correction' = 'gear_correction') {
+    const original = this.campaign()?.manualRecords;
+    return this.runScopedCampaignMutation('mutate', reason, async ({ campaign: c, saveNow, assertAlive }) => {
+      this.assertReplayComplete();
+      if (this.stuck() || this.reconcileAbort || this.current?.replay !== view || c.manualRecords !== original)
+        throw new EngineError('stale_response', '清单已更新，请重新核对。');
+      const before = { current: this.current, status: this.status, recovery: c.recoveryState };
+      const revision = { at: this.host.now(), summary: summary.slice(0, 300) };
+      c.manualRecords = next;
+      c.configRevisions.push(revision);
+      let attempted = false;
+      let rolledBack = false;
+      const assertScope = () => {
+        assertAlive(reason);
+        if (earliestChange(c.manifest, this.peekTranscript()) !== -1 || this.host.isWriter?.() === false)
+          throw new EngineError('stale_response', '聊天或写入权限已变化，请重新核对。');
+      };
+      try {
+        await this.reconcileInner(reason, { allowModel: false, assertScope, save: async () => {
+          assertScope();
+          attempted = true;
+          try {
+            await saveNow();
+          } catch (err) {
+            const outcome = (err as { outcome?: PersistenceOutcomeKind }).outcome;
+            rolledBack = outcome === 'not_sent' || outcome === 'failed';
+            throw err;
+          }
+        } });
+        if (!attempted) throw new EngineError('persistence_failure', '本局更正未保存。');
+      } catch (err) {
+        if (!attempted && c.configRevisions.at(-1) === revision) {
+          c.manualRecords = original;
+          c.configRevisions.pop();
+          rolledBack = true;
+        }
+        if (rolledBack && this.campaign() === c && !c.configRevisions.includes(revision)) {
+          c.recoveryState = before.recovery;
+          this.current = before.current;
+          this.status = before.status;
+          this.emit();
+        }
+        throw err;
+      }
+    });
+  }
+
+  /** A one-item edit is scoped to the exact visible replay. No copilot retry or asset operation. */
+  async removeGearItem(view: ReplayResult, entityId: Id, slot: 'carried' | 'equipment', item: string) {
+    this.assertReplayComplete();
+    const cur = this.current!;
+    if (this.isBusy() || this.stuck() || this.reconcileAbort || this.changing || view !== cur.replay ||
+        cur.index.playerId !== entityId || !textGearSlot(slot) || cur.index.pack.predicates.has(slot)) {
+      throw new EngineError('busy', '这份清单已经变化或暂时只读，请重新打开速览。');
+    }
+    const f = factAt(cur.index.state, entityId, slot);
+    if (!f.known || !Array.isArray(f.value) || f.value.filter(v => v === item).length !== 1)
+      throw new EngineError('invalid_input', '无法唯一确认这一项，请在当前事实中核对。');
+    const remaining = f.value.filter(v => v !== item);
+    const c = this.campaign()!;
+    await this.applyHand([{ entityId, predicate: slot, text: remaining.length ? remaining : null }]);
+    return c.manualRecords?.at(-1)?.record.correction?.id;
+  }
+
+  async undoGearRemoval(view: ReplayResult, id: string) {
+    this.assertReplayComplete();
+    const last = this.campaign()?.manualRecords?.at(-1);
+    const delta = last?.record.factsSetOrUnset[0];
+    if (view !== this.current?.replay || this.isBusy() || this.stuck() || this.reconcileAbort || this.changing ||
+        !id || last?.record.correction?.id !== id || !delta || last.record.factsSetOrUnset.length !== 1 ||
+        delta.entity_id !== this.current.index.playerId || !textGearSlot(delta.predicate) ||
+        last.afterContentHash !== view.applied.at(-1)?.interp.contentHash ||
+        last.afterVariantId !== view.applied.at(-1)?.interp.variantId || last.afterMessageId !== view.applied.at(-1)?.interp.messageId)
+      throw new EngineError('busy', '本局已变化，请在纠正记录中核对后再撤销。');
+    await this.undoCorrection(id);
+  }
+
   /** The player corrects facts by hand (the inspector's 当前事实 page): no model. The same kind of record as a copilot
    *  correction, checked the same way. Not stuck: recorded after the last message. Stuck: tried by the engine like a
    *  copilot proposal (on a copy, or by running the turn) and then waiting for approval; a change the engine cannot
    *  go on with is refused with its reasons and nothing is changed.
    *  text null: the fact is removed. Returns what became of it. */
   async correctByHand(lines: { entityId: string; predicate: string; text: string | null }[]): Promise<'recorded' | 'pending'> {
+    return this.applyHand(lines);
+  }
+
+  private async applyHand(lines: { entityId: string; predicate: string; text: string | string[] | null }[]): Promise<'recorded' | 'pending'> {
     const c = this.campaign();
     if (!c || !c.enabled || !this.current) throw new EngineError('invalid_input', this.tr('没有进行中的游戏。', 'No game is running.'));
     if (this.copilot.phase === 'working' || this.copilot.phase === 'pending' || this.opActive) throw new EngineError('busy', this.tr('世界织机正在工作，稍后再试。', '世界织机 is working; try again when it is done.'));
     if (this.host.isWriter && !this.host.isWriter()) throw new EngineError('busy', 'Another tab is the active writer for this campaign.');
     const index = this.current.index;
-    const out: CopilotOut = { diagnosis: '', statement: '', accept_as_is: false, corrections: lines.map((l) => ({ entity: l.entityId, predicate: l.predicate, value: l.text === null ? null : handValue(index, l.entityId, l.predicate, l.text) })) };
+    const out: CopilotOut = { diagnosis: '', statement: '', accept_as_is: false, corrections: lines.map((l) => ({ entity: l.entityId, predicate: l.predicate, value: typeof l.text === 'string' ? handValue(index, l.entityId, l.predicate, l.text) : l.text })) };
     const chk = checkProposal(index, out, this.hardAnchorPolicy());
     if (chk.errors.length) throw new EngineError('invalid_input', chk.errors.join('; '));
     out.statement = chk.lines.map((l) => `${l.name} · ${l.predicate}: ${l.from} → ${l.to}`).join('; ');
@@ -13008,10 +13778,23 @@ export class CanonEngine {
       if (v.message) return 'recorded'; // a turn: approved, and the reply is out
       throw new EngineError('cancelled', this.tr('已取消，没有改动。', 'Cancelled; nothing was changed.'));
     }
-    const msgs = this.host.readTranscript().filter((e) => e.role !== 'system');
+    const anchor = this.manualAnchorRef();
     const id = newId('fix');
-    c.manualRecords = [...(c.manualRecords || []), { afterMessageId: msgs.length ? msgs[msgs.length - 1].messageId : null, record: correctionRecord({ id, deltas: chk.deltas, statement: out.statement, wish, tick: this.current.replay.state.clock.lo }), at: this.host.now() }];
-    c.configRevisions.push({ at: this.host.now(), summary: `correction by hand ${id}: ${out.statement}`.slice(0, 300) });
+    const gear = chk.deltas.some(d => textGearSlot(d.predicate));
+    const entry = {
+      afterMessageId: anchor.messageId,
+      ...(gear ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {}),
+      record: correctionRecord({ id, deltas: chk.deltas, statement: out.statement, wish, tick: this.current.replay.state.clock.lo }),
+      at: this.host.now(),
+    };
+    const next = [...(c.manualRecords || []), entry];
+    const summary = ('correction by hand ' + id + ': ' + out.statement).slice(0, 300);
+    if (gear) {
+      await this.saveAnchoredCorrection(this.current.replay, next, summary);
+      return 'recorded';
+    }
+    c.manualRecords = next;
+    c.configRevisions.push({ at: this.host.now(), summary });
     await this.reconcile('correction', { allowModel: false });
     await this.host.save();
     return 'recorded';
@@ -13032,7 +13815,7 @@ export class CanonEngine {
 
   /** Stopped at a message: the proposal on a copy of the game. The message, and whatever after it no longer stands
    *  on what it was read with, is read again (the real review, model calls included). */
-  private async tryOnCopy(st: { index: number; entry: SourceEntry }, p: CopilotProposal, deltas: FactDelta[], wish: string, signal: AbortSignal): Promise<{ ok: boolean; stop?: boolean; refused: string[] }> {
+  private async tryOnCopy(st: { index: number; entry: SourceEntry }, p: CopilotProposal, deltas: FactDelta[], wish: string, signal: AbortSignal, verify:()=>void): Promise<{ ok: boolean; stop?: boolean; refused: string[] }> {
     const c = this.campaign()!;
     const pack = this.pack();
     const chat = this.host.chatId();
@@ -13052,19 +13835,21 @@ export class CanonEngine {
       if (!r.issue) break;
       if (r.issue.status === 'conflict' || guard > entries.length + 4) return { ok: false, refused: [`message #${r.issue.index}: ${r.issue.reasons[0] || 'cannot follow the corrected history'}`] };
       const accept = (p.accept && r.issue.index === st.index) || r.issue.candidates.some((x) => x.accepted);
+      verify();
       const interp = await this.interpretMessage(r.issue.entry, r.issue.index, entries, r, signal, r.issue.status === 'missing' ? null : r.issue.reasons, accept);
       if (this.host.chatId() !== chat || this.campaign() !== c) throw new EngineError('stale_response', 'the conversation changed');
       if (interp.conflict) return { ok: false, refused: [`message #${r.issue.index} still cannot follow: ${interp.conflict.reason}`] };
       put(interp.key, [...interpretationsFor(store, interp.key).filter((x) => !sameBasis(x, interp)), interp].slice(-6));
       if (r.issue.index === st.index && interp.accepted) p.waived = interp.accepted.waived.slice(0, 12);
     }
-    this.copilotPending = { id: p.id, manual, lists, fingerprint: r.fingerprint };
+    verify();
+    this.copilotPending = { verify, id: p.id, manual, lists, fingerprint: r.fingerprint };
     this.setCopilot({ phase: 'pending', proposal: p });
     return { ok: true, refused: [] };
   }
 
   /** A turn whose drafts were sent back: the proposal provisionally in the game, and the turn itself as the test. */
-  private async tryInTurn(p: CopilotProposal, deltas: FactDelta[], wish: string): Promise<{ ok: boolean; stop?: boolean; refused: string[] }> {
+  private async tryInTurn(p: CopilotProposal, deltas: FactDelta[], wish: string, verifySettings?:()=>void): Promise<{ ok: boolean; stop?: boolean; refused: string[] }> {
     const c = this.campaign()!;
     // before the reply the turn writes: after the player's message when that is last, else before the last reply
     // (which the turn replaces or continues)
@@ -13079,7 +13864,18 @@ export class CanonEngine {
       id: p.id, accept: p.accept,
       decide: (x, signal) => new Promise<boolean>((resolve) => {
         const done = (ok: boolean) => { if (decided !== null) return; decided = ok; this.copilotResolve = null; resolve(ok); };
-        this.copilotResolve = done;
+        const revision=c.revision, branch=c.branchId, manual=JSON.stringify(c.manualRecords);
+        const transcript=replayFingerprint(this.host.readTranscript());
+        this.copilotResolve = ok=>{
+          if(ok){
+            try {
+              verifySettings?.();
+              if(this.campaign()!==c || c.revision!==revision || c.branchId!==branch || manual!==JSON.stringify(c.manualRecords)
+                || transcript!==replayFingerprint(this.host.readTranscript()) || this.host.isWriter?.()===false) ok=false;
+            }catch{ok=false;}
+          }
+          done(ok);
+        };
         signal.addEventListener('abort', () => done(false), { once: true });
         this.setCopilot({ phase: 'pending', proposal: { ...p, reply: x.reply, waived: x.waived.slice(0, 12) } });
       }),
@@ -13125,13 +13921,44 @@ export class CanonEngine {
     const p = this.copilot.proposal!;
     const now = fingerprintPrefix(this.transcriptFor({})).slice(-1)[0] || 'root';
     if (now !== pend.fingerprint) { this.setCopilot({ phase: 'failed', message: this.tr('对话在等待期间被改动了，这份更正已作废；请重新许愿。', 'The conversation changed while this waited; the correction no longer applies. Ask again.'), refusals: [] }); return; }
-    c.manualRecords = pend.manual;
-    for (const k in pend.lists) { if (pend.lists[k].length) c.interpretations[k] = pend.lists[k]; else delete c.interpretations[k]; }
-    c.configRevisions.push({ at: this.host.now(), summary: `copilot correction ${p.id}: ${p.statement || 'message taken as it stands'}`.slice(0, 300) });
-    const r = await this.reconcile('copilot', { allowModel: false }).catch(() => null);
-    await this.host.save().catch(() => undefined);
-    if (r && !r.issue) this.setCopilot({ phase: 'idle', message: this.tr('已批准：更正已记入，可以继续了。', 'Approved: the correction is recorded; play can go on.') });
-    else this.setCopilot({ phase: 'failed', message: this.tr('更正已记入，但引擎仍停在一条消息上；请查看状态栏的详情。', 'The correction is recorded, but the engine still stops at a message; see Details in the status bar.'), refusals: r?.issue ? r.issue.reasons.slice(0, 3) : [] });
+    this.setCopilot({phase:'working',message:this.tr('正在核对并保存更正…','Checking and saving correction…')});
+    const chat=this.host.chatId();
+    try {
+      await this.runScopedCampaignMutation('mutate','copilot_approve',async ({campaign,saveNow,assertAlive})=>{
+        pend.verify();
+        if(campaign!==c || p.id!==pend.id || replayFingerprint(this.transcriptFor({}))!==pend.fingerprint)
+          throw new EngineError('stale_response','原对话已更新，更正未生效。');
+        const pack=this.pack();
+        const store={...c.interpretations};
+        for(const [k,items] of Object.entries(pend.lists)) {
+          if(items.length)store[k]=items;else delete store[k];
+        }
+        const entries=this.transcriptFor({});
+        const result=replay({pack,branchId:c.branchId,bootstrap:c.bootstrapRecords,entries,
+          manual:pend.manual,store,skipMessageIds:c.binding.takeoverBaselineIds,readOnly:true});
+        if(result.issue||result.fingerprint!==pend.fingerprint)throw new EngineError('stale_response','当前记录不再符合原提案。');
+        const index=this.readIndex(pack,result.state);
+        assertAlive('before_apply');
+        c.interpretations=store;
+        c.manualRecords=pend.manual;
+        c.configRevisions.push({ at:this.host.now(),summary:`copilot correction ${p.id}: ${p.statement||'message taken as it stands'}`.slice(0,300) });
+        c.ledgerRecords=result.ledger;
+        c.manifest=entries.map(({messageId,variantId,contentHash,role})=>({messageId,variantId,contentHash,role}));
+        c.transcriptFingerprint=result.fingerprint;
+        c.recoveryState={status:'ok'};
+        c.revision++;
+        delete c.integrationCache;
+        await saveNow();
+        assertAlive('confirmed');
+        this.current={index,replay:result};
+        this.setStatus('idle');
+      });
+      if(this.campaign()===c && this.host.chatId()===chat)
+        this.setCopilot({phase:'idle',message:this.tr('已批准：更正已记入，可以继续了。','Approved: the correction is recorded; play can go on.')});
+    } catch(err){
+      if(this.campaign()===c && this.host.chatId()===chat)
+        this.setCopilot({phase:'failed',message:c.recoveryState.status==='unsaved'?'保存结果未确认，请先核对存档，避免重复更正。':redactDiagnostic((err as Error).message)});
+    }
   }
 }
 
@@ -13175,6 +14002,9 @@ export interface ReviewResult {
 /** What the player typed for a fact, as a value of the fact's type (checkProposal judges it). */
 function handValue(index: WorldIndex, entityId: string, predicate: string, text: string): FactValue {
   const cur = factAt(index.state, entityId, predicate);
+  if (!index.pack.predicates.has(predicate) && textGearSlot(predicate) && Array.isArray(cur.value)) {
+    return text.split(/[、,，;；\n]/).map(s => s.trim()).filter(Boolean);
+  }
   const type = index.pack.predicates.get(predicate)?.value_type || (Array.isArray(cur.value) ? 'entity_set' : typeof cur.value);
   const s = text.trim();
   if (type === 'boolean') return /^(true|是|yes|1)$/i.test(s) ? true : /^(false|否|no|0)$/i.test(s) ? false : s;

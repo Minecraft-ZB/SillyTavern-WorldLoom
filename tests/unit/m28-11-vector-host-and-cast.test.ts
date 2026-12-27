@@ -49,7 +49,7 @@ import {
 } from '../../src/hosts/sillytavern/vector-host-bridge';
 import {
   QUERY_TIMEOUT_MS,
-  clearVectorCache,
+  vectorConnectionKey, clearVectorCache,
   indexNewTurnItems,
   inspectCampaignVectorStats,
   querySemanticCandidates,
@@ -584,6 +584,8 @@ describe('M28.11 Task 1: Luker account vector preset mode & 8s query timeout', (
 
   it('indexes, backfills, queries via Luker EmbeddingService, enforces strict blind-play & M27 pre-merge whitelist, and purges collection', async () => {
     const { engine, host, index } = buildScenario({ withMultiWorldPreMerge: true });
+    const scope='owner-for-host-collection';
+    Object.assign(host,{localMemoryScope:()=>scope});
     const profile: HostEmbedProfile = {
       id: 'prof-sf-1',
       mode: 'embed',
@@ -646,9 +648,9 @@ describe('M28.11 Task 1: Luker account vector preset mode & 8s query timeout', (
     expect(mock.insertSpy).toHaveBeenCalled();
 
     const expectedCol = buildHostCollectionId({
-      chatId: host.chatId(),
+      chatId: scope,
       branchId: 'main',
-      profileId: profile.id,
+      profileId: vectorConnectionKey(profile),
       model: 'Qwen/Qwen3-Embedding-8B',
     });
     expect(expectedCol).toMatch(/^worldloom_[a-f0-9]{24}$/);

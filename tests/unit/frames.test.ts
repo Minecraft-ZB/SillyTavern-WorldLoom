@@ -20,7 +20,7 @@ const loaded = () => validatePackText(framesText).loaded!;
 async function setup(text = framesText, startTick = tick(1, 13, 50), settings = {}) {
   const x = makeEngine(settings);
   await x.engine.bind(text, { startTick, originDate: ORIGIN, mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: ReturnType<typeof makeEngine>, user: string, draft: string, evalPatch: any) {
@@ -139,10 +139,10 @@ describe('time frames', () => {
     expect(await x.engine.runOperation('swipe')).toBe(true);
     expect(frameNow(x)).toBe(MAIN_FRAME);
     x.host.selectSwipe(x.host.chat.length - 1, 0);
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     expect(frameNow(x)).toBe('harbor-1600');
     x.host.remove(x.host.chat.length - 1);
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     expect(frameNow(x)).toBe(MAIN_FRAME);
   });
 

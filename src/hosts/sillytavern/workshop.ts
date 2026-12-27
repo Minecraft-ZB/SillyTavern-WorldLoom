@@ -1,7 +1,8 @@
-import {sanitizeWorldbookBaseline,sha256,validatePackText,type AssetOperation,type CanonEngine,type EngineSettings,type WorldbookBaseline} from '../../core';
-import {matches,memoryBinding,monitorCenter,post,syncSavedIndex,syncWarningFor,type AtlasCountSummary,type HttpError} from './checkpoint';
-import {type StHost} from './st';
-import {AnalysisNeeded,Session,type Preview} from './workshop-session';
+import {baselineForProfile,sha256,validatePackText,type AssetOperation,type CanonEngine,type EngineSettings,type WorldbookBaseline} from '../../core';
+import {checkpointScope,localMemoryScope,memoryBinding,monitorCenter,post,syncSavedIndex,syncWarningFor,type AtlasCountSummary,type HttpError} from './checkpoint';
+import {auxiliaryPreset} from './auxiliary-preset';
+import {ctx,type StHost} from './st';
+import {workshopHistoryScope,AnalysisNeeded,Session,type Preview} from './workshop-session';
 import {search} from './workshop-ai';
 import {type Edit,type PromptPatch,replacement} from './workshop-data';
 import {symbol} from './symbol';
@@ -10,10 +11,11 @@ import {workshopStyle} from './workshop-style';
 import {assetStyle} from './asset-style';
 import {renderAssets,type AssetView} from './asset-ui';
 import {assetWish,proposedReceipts} from './workshop-assets';
-import {addThread,currentThread,emptyBook,notebook,proposalBase,remember,restorable} from './workshop-history';
+import {splitNotebook,recentHistory,readUnverified,historicalText,type Thread,type Visibility,readLegacyThreadText,addThread,currentThread,emptyBook,notebook,proposalBase,remember,restorable} from './workshop-history';
 import {isUserFileStoreAvailable} from './user-file-store';
 import {clean} from './monitor-model';
 import {modelChoices,preferences,type ModelChoice} from './workshop-model';
+import {WorkshopIssue} from './workshop-reply';
 import {storyForRetainedReview} from './story';
 import {booksForCard,cardKey,collectInitVarEntries,scanBooks} from './atlas-source';
 import type {InitVarRawEntry} from './atlas-initvar';
@@ -55,7 +57,7 @@ export function leaveWorkshop(){exit?.();exit=undefined;}
 export interface WorkshopOpts {
   openCheckup?:()=>void;
   openLore?:()=>void;
-  onSyncPack?:(text:string)=>void;
+  onSyncPack?:(text:string,meta:{profileId:string;baseline?:WorldbookBaseline})=>void;
   applyPromptPatch?:(patch:PromptPatch)=>void;
 }
 
@@ -219,7 +221,10 @@ export function postCommitAssetTab(ops: readonly AssetOperation[] | undefined, w
 }
 
 export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<EngineSettings>,startAssets=false,target?:{account?:boolean;item?:string;tab?:number;holds?:boolean},openGraph?:()=>void,opts?:WorkshopOpts){
-  if(!matches(host)||exit)return;
+  if(exit)return;
+  const mode:Visibility=host.getCampaign()?.uiPreferences?.spoilers===true?'spoiler':'blind';
+  const blind=mode==='blind';
+  if(!localMemoryScope(host)){throw Error('无法核实本局身份，请重新打开已绑定的聊天。');}
   ensureFeedbackStyle();
   const d=document.createElement('dialog');
   d.id='ce-workshop';d.setAttribute('aria-label','AI 工作台');
@@ -227,7 +232,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   <div class="top">
     <div class="brand">${symbol('workshop')}<span>AI 工作台</span><small class="quiet" data-version>当前检查点</small></div>
     <div class="ce-ws-slot"></div>
-    <div class="top-nav">${opts?.openLore?button('lore','世界书'):''}${opts?.onSyncPack&&memoryBinding()?button('sqlSync','SQL同步'):''}${button('assets','资产')}</div>
+    <div class="top-nav">${!blind&&opts?.openLore?button('lore','世界书'):''}${!blind&&opts?.onSyncPack&&memoryBinding()?button('sqlSync','SQL同步'):''}${button('assets','资产')}</div>
     <div class="top-sys"><button type="button" data-act="refresh" aria-label="刷新资料" title="刷新资料">${symbol('refresh')}</button><button type="button" data-act="close" aria-label="关闭" title="关闭">${symbol('close')}</button></div>
   </div>
   <div class="hint" role="status"></div>
@@ -249,12 +254,16 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
         </select>
       </div>
       <div class="sessions"><select aria-label="会话历史"></select>${button('newThread','新建')}${button('deleteThread','删除')}</div>
+      ${!blind?
+        '<details class="quiet" data-legacy-threads><summary>旧版问答 · 只读，可能含剧透</summary>只读查看本局未分级的历史和能核实分支与资料包的旧问答。旧版可能没有区分世界观，内容不会带入新问答或恢复为提案。'+
+        button('readLegacy','查看旧问答')+'<pre style="max-height:30vh;overflow:auto;white-space:pre-wrap" data-legacy-body></pre></details>':''}
+      <div class="quiet" data-protection></div>
       <div class="quiet" data-history-error role="alert" hidden></div>
       <div class="scroll pad" data-thread></div>
       <div class="dock">
         <div class="row" data-pins></div>
         <textarea aria-label="工作台问题" maxlength="4000" placeholder="描述想查询或修改的内容。不会发送到剧情聊天。"></textarea>
-        <div class="row spread"><span class="quiet">每次提问最多 6 次请求</span>
+        <div class="row spread"><span class="quiet">按需查阅，每问最多 6 次请求。重试可能另计费。</span>
         ${button('stop','停止','warm')}${button('ask','发送给 AI','go')}</div>
       </div>
     </div>
@@ -297,10 +306,15 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   }
   toggleAssets(startAssets);
   const historyMenu=el<HTMLSelectElement>('.sessions select'),historyError=el('[data-history-error]');
+  let hidden:Thread[]=[];
   let notebookState=emptyBook(),historyScope='',deleteId='';
+  notebookState.threads[0].visibility=mode;
   const active=()=>currentThread(notebookState);
   const warning=(msg:string)=>{historyError.textContent=msg;historyError.hidden=!msg;};
   function drawHistory(){
+    el('[data-protection]').textContent=(blind?'盲玩只查已读正文与自己的登记资料。全知问答已隔离。':'')+
+      (auxiliaryPreset(ctx()?.extensionSettings?.canonEngine,'Workshop',blind)?'将附带后台前置预设，可能增加费用。':'')+
+      (hidden.length?'已保留 '+hidden.length+' 个未分级或其他模式的会话，不会发给 AI。':'');
     historyMenu.replaceChildren(...notebookState.threads.map(t=>{
       const name=t.lines.find(l=>l.who==='你')?.body||'新会话';
       const date=new Date(t.updated).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -314,15 +328,16 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   async function saveHistory(){
     drawHistory();
     try{
+      if(!session?.same() || session.historyScope!==historyScope || !host.isWriter())throw Error('记录所属聊天或查看模式已变化。');
       if(!historyScope)throw Error('会话历史未加载，本次仅临时保留。');
-      const saved=await notebook(historyScope,notebookState);
+      const saved=await notebook(historyScope,{...notebookState,threads:[...notebookState.threads,...hidden]});
       notebookState.serial=saved.serial;warning('');
     }catch(e){warning(clean((e as Error).message)+' 当前改动仅在此窗口保留。');}
   }
   async function savePending(){
     const s=current(),t=active();
     t.updated=Date.now();
-    t.pending=edits.length?{base:proposalBase(s.id,s.draft.sheets,edits),edits:[...edits]}:undefined;
+    t.pending=edits.length?{visibility:mode,base:proposalBase(s.id,s.draft.sheets,edits),edits:[...edits]}:undefined;
     if(t.pending&&edits.some(e=>[e.before,e.after].some(v=>clean(v)!==v))){
       t.pending=undefined;await saveHistory();warning('改动包含敏感内容，提案仅在本窗口保留。');return;
     }
@@ -339,6 +354,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   let browsing:Session['draft']['sheets']=new Map();
   let session:Session|undefined,tab=1,selected='',pins:string[]=[],limit=40;
   let pendingSqlPack='';
+  let sqlOwner:{scope:string;card:string;profileId:string;baseline?:WorldbookBaseline}|undefined;
   let pendingSqlSaveText='';
   let pendingSqlDowngrade:SqlDowngradeNotice|null=null;
   let edits:Edit[]=[],plan:Preview|undefined,paid=false,canUndo=false,ctrl:AbortController|undefined,writing=false;
@@ -349,6 +365,8 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   const notice=(msg:string,error=false)=>{box.textContent=msg;box.dataset.error=error?'yes':'no';box.dataset.saved='';};
   function savedNotice(msg:string){notice(msg);box.dataset.saved='yes';}
   function errorSummary(err:unknown):string{
+    if(err instanceof WorkshopIssue)return err.message;
+    if(blind)return '操作未完成。盲玩已隐藏可能含剧透的原始详情，请核对连接和本局状态后再试。';
     if(isLocalLedgerValidationError(err))return clean((err as Error)?.message||String(err)).slice(0,300);
     const fe=classifyError(err);
     return `${fe.title}：${fe.reason}`;
@@ -374,6 +392,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   }
   function renderThreadErrorCard():string{
     if(!threadError)return '';
+    if(blind||threadError.err instanceof WorkshopIssue)return '<div class="tile">'+esc(errorSummary(threadError.err))+button('retryAsk','重试提问')+'</div>';
     const {err,titlePrefix,act}=threadError;
     if(act==='ask'){
       return renderErrorCard(err,{titlePrefix,actions:askErrorActions(err)});
@@ -403,6 +422,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   }
   function renderDetailsErrorCard():string{
     if(!detailsError)return '';
+    if(blind)return '<div class="tile">'+esc(errorSummary(detailsError.err))+'</div>';
     const {err,titlePrefix,act}=detailsError;
     const fe=classifyError(err);
     if(act==='preview'){
@@ -497,11 +517,11 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
     const synced=isUserFileStoreAvailable();
     thread.innerHTML=`<div class="title">AI 助手 <span class="quiet">${synced?'当前对话 · 账号同步':'当前对话 · 本机历史'}</span></div>`+sqlCard+sqlDowngradeCard+
       (lines.length||errCard||sqlDowngradeCard?'':`<div class="tile"><b class="accent">想核对哪段剧情？</b><div class="chattext">可以直接提问，也可以从资料库选中楼层、人物或事件。我会先查依据，再把建议放到待确认区。</div>
-       <p class="quiet">按需发送问题和资料片段，可能包含剧透和私密记忆，按实际请求计费。${synced?'问答和提案同步保存在当前账号目录。':'问答和提案保存在此浏览器。'}切换模型会带上最近问答，另起话题可点「新建」。写入前由你确认。</p>
+       <p class="quiet">${blind?'只发送盲玩可见的资料，请勿在问题中填入秘密。':'按需发送问题和资料片段，可能包含剧透和私密记忆。'}按实际请求计费。${synced?'问答和提案同步保存在当前账号目录。':'问答和提案保存在此浏览器。'}切换模型会带上最近问答，另起话题可点「新建」。写入前由你确认。</p>
        ${examples.map((s,i)=>button('example',s,'choice',String(i))).join('')}</div>`)+
       lines.map(l=>`<div class="tile ${l.who==='你'?'user':''}"><b class="accent">${esc(l.who)}</b><div class="chattext">${esc(l.body)}</div>
         ${l.status?'<p class="quiet">'+esc(l.status)+'</p>':''}
-        ${l.sources?.length?'<div class="quiet">本次查阅</div><div class="row">'+l.sources.map(link).join('')+'</div>':''}</div>`).join('')+
+        ${l.sources?.length?'<div class="quiet">本次查阅</div><div class="row">'+l.sources.filter(id=>session?.draft.sheets.has(id)).map(link).join('')+'</div>':''}</div>`).join('')+
       errCard;
     thread.scrollTop=lines.length||errCard?thread.scrollHeight:0;
     el('[data-pins]').innerHTML=pins.map(id=>button('unpin',id+' ×','pill',id)).join('');
@@ -578,6 +598,13 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   function dirty(){plan=undefined;paid=false;selected='';detailsError=null;drawEdits();browse();choose(2);}
   function drawAssets(next:Session){
     review.hidden=true;book.hidden=false;
+    if(blind){
+      const mine=next.draft.sheets.get('mine')!;
+      book.innerHTML='<div class="tile"><strong>玩家已登记资产</strong>'+
+        Object.entries(mine.values).map(([k,v])=>'<p>'+esc(k)+' · '+esc(v==='[]'?'暂无':v)+'</p>').join('')+
+        '<p>盲玩隐藏其他人的账目和交易详情。需要完整记账或纠正时，请先开启剧透。</p></div>';
+      return;
+    }
     renderAssets(book,next.draft,assetView,canUndo,(ops,why)=>void previewAsset(ops,why),(actor,task)=>{
       if(ctrl)return;
       if(input.value.trim()){notice('工作台中还有未发送的问题，请先处理。',true);toggleAssets(false);choose(1);return;}
@@ -614,7 +641,8 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   }
   function restore(s:Session){
     const t=active();
-    const stale=!restorable(t,s.id,s.draft.sheets);
+    const stale=!restorable(t,s.id,s.draft.sheets)||
+      !!t.pending?.edits.some(edit=>!s.draft.sheets.get(edit.id)?.edit.has(edit.field));
     edits=stale?[]:[...t.pending?.edits||[]];
     selected='';plan=undefined;paid=false;pins=[];deleteId='';threadError=null;detailsError=null;pendingSqlDowngrade=null;
     clearFieldErrors(d);
@@ -628,10 +656,10 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
     }
   }
   async function refresh(signal?:AbortSignal){
-    const id=host.getCampaign(),chat=host.chatId();
+    const id=host.getCampaign(),chat=host.chatId(),epoch=engine.getBindingEpoch();
     notice('正在整理本局资料…');
-    const lore=await host.lore.entries();
-    if(!d.open||chat!==host.chatId()||host.getCampaign()!==id)throw Error('本局已经变化，未读取旧资料');
+    const lore=blind?[]:await host.lore.entries();
+    if(!d.open||epoch!==engine.getBindingEpoch()||chat!==host.chatId()||host.getCampaign()!==id)throw Error('本局已经变化，未读取旧资料');
     const next=session=new Session(engine,host,lore);
     const options=modelChoices();
     const taskId=String((global() as {taskProfileId?:string})?.taskProfileId||'');
@@ -642,15 +670,17 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
     model.value=next.choice.model;tools.value=next.choice.mode;
     let storage=true;
     try{canUndo=!!await next.available();}catch{storage=false;canUndo=false;}
-    if(historyScope!==next.scope){
-      if(historyScope){notebookState=emptyBook();historyScope='';}
+    if(historyScope!==next.historyScope){
+      if(historyScope){notebookState=emptyBook();notebookState.threads[0].visibility=mode;hidden=[];historyScope='';}
       try{
-        notebookState=await notebook(next.scope);
-        historyScope=next.scope;
+        const split=splitNotebook(await notebook(next.historyScope),mode);
+        if(!d.open||!next.same()||next.blind!==blind)return;
+        notebookState=split.visible;hidden=split.hidden;
+        historyScope=next.historyScope;
       }catch{warning('会话历史加载失败，本次仅临时保留。');}
     }
     if(!d.open||!next.same())throw Error('聊天已切换，请重新打开工作台。');
-    await loadInitVarEntries(signal);
+    if(!blind)await loadInitVarEntries(signal);
     if(!d.open||!next.same())throw Error('聊天已切换，请重新打开工作台。');
     const counts=new Map<string,number>();
     for(const s of next.draft.sheets.values())counts.set(s.group,(counts.get(s.group)||0)+1);
@@ -667,7 +697,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
     group.innerHTML='<option value="">全部资料</option>'+optionsByGroup.filter(g=>g.groups.length).map(g=>
       '<optgroup label="'+esc(g.label)+'">'+g.groups.map(k=>'<option value="'+esc(k)+'">'+esc(k)+' · '+counts.get(k)+'</option>').join('')+'</optgroup>').join('');
     el('[data-version]').textContent='本局 · 版本 '+next.source.revision;
-    showSyncIssue(syncWarningFor(next.source));
+    showSyncIssue(blind?'':syncWarningFor(next.source));
     q.value='';limit=40;
     notice(storage?'当前对话 · '+next.entries.length+' 层消息 · '+next.source.ledgerRecords.length+' 条账本 · '+lore.length+' 条世界书内容':'浏览器存储不可用，暂时只能查阅和预演。',!storage);
     restore(next);
@@ -703,15 +733,30 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
       await refresh(signal);return;
     }
     const session=current();
+    if(act==='readLegacy'){
+      const old=checkpointScope(host);
+      if(blind||!session.same()||!session.source.uiPreferences.spoilers)return;
+      const other=workshopHistoryScope(session.scope,{...session.source,uiPreferences:{...session.source.uiPreferences,spoilers:false}});
+      const text=[historicalText(hidden),await readUnverified(other,'blind'),old?await readLegacyThreadText(old):''].filter(Boolean).join('\n\n————\n\n');
+      if(signal.aborted||!d.open||old!==checkpointScope(host)||!session.same()||!session.source.uiPreferences.spoilers)return;
+      el('[data-legacy-body]').textContent=text||'没有找到可核实的旧版问答。';
+      return;
+    }
     if(act==='sqlSync'){
+      if(blind)return;
       threadError=null;
       notice('正在扫描世界书并核对 PostgreSQL SQL 资料库（0 模型费用）…');
       pendingSqlPack='';pendingSqlSaveText='';pendingSqlDowngrade=null;
       try{
-        const set=await booksForCard();
-        const ck=cardKey(),owner=account();
+        sqlOwner=undefined;
+        session.verify();
+        const profileId=session.source.worldProfileId??'default';
+        const set=await booksForCard(profileId);
+        const ck=cardKey(profileId),owner=account();
         const periodState=await readCardPeriodState(owner,ck);
-        const baseline=sanitizeWorldbookBaseline(session.source.worldBaseline)??sanitizeWorldbookBaseline(periodState?.worldBaseline);
+        session.verify();
+        const baseline=baselineForProfile(session.source.worldBaseline,profileId);
+        sqlOwner={scope:session.scope,card:ck,profileId,baseline};
         scopeBooksToBaseline(set.books,baseline);
         const scanOpts=resolveWorkshopSqlSyncScanOptions(baseline);
         const scan=await scanBooks(set,signal,new Set(),undefined,scanOpts);
@@ -797,11 +842,15 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
     if((act==='sqlSave'&&pendingSqlSaveText)||(act==='sqlForceSave'&&pendingSqlDowngrade)){
       threadError=null;
       const force=act==='sqlForceSave';
-      const ck=force?pendingSqlDowngrade!.card:cardKey();
+      session.verify(true);
+      if(!sqlOwner||sqlOwner.scope!==session.scope||sqlOwner.card!==cardKey(sqlOwner.profileId)||
+          (force&&pendingSqlDowngrade!.card!==sqlOwner.card))throw Error('同步目标已变，请重新核对世界书。');
+      const ck=sqlOwner.card;
       const textToSave=force?pendingSqlDowngrade!.text:pendingSqlSaveText;
       notice(force?'正在按确认强制覆盖保存到 PostgreSQL SQL 资料库…':'正在将已确认资料保存到 PostgreSQL SQL 资料库…');
       try{
         const outcome=await saveSqlAtlasPack(signal,ck,textToSave,force);
+        session.verify();
         if(!outcome.ok){
           pendingSqlDowngrade=outcome.downgrade;
           drawThread();choose(1);
@@ -823,9 +872,12 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
       return;
     }
     if(act==='sqlApply'&&pendingSqlPack&&opts?.onSyncPack){
+      session.verify(true);
+      if(!sqlOwner||sqlOwner.scope!==session.scope||sqlOwner.card!==cardKey(sqlOwner.profileId))
+        throw Error('世界观档案已变化，请重新核对世界书。');
       const text=pendingSqlPack;
       shutdown();
-      opts.onSyncPack(text);
+      opts.onSyncPack(text,{profileId:sqlOwner.profileId,baseline:sqlOwner.baseline});
       return;
     }
     if(act==='retrySync'){
@@ -846,9 +898,9 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
           deleteId=active().id;drawHistory();notice('再点「确认删除」将删除当前问答和待确认提案，不会撤销已写入的记录。');return;
         }
         notebookState.threads=notebookState.threads.filter(t=>t.id!==deleteId);
-        if(!notebookState.threads.length)addThread(notebookState);
+        if(!notebookState.threads.length)addThread(notebookState,mode);
         notebookState.active=notebookState.threads[0].id;
-      }else if(act==='newThread')addThread(notebookState);
+      }else if(act==='newThread')addThread(notebookState,mode);
       else if(notebookState.threads.some(t=>t.id===id))notebookState.active=id;
       notice(act==='deleteThread'?'已移除当前会话。':'仅显示当前会话的问答。');
       restore(session);await saveHistory();return;
@@ -931,7 +983,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
       }
       if(edits.length)throw Error('请先处理待确认的一批，避免覆盖尚未写入的建议。');
       threadError=null;
-      const t=active(),history=t.lines.slice(-6).map(l=>l.who+' '+l.body);
+      const t=active(),history=recentHistory(t,mode);
       const lastLine=t.lines.at(-1);
       if(!(lastLine&&lastLine.who==='你'&&lastLine.body===wish)){
         remember(t,{who:'你',body:wish});
@@ -941,12 +993,15 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
       try{
         signal.throwIfAborted();
         answer=await session.ask(wish,pins,history,signal,notice);
+        if(!d.open || !session.same() || signal.aborted)return;
+        session.verify();
       }catch(e){
+        if(!d.open || !session.same())return;
         if(signal.aborted){
           threadError=null;
-          remember(t,{who:'工作台',body:'查询已中止，未写入。'});
+          remember(t,{who:'工作台',body:'查询已中止，未写入。已发出的请求仍可能计费。'});
           drawThread();await saveHistory();
-          notice('查询已中止，未写入。');
+          notice('查询已中止，未写入。已发出的请求仍可能计费。');
           return;
         }
         lastFailedAsk={wish,pins:[...pins]};

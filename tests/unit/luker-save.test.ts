@@ -57,6 +57,59 @@ async function setup(route: string, fault?: Fault) {
   return { ctx, md, host, pinned, save, stats: () => ({ count, reads }), disk: () => saved };
 }
 
+describe('M30.1b preflight at the active chat boundary', () => {
+  for (const mutate of ['revision','token','integrity','session','unbound'] as const) {
+    it('blocks a changed server ' + mutate + ' before the first write and preserves the local token', async () => {
+      const {host,stats,save,disk,md} = await setup('meta/patch');
+      host.trackChatVersion(host.writerKey());
+      const server = disk();
+      if (mutate === 'revision') server.canonEngine!.revision++;
+      if (mutate === 'token') server.canonEngine!.saveToken = 'different';
+      if (mutate === 'integrity') server.integrity = 'different';
+      if (mutate === 'session') server.canonEngine!.sessionId = 'rebound';
+      if (mutate === 'unbound') delete server.canonEngine;
+      await expect(save()).rejects.toThrow(/服务器存档已变化/);
+      expect(md.canonEngine!.saveToken).toBe('prior');
+      expect(host.isWriter()).toBe(false);
+      await expect(save()).rejects.toThrow();
+      expect(stats()).toEqual({count:0,reads:1});
+    });
+  }
+  for (const fault of ['lost-read','lost-lock','switched','reopened'] as const) {
+    it('does not save on failed preflight: ' + fault, async () => {
+      const {host,stats,save} = await setup('patch',fault);
+      host.trackChatVersion(host.writerKey());
+      await expect(save()).rejects.toThrow();
+      expect(stats()).toEqual({count:0,reads:1});
+    });
+  }
+  it('does not let a host handle 409 by silently re-sending with a new integrity', async () => {
+    const {host,ctx,stats,save} = await setup('meta/patch','conflict');
+    host.trackChatVersion(host.writerKey());
+    let rebased = false;
+    ctx.saveChat = async () => {
+      const req = () => window.fetch('/api/chats/meta/patch', {
+        method:'POST',body:JSON.stringify({file_name:'A',avatar_url:'Test.png'}),
+      });
+      if ((await req()).status === 409) { rebased = true; await req(); }
+    };
+    await expect(save()).rejects.toThrow(/冲突/);
+    expect(rebased).toBe(false);
+    expect(stats().count).toBe(1);
+    expect(host.writeConflict()).toBeTruthy();
+    expect((await window.fetch('/api/chats/meta/patch',{method:'POST', body:'{"file_name":"A"}'})).status).toBe(409);
+  });
+  it('allows a verified rotation then checks the advanced server version again',async()=>{
+    const {host,save,md,stats} = await setup('patch');
+    host.trackChatVersion(host.writerKey());
+    md.canonEngine!.revision++;
+    await save();
+    md.canonEngine!.revision++;
+    await save();
+    expect(stats()).toEqual({count:2,reads:4});
+  });
+});
+
 describe('Luker write acknowledgements', () => {
   for (const route of ['patch', 'meta/patch', 'save']) {
     it(route + ' verifies an acknowledged rotation and updates only the active fence', async () => {

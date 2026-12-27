@@ -34,7 +34,7 @@ async function bound(withStore = true) {
   const st = store();
   if (withStore) x.host.packStore = st;
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return { ...x, st };
 }
 const turn = async (x: Awaited<ReturnType<typeof bound>>, user: string, draft: string) => { x.host.addUser(user); x.model.draft(draft); return x.engine.runOperation('normal'); };

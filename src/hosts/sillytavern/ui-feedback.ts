@@ -738,6 +738,7 @@ export function renderPartialBanner(opts: {
   failed: number;
   total: number;
   running?: boolean;
+  paused?: boolean;
   retryAttr?: string;
   retryLabel?: string;
 }): string {
@@ -748,7 +749,7 @@ export function renderPartialBanner(opts: {
   const running = !!opts.running;
   const tone = running ? 'is-running' : failed > 0 ? 'is-warn' : 'is-ok';
   const statusText = running
-    ? failed > 0
+    ? opts.paused ? '已暂停派发' : failed > 0
       ? `进行中 · 已发现 ${failed} 段失败`
       : '进行中'
     : failed > 0

@@ -555,6 +555,7 @@ function createUiFixture(opts?: {
   const isGroup = !!opts?.group || !!opts?.stGroupGlobals;
   const noChar = !!opts?.noCharacterOpen;
   const stCtx: any = {
+    accountsEnabled: false,
     chatId: noChar ? '' : 'chat-v203',
     chat: noChar ? [] : [{ is_user: false, mes: '海港晨光' }],
     chatMetadata: {},
@@ -1084,7 +1085,8 @@ describe('Upgrade 4: NSFW 免打扰 in #ce-hub, status bar 1-click pill & 3-way 
 
     // NSFW OFF: zero .ce-nsfw-pill and single-button status bar contract preserved
     expect(f.body.querySelector('#canon-engine-status .ce-nsfw-pill')).toBeNull();
-    expect(f.body.querySelectorAll('#canon-engine-status button:not(.canon-quick-pill)').length).toBe(1);
+    expect(f.body.querySelectorAll('#canon-engine-status button:not(.canon-quick-pill)')
+      .filter(button => !/display:\s*none/.test(button.getAttribute('style') || ''))).toHaveLength(1);
 
     // Open both #ce-hub and #canon-inspector to verify live 3-way sync
     toggleInspector(true);
@@ -1123,7 +1125,8 @@ describe('Upgrade 4: NSFW 免打扰 in #ce-hub, status bar 1-click pill & 3-way 
 
     expect(f.setNsfwMode).toHaveBeenCalledWith(false);
     expect(f.body.querySelector('#canon-engine-status .ce-nsfw-pill')).toBeNull();
-    expect(f.body.querySelectorAll('#canon-engine-status button:not(.canon-quick-pill)').length).toBe(1);
+    expect(f.body.querySelectorAll('#canon-engine-status button:not(.canon-quick-pill)')
+      .filter(button => !/display:\s*none/.test(button.getAttribute('style') || ''))).toHaveLength(1);
     expect(hub.querySelector('[data-act="toggle-nsfw"]')?.getAttribute('aria-checked')).toBe('false');
     expect(f.extMenu!.querySelector('.ce-wand-badge')?.textContent).toBe('已就绪');
     expect(f.body.querySelector('#canon-inspector [data-act="nsfw"]')?.classList.contains('ci-nsfw-on')).toBe(false);

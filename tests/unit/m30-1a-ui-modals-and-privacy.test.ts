@@ -315,9 +315,11 @@ describe('M30.1a UI Modals, Honest Export Gate, Privacy Defaults, Latest-2 Temp 
         docListeners.get(type)?.delete(fn);
       },
     });
+    let written = '';
     vi.stubGlobal('window', {
       showSaveFilePicker: vi.fn(async () => ({
-        createWritable: async () => ({ write: async () => {}, close: async () => {} }),
+        createWritable: async () => ({ write: async (text: string) => { written = text; }, close: async () => {} }),
+        getFile: async () => ({ text: async () => written }),
       })),
     });
     vi.stubGlobal('SillyTavern', {
@@ -455,7 +457,19 @@ describe('M30.1a UI Modals, Honest Export Gate, Privacy Defaults, Latest-2 Temp 
       })),
     });
     await exportFirstBtn.dispatchAsync('click');
+    expect(applyBtn.disabled).toBe(true); // close() without a successful readback is insufficient
+    let saved = '';
+    vi.stubGlobal('window', {
+      showSaveFilePicker: vi.fn(async () => ({
+        createWritable: async () => ({ write: async (s: string) => { saved = s; }, close: async () => {} }),
+        getFile: async () => ({ text: async () => saved }),
+      })),
+    });
+    await exportFirstBtn.dispatchAsync('click');
     expect(applyBtn.disabled).toBe(false);
+    vi.stubGlobal('window', { showSaveFilePicker: async () => { throw Object.assign(new Error(), {name:'AbortError'}); } });
+    await exportFirstBtn.dispatchAsync('click');
+    expect(applyBtn.disabled).toBe(true); // a cancelled retry invalidates the earlier confirmation
 
     // 2. Selecting a `canon-engine-unsaved-emergency` file in `openSmartImportFileModal` opens read-only text extractor (#ce-import-emergency-view) and NEVER overwrites current campaign!
     const savesBefore = host.saves;

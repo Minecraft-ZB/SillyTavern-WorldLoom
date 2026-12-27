@@ -1,5 +1,22 @@
 # Canon Engine — test report
 
+## 2.3.0 · 2026-12-28
+
+- Browser entry `50b05dae71dd`. The build, typecheck, dependency boundaries, manual consistency checks and 4,072 tests across 322 files passed. The optional server bundle `d62625261663` passed syntax checking. Browser and server agree on rules `6073506d0d02` and `2c717487fea9`.
+- Two disposable Luker 2.11.0-beta.1 containers served the exact entry above. No host data mounts or external network. Both desktop and emulated touch ran `luker-opening`, `luker-recovery`, `luker-save` and `luker-models` against synthetic chats and a mock provider. Verified a preserved correction, conflict and independent copy, two saved turns, rejected writes, visible replies, save-only retry and no implicit replay on reload.
+- Extracted `WorldLoom-2.3.0-Manual-ZH.zip` (SHA-256 `1e6a15008c952bb2e7b1f5d88fa17447bed2930f53a94e20147b0e9893d115ec`). The offline reader decoded 93 images across seven chapters at 1440 × 900 and 390 × 844. Search, rescue links, zoom and theme passed without network access or horizontal overflow. Current manual check covers 243 relative references, 31 image pairs, 25 task names and 11 compatibility groups.
+- These checks do not certify physical phones, real billing, a specific player save or long sessions on live providers. See the prior candidate record below for broader coverage and limitations.
+
+## M31.5 · 2026-12-28 · local candidate, not published
+
+- Final browser entry `92379ace2982`. Build, dependency boundaries and normal TypeScript checks passed. `npm test -- --maxWorkers=4 --no-color` passed 4,072 tests in 322 files. This includes the model and save protections. Two legacy UI mocks initially lacked the count method. The updated tests also reject a full inspector read just to draw the badge.
+- The full isolated Luker pass exercised 20 script variants twice, including the original, separate-meeting and aged-promise plans, interruption, multi-writer saves, recovery, tasks and materials. Some scripts set their own viewports. These are runs, not 40 distinct features. Following the last removal of unused parameters and DOM reads, the final entry was served and hash-checked in four disposable hosts. The targeted repeat covered 16 runs of eight variants plus two separate touch samples. Fake provider only. No real account, paid call or physical phone.
+- In fresh stock hosts, the default AI Horde status and text-model probes failed offline. Reproduced the same error at startup. Using the local test connection cleared it. The unchanged recovery tests passed on both viewports. The optional image service was disabled in isolated checks.
+- Offline Playwright suites for 3D spacetime and multi-world alignment passed. The latter now supplies an in-memory account file service to the static fixture to prevent a missing index from presenting as an empty library. Its navigation, layout, deduplication, undo and rendering assertions remain enabled.
+- `npm run check:manual` covers version/branch guidance, the 25 task names, 11 pilot groups, workshop switch, recovery labels, 229 local references and the reader content. Extracted the local ZIP and loaded 7 chapters with 93 PNGs offline on desktop and emulated mobile. Tested search, image switching, zoom, theme, internal jumps and narrow headers. Network links and the online Google Docs document have not been published or changed as part of this work.
+- Extra unused-symbol checks, outside the regular compiler configuration, still flag one compatibility parameter in `views.ts`, one local in the frozen `atlas-sequence.ts` and 55 findings in tests. These are not runtime acceptance failures.
+
+## Earlier verification snapshots
 > **WorldLoom `v2.2.0` automated verification snapshot (2026-12-21, branch `feat/world-convergence`)**:
 > - `npm run check:boundary`: **PASS (exit 0)** — `src/core` standalone boundary intact.
 > - `npm run typecheck`: **PASS (exit 0)** — zero TypeScript errors.

@@ -39,7 +39,7 @@ import {
   clearVectorCache,
   getBackfillProgress,
   getLastVectorTelemetry,
-  inspectCampaignVectorStats,
+  inspectCampaignVectorStats,previewLegacyVectors,
   registerVectorRecallLeave,
   runCampaignBackfill,
   subscribeVectorTelemetry,
@@ -435,10 +435,17 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
         </div>
         <div class="vr-actions">
           <button type="button" data-vr="backfill" disabled>补建本局语义索引</button>
-          <button type="button" class="vr-danger" data-vr="clear-cache-start">${isHostMode ? '清空本局服务端向量缓存' : '清空本地向量缓存'}</button>
+          <button type="button" class="vr-danger" data-vr="clear-cache-start">${isHostMode ? '清空本局服务端向量缓存' : '清空本局当前连接的向量缓存'}</button>
         </div>
+        <details><summary>认领旧记忆缓存 · 仅直连模式</summary>
+          <p>只复用本机同一连接、同一模型且内容与本分支已知记忆完全匹配的计算结果。不能证明旧记录原来属于谁，不转入旧文字。只复制缺少的条目，保留原件，不调用模型。换连接或归属不清的旧库不处理。</p>
+          <div class="vr-actions">
+            <button type="button" data-vr="claim-preview">核对本分支可复用的条目</button>
+            <button type="button" data-vr="claim-confirm" hidden>确认复制到本分支</button>
+          </div><p id="vr-claim-result" role="status"></p>
+        </details>
         <div id="vr-clear-confirm" class="vr-confirm" role="alertdialog" aria-label="确认清空向量缓存" hidden>
-          <p id="vr-clear-confirm-text">确定要清空所有语义向量缓存吗？<strong>聊天记录、账本状态、历史包与世界观数据均不受影响</strong>；清空后可随时重新补建本局语义索引。</p>
+          <p id="vr-clear-confirm-text">仅清理当前分支在此连接的向量缓存及其账号副本。其他分支、其他连接和无归属的旧缓存保留。重新补建可能产生模型费用。<strong>聊天记录、账本状态、历史包与世界观数据均不受影响</strong>；清空后可随时重新补建本局语义索引。</p>
           <div class="vr-actions">
             <button type="button" class="vr-danger" data-vr="clear-cache-confirm">确认清空缓存</button>
             <button type="button" data-vr="clear-cache-cancel">取消</button>
@@ -542,6 +549,16 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
   };
 
   const normalizedDraft = (): VectorRecallSettings => normalizeVectorSettings(draft);
+  const clearTarget=()=>JSON.stringify([deps.host.localMemoryScope?.(),deps.host.chatId?.(),deps.engine.campaign()?.branchId,normalizedDraft()]);
+  let confirmedTarget='';
+  const claimResult=dialog.querySelector<HTMLElement>('#vr-claim-result')!;
+  const claimButton=dialog.querySelector<HTMLButtonElement>('[data-vr="claim-confirm"]')!;
+  let claim:Awaited<ReturnType<typeof previewLegacyVectors>>|undefined;
+  const resetClaim=()=>{claim=undefined;claimButton.hidden=true;claimResult.textContent='';};
+  dialog.addEventListener('input',resetClaim);
+  dialog.addEventListener('change',resetClaim);
+  const clearText=dialog.querySelector<HTMLElement>('#vr-clear-confirm-text')!;
+  const clearHelp=clearText.textContent??'';
 
   const persistNonSecretConfig = () => {
     const next = normalizedDraft();
@@ -588,7 +605,7 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
     setHidden(hostCard, !hostOn);
     setHidden(directWrap, hostOn);
     cacheTitleEl.textContent = hostOn ? '本局语义索引与酒馆服务端缓存' : '本局语义索引与本地缓存';
-    clearStartBtn.textContent = hostOn ? '清空本局服务端向量缓存' : '清空本地向量缓存';
+    clearStartBtn.textContent = hostOn ? '清空本局服务端向量缓存' : '清空本局当前连接的向量缓存';
     footerNoteEl.textContent = hostOn
       ? '修改即时自动保存 · 密钥随酒馆账号安全保存'
       : '修改即时自动保存 · 密钥仅存当前浏览器';
@@ -653,7 +670,7 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
     } else {
       statsEl.textContent = hostOn
         ? '当前未绑定活动剧情局 · 当前局可索引 0 条 · 已缓存 0 条 · 待补建 0 条'
-        : `当前未绑定活动剧情局 · 当前局可索引 0 条 · 已缓存 0 条 · 待补建 0 条（本地总缓存 ${stats.storeCount} 条）`;
+        : `当前未绑定活动剧情局 · 当前局可索引 0 条 · 已缓存 0 条 · 待补建 0 条`;
     }
     syncActionButtons();
   };
@@ -711,7 +728,10 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
   const renderTelemetry = (t: VectorTelemetry | null) => {
     telemetryEl.classList.toggle('is-ok', t?.state === 'ok');
     telemetryEl.classList.toggle('is-warn', t?.state === 'fallback');
-    telemetryEl.innerHTML = renderTelemetryHtml(t, apiKeyInput.value);
+    const c=deps.engine.campaign?.();
+    const safe=t&&c&&!c.uiPreferences?.spoilers
+      ? {...t,summary:t.state==='ok'?'向量命中及用量概况':'本轮未完成向量检索',detail:''}:t;
+    telemetryEl.innerHTML=renderTelemetryHtml(safe,apiKeyInput.value);
   };
 
   const validateUrlField = (): boolean => {
@@ -1224,8 +1244,38 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
       return;
     }
 
+    if(act==='claim-preview'||act==='claim-confirm'){
+      if(backfillRunning||clearing)return;
+      if(activeTransport==='host_profile'||draft.transport==='host_profile'){
+        resetClaim();claimResult.textContent='酒馆托管的旧集合无法核实逐条归属。仅支持直连缓存。';return;
+      }
+      if(!validateAllFields()){resetClaim();return;}
+      clearing=true;syncActionButtons();
+      const prior=claim,target=clearTarget();
+      const valid=()=>!disposed&&dialog.isConnected&&clearTarget()===target;
+      resetClaim();
+      void (async()=>{
+        try{
+          if(act==='claim-preview'){
+            const next=await previewLegacyVectors(deps.engine,deps.host,{...normalizedDraft(),transport:'direct'},activeStore,valid);
+            if(!valid())return;
+            claim=next;
+            claimResult.textContent=`${next.model} · 可复制 ${next.count} 条，已有或规格不明跳过 ${next.skipped} 条。仅本分支，0 模型调用。`;
+            claimButton.hidden=!next.count;
+          }else if(prior){
+            const count=await prior.confirm();
+            if(valid()){claimResult.textContent=`已复制 ${count} 条到本分支，原件保留。`;await refreshStats();}
+          }
+        }catch(err){if(valid())claimResult.textContent=sanitizeUiErrorDetail(String(err),apiKeyInput.value);}
+        finally{clearing=false;if(!disposed)syncActionButtons();}
+      })();
+      return;
+    }
     if (act === 'clear-cache-start') {
+      resetClaim();
       if (backfillRunning || clearing) return;
+      confirmedTarget=clearTarget();
+      clearText.textContent=clearHelp+' '+statsEl.textContent;
       setHidden(clearConfirmBox, false);
       clearCancelBtn.focus?.();
       return;
@@ -1242,6 +1292,8 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
       syncActionButtons();
       void (async () => {
         try {
+          if(!confirmedTarget||clearTarget()!==confirmedTarget || deps.host.localMemoryScope?.()==='')
+            throw Error('清理目标发生变化或无法确认，请取消后重新核对。');
           await clearVectorCache(activeStore, {
             settings: normalizedDraft(),
             engine: deps.engine,
@@ -1255,7 +1307,10 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
           }
           renderTelemetry(getLastVectorTelemetry());
           await refreshStats();
+        } catch(err) {
+          if(!disposed&&dialog.isConnected)clearText.textContent=sanitizeUiErrorDetail(String(err),apiKeyInput.value);
         } finally {
+          confirmedTarget='';
           clearing = false;
           if (!disposed && dialog.isConnected) {
             syncActionButtons();

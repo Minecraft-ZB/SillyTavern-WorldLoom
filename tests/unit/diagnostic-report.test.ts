@@ -10,7 +10,7 @@ const demo = readFileSync(join(ROOT, 'examples', 'demo', 'demo.canon.json'), 'ut
 async function setup(debug = false) {
   const x = makeEngine({ maxRepairs: 2, debug });
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   x.host.addUser('PRIVATE_USER_MESSAGE');
   return x;
 }
@@ -18,7 +18,7 @@ async function setup(debug = false) {
 describe('failure diagnostics', () => {
   it('persists a successful retry and never offers an already accepted reply again on reload',async()=>{
     const {host,engine,model}=await setup();
-    await engine.reconcile('input');
+    await engine.reconcile('input', { allowModel: true });
     const c=engine.campaign()!;
     const diagnostic={op:'normal',step:'draft',kind:'capacity',messages:host.chat.length,at:1,revision:c.revision} as const;
     const error={status:'error',op:'normal',errorKind:'capacity',at:1,diagnostic} as typeof c.recoveryState;
@@ -125,7 +125,7 @@ describe('failure diagnostics', () => {
   it('captures a standalone chat rebuild and its failed provider step', async () => {
     const { engine, model } = await setup();
     model.failTask.extract_user = 1;
-    await expect(engine.reconcile('edit')).rejects.toThrow();
+    await expect(engine.reconcile('edit', { allowModel: true })).rejects.toThrow();
     expect(engine.campaign()!.recoveryState.diagnostic).toMatchObject({ op: 'rebuild', step: 'extract_user' });
     expect(turnLog(model)).toBeUndefined();
   });

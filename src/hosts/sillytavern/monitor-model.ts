@@ -1,3 +1,4 @@
+import {modelIssue} from './model-issues';
 import { ENGINE_RELEASE, diagnosticReport, redactDiagnostic, currentBackfillProgress, getLang, t, type BackfillProgress, type MonitorStart, type MonitorFinish, type MonitorResult, type MonitorSink } from '../../core';
 
 export type { BackfillProgress };
@@ -67,7 +68,8 @@ export function buildMonitorViewModel(entry?: Entry, backfill?: BackfillProgress
 export type State=MonitorResult|'pending';
 export interface Step {key:string; at:number; ms?:number; attempt?:number; budget?:number; state:State; detail?:string}
 // Short event labels are for the open page only. Keep them out of both reports and browser storage.
-const captions=new WeakMap<Step,string>();
+let captions=new WeakMap<Step,string>();
+export function forgetCaptions(){captions=new WeakMap<Step,string>();}
 export const caption=(step:Step)=>captions.get(step);
 export interface Usage {model?:string; input?:number; output?:number; usd?:number; estimated?:boolean; cached?:number; error?:string}
 export interface Call extends Usage {key:string; at:number; ms?:number}
@@ -92,7 +94,7 @@ const labels:Record<string,string>={
   protect:'保护重要记忆', reduce:'精简正文记忆包', review_reduce:'精简审核记忆包', delivery:'核对正文请求',
   recall:'记忆协作', probe:'专项试跑',local:'仅查数据库', skip:'专项模型召回', input:'读取本轮输入', operation:'执行回合',
   gate:'检查正文与剧情规则',stream_retry:'流式请求回退',review_lookup:'复查事件与因果',reconcile_save:'保存整理后的消息',
-  empty_retry:'空回复重试',backup:'切换备用连接',verify_save:'酒馆写入与读回校验',
+  tool_fallback:'工具参数不兼容，改用普通文字',empty_retry:'空回复重试',backup:'切换备用连接',verify_save:'酒馆写入与读回校验',
   vector_recall:'语义向量召回',vector_index:'语义向量索引',gear:'更新装束与随身物',
   story_inner_voice:'心里话采集',
 };
@@ -198,6 +200,8 @@ export function reasonHelp(s:Step){
     return '已发出的请求可能计费，插件不会自动重发。请先核对服务商记录。';
   if(s.key==='db_sync'&&/存档已保存/.test(d))return '本批已经保存。请在工作台点「仅重试同步」，无需再次提交提案。';
   if(s.key==='save'||s.key==='publish'||s.key==='reconcile_save'||s.key==='verify_save')return '先保留当前页面，检查酒馆存储与连接。保存失败时先重试保存。';
+  const failure=modelIssue(d);
+  if(failure&&!/^(?:db_|lane_|work_|alignment|vector_|gate$)/.test(s.key))return failure.title+'。'+failure.action;
   if(/401|403|密钥|鉴权/.test(d))return '检查该步骤所用连接和密钥权限。请勿分享密钥。';
   if(/429|rate.limit/i.test(d))return '供应商限流。等候后重试，查看并发与配额。';
   if(/timeout|timed out|超时|504/i.test(d))return '查看这一项的等待时间、超时设置和服务商状态。';
@@ -212,6 +216,19 @@ export const money=(n?:number)=>n==null||!Number.isFinite(n)?'费用未返回':'
 export function describeCall(c:Call) {
   return [c.model||'模型未返回',c.ms==null?'等待响应':duration(c.ms),
     '输入 '+amount(c.input),'输出 '+amount(c.output),c.cached!=null?'缓存 '+amount(c.cached):'',(c.estimated&&c.usd!=null&&Number.isFinite(c.usd)?'估算 ':'')+money(c.usd),c.error].filter(Boolean).join(' · ');
+}
+// Construct a fresh object so old captions and unrecognised fields cannot reach
+// the preview, clipboard or downloaded report, even for pre-upgrade entries.
+export function blindMonitorEntry(e:Entry):Entry{
+  const key=(k:string)=>Object.hasOwn(labels,k)?k:'operation';
+  return {
+    id:e.id,op:e.op,version:e.version,outcome:e.outcome,started:e.started,ended:e.ended,
+    revision:e.revision,revisionAfter:e.revisionAfter,messages:e.messages,pack:'—',notes:[],
+    stop:e.stop?key(e.stop):undefined,reason:e.reason?'原始原因已按盲玩隐藏':undefined,
+    steps:e.steps.map(({key:k,state,at,ms,attempt,budget})=>({key:key(k),state,at,ms,attempt,budget})),
+    calls:e.calls.map(({key:k,at,ms,input,output,usd,estimated,cached,error})=>
+      ({key:key(k),at,ms,input,output,usd,estimated,cached,error:error?'请求未完成':undefined})),
+  };
 }
 export function report(e:Entry){
   const first=firstIssue(e);

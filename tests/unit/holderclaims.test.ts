@@ -29,7 +29,7 @@ const holder = (x: X, at?: number) => factAt(x.engine.current!.replay.state, 'bo
 async function setup() {
   const x = makeEngine();
   await x.engine.bind(withBox(), { startTick: tick(4, 19, 0), mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   expect(await turn(x, 'I look.', `Mira picks up the Tin Box. [HC0a]`, give(A, 'picks up the Tin Box', 'lasting'))).toBe(true);
   expect(await turn(x, 'I wait.', `Bo takes the Tin Box along. [HC0b]`, give(B, 'takes the Tin Box along', { minutes: 60 }))).toBe(true);
   return x;
@@ -81,5 +81,27 @@ describe('who holds an object', () => {
     await turn(x, 'I look up.', draft, { claim_checks: [{ claim_id: 'c1', verdict: 'consistent', record_ids: [], note: '' }] });
     expect(x.engine.lastTrace!.attempts[0].violations.join(' ')).toMatch(/Claim "Cy拎着那只锡盒" presupposes Tin Box\.holder="cy"/);
     expect(holder(x)).toBe(B);
+  });
+});
+
+describe('holder direction and unaccepted offers', () => {
+  it('drops a person-as-object transition rather than reversing it into a new fact', async () => {
+    const x = await setup();
+    const quote = 'Bo is carrying the Tin Box';
+    expect(await turn(x, 'I wait.', quote + '. [HC8]', {
+      transitions: [{ entity_id: B, predicate: 'holder', op: 'set', value: 'box', quote, until: 'lasting' }],
+    })).toBe(true);
+    expect(holder(x)).toBe(B);
+    expect(factAt(x.engine.current!.index.state, B, 'holder').known).toBe(false);
+    await expect(x.engine.correctByHand([{ entityId: B, predicate: 'holder', text: 'box' }])).rejects.toThrow(/物品/);
+  });
+  it('a real typed holder remains with the giver until receipt', async () => {
+    const x = await setup();
+    const offer = 'Bo 向 Mira 递出 Tin Box';
+    expect(await turn(x, 'I wait.', offer + '。 [HC9]', { ...give(A,offer,'lasting'), ...claim(A,offer) })).toBe(true);
+    expect(holder(x)).toBe(B);
+    const accepted = 'Mira 从 Bo 手里接过 Tin Box';
+    expect(await turn(x,'I wait.',accepted + '。 [HC10]',give(A,accepted,'lasting'))).toBe(true);
+    expect(holder(x)).toBe(A);
   });
 });

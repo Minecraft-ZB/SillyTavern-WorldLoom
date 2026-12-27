@@ -1,7 +1,7 @@
 # 世界织机（WorldLoom）使用手册 · 篇二：进阶神器 1 分钟配好
 
 > [!IMPORTANT]
-> 本文保留旧菜单的操作示例。使用 **2.2.0 四分区** 请看[对应图文教程](preview-2.2.0/02_ADVANCED_SETUP_ZH.md)和[已知问题](../CHANGELOG.md#known-220)。
+> 本文保留旧菜单示例。使用 **2.3.0 正式版** 请看[对应图文教程](preview-2.2.0/02_ADVANCED_SETUP_ZH.md)与[新版操作指南](preview-2.2.0/05_LOCAL_CHANGES_ZH.md)。
 > 使用 2.1.0 的玩家请查看[旧版归档](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/v2.1.0/docs/ADVANCED_SETUP_ZH.md)。
 
 适用版本：v2.x · 面向已完成基础上手的进阶玩家

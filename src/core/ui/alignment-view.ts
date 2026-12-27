@@ -100,7 +100,7 @@ export function mountAligned(canvas:HTMLElement,data:OverviewData,evidence:Evide
       <div class="wo-detail-grip" hidden></div><aside class="wo-side" hidden></aside>
     </div>`;
   const get=<T extends HTMLElement=HTMLElement>(s:string)=>app.querySelector<T>(s)!;
-  const main=get('.wa-main'),stage=get('.wa-stage'),port=get('.wa-port'),tape=get('.wa-tape'),side=get('.wo-side');
+  const port=get('.wa-port'),tape=get('.wa-tape'),side=get('.wo-side');
   const select=get<HTMLSelectElement>('select'),seek=get<HTMLInputElement>('input'),info=get('.wo-feedback');
   const reviewButton=app.querySelector<HTMLButtonElement>('[data-wa=review]');
   const pos=get('output');

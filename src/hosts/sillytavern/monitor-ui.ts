@@ -1,3 +1,4 @@
+import {blindMonitorEntry} from './monitor-model';
 import {panelStore} from './panel-preferences';
 import { sha256, subscribeBackfillProgress, type BackfillProgress, type MonitorStart } from '../../core';
 import { Recording, progressRows, historyKind, generationStage, buildBackfillBanner, buildMonitorViewModel, liveBackfillProgress, type BackfillBannerView, type MonitorViewModel, type ProgressOrder, type Entry, type Step, label, states, report, duration, firstIssue, issue, reasonHelp, humanizeDetail, isTagOrThinkingIssue, describeCall, stopped, outcome, opName, amount, money, caption } from './monitor-model';
@@ -165,7 +166,7 @@ export class MonitorCenter {
   private unsubBackfill?:()=>void;
   current?:Recording;
   onOpenPrompts?:()=>void;
-  constructor(scope:string,private status:()=>string,private getBackfill?:()=>BackfillProgress|undefined){
+  constructor(scope:string,private status:()=>string,private getBackfill?:(()=>BackfillProgress|undefined),private blind=false){
     const order=this.prefs.read()?.order;
     if(order==='start'||order==='duration')this.order=order;
     this.storage='canon-monitor.v2.'+scope;
@@ -277,6 +278,7 @@ export class MonitorCenter {
       this.trackServerOp(this.syncToServer());
     }
   }
+  private visible(e:Entry){return this.blind&&e?blindMonitorEntry(e):e;}
   get latest(){
     const first=this.entries[0];
     // A successful housekeeping sync is still in history, but should not cover a turn.
@@ -356,7 +358,7 @@ export class MonitorCenter {
       if(!ran)this.frame=id;
     }
   }
-  private get entry(){return this.entries.find(e=>e.id===this.selected)||this.latest;}
+  private get entry(){const match=this.entries.find(e=>e.id===this.selected);const row=match??this.latest;return row&&this.visible(row);}
   private close(){
     clearInterval(this.timer);
     if(this.frame!==undefined)cancelAnimationFrame(this.frame);
@@ -366,7 +368,7 @@ export class MonitorCenter {
   }
   async quickCopy(){
     if(!this.latest)return;
-    const ok=await clipboard(report(this.latest),document.body);
+    const ok=await clipboard(report(this.visible(this.latest)),document.body);
     if(!ok){this.show();this.preview=true;this.render();this.feedback('复制受限，请长按报告复制或下载 TXT');return;}
     const button=document.querySelector<HTMLButtonElement>('#canon-engine-status [data-act="monitor-copy"]');
     if(button){button.textContent='已复制';setTimeout(()=>{button.textContent='复制诊断';},2200);}
@@ -507,7 +509,7 @@ export class MonitorCenter {
     bar.dataset.state=state;
     bar.innerHTML=`<div data-state="${state}"><div class="headline tone">${esc(outcome(e))}${primary?' · '+esc(label(primary.key)):stopped(e)&&e.stop?' · '+esc(label(e.stop)):''}</div>
       <div class="small"><span>${esc(opName(e.op))}</span><span> · ${esc(stamp(e.started))} · ${e.steps.length} 步${live.length?' · '+live.length+' 项进行中':''}${issues?' · '+issues+' 项异常':''}</span></div></div>
-      ${this.selected&&this.latest!==e?'<button data-do="latest">回到最新</button>':''}
+      ${this.selected&&this.latest?.id!==e.id?'<button data-do="latest">回到最新</button>':''}
       <div class="bigtime" ${e.ended?'':'data-since="'+e.started+'"'}>${duration((e.ended??Date.now())-e.started)}</div>`;
     if(this.preview){
       if(!same||!body.querySelector('textarea'))body.innerHTML='<textarea class="preview" aria-label="完整诊断预览" readonly></textarea>';

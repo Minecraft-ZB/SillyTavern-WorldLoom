@@ -2,13 +2,13 @@
 // Stage A accumulates bounded, deduplicated character/org/relation/system/rule clues alongside passage reading (0 extra calls).
 // Stage B synthesizes full entities, aspects (nature/mind/combat_style/abilities/setting/fighting), relations,
 // initial_state facts (members/leader/org_scale/territory), combat graph, and sandbox.hints with strict lint guardrails.
+import {bookUnit, readObject} from './work-policy';
 import {
   ABILITY_PARTS,
   ADDRESS_USES,
   PERCEIVE_KINDS,
   cleanAddress,
   isGenericOrShortAlias,
-  isTransient,
   isUnsafePackAlias,
   normalizeName,
   pairKey,
@@ -110,6 +110,7 @@ export interface NovelDossier {
   rules: Record<string, NovelRuleDossier>;
   synthesizedAt?: number;
   synthesizedPassages?: number;
+  synthesizedInput?: string;
 }
 
 export interface ParsedDossierBatch {
@@ -296,9 +297,14 @@ export interface DeepPackStats {
   hasDeepContent: boolean;
 }
 
-export type SynthesisAsk = (messages: Array<{ role: string; content: string }>) => Promise<string>;
+export type SynthesisStage = 'characters'|'orgs'|'relations'|'combat';
+export type SynthesisAsk = (messages: Array<{ role: string; content: string }>,stage:SynthesisStage,step:string) => Promise<string>;
 export type SynthesisProgress = (stage: string, done: number, total: number) => void;
 export interface SynthesizeNovelOptions {
+  onCheckpoint?: (step:string) => Promise<void>;
+  onBatch?: (stage:SynthesisStage,index:number,total:number)=>void;
+  hold?: {readonly paused:boolean;wait(signal:AbortSignal):Promise<void>};
+  onReuse?: () => void;
   maxRetries?: number;
   retryDelayMs?: (attempt: number) => number;
 }
@@ -489,6 +495,7 @@ export function mergeParsedDossier(
         rules: { ...current.rules },
         ...(current.synthesizedAt !== undefined ? { synthesizedAt: current.synthesizedAt } : {}),
         ...(current.synthesizedPassages !== undefined ? { synthesizedPassages: current.synthesizedPassages } : {}),
+        ...(current.synthesizedInput ? {synthesizedInput:current.synthesizedInput}:{}),
       }
     : emptyNovelDossier();
 
@@ -705,10 +712,14 @@ export function dossierStats(dossier: NovelDossier | undefined): DossierStats {
   };
 }
 
+function dossierKey(data:NovelDossier){
+  return sha256(JSON.stringify([data.characters,data.orgs,data.relations,data.systems,data.rules]));
+}
 export function hasUnsynthesizedDossier(d: Draft): boolean {
   const stats = dossierStats(d.dossier);
   if (stats.total === 0) return false;
   if (!d.dossier?.synthesizedAt) return true;
+  if(d.dossier.synthesizedInput)return d.dossier.synthesizedInput!==dossierKey(d.dossier);
   const donePassages = d.passages.filter((p) => p.status === 'done').length;
   return donePassages > (d.dossier.synthesizedPassages ?? 0);
 }
@@ -736,7 +747,7 @@ export function deepPackStats(world: World): DeepPackStats {
 
 function parseJsonObject(raw: string): Record<string, unknown> {
   const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  const data = JSON.parse(cleaned);
+  const data = readObject(cleaned,'模型未返回完整的合成 JSON。');
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('模型未返回有效的 JSON 对象。');
   }
@@ -1783,6 +1794,7 @@ export function applyAndSanitizeNovelSynthesis(
   if (d.dossier) {
     d.dossier.synthesizedAt = Date.now();
     d.dossier.synthesizedPassages = d.passages.filter((p) => p.status === 'done').length;
+    d.dossier.synthesizedInput=dossierKey(d.dossier);
   }
 
   return {
@@ -1804,36 +1816,96 @@ function chunkArray<T>(items: readonly T[], size: number): T[][] {
   return out;
 }
 
-const SYNTHESIS_RETRYABLE_RE =
-  /(?:^|\b)(?:429|50[0234]|52\d)(?:\b|$)|rate\s*limit|too many requests|timeout|timed\s*out|超时|network|fetch\s*failed|econnreset|socket|模型未返回有效的\s*JSON\s*对象|unexpected end of json|unterminated string|json/i;
 
-function isSynthesisAbort(err: unknown, signal: AbortSignal): boolean {
-  if (signal.aborted) return true;
-  return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
+export function parseStage(raw:string, stage:SynthesisStage) {
+  const parsed=parseJsonObject(raw);
+  if(stage==='combat' ? typeof parsed.has_combat!=='boolean' : !Array.isArray(parsed[stage]))
+    throw new Error('合成返回不含当前步骤要求的字段，进度未确认。');
+  return parsed;
 }
 
-function isRetryableSynthesisError(err: unknown, signal: AbortSignal): boolean {
-  if (isSynthesisAbort(err, signal)) return false;
-  if (err instanceof SyntaxError) return true;
-  const msg = String((err as Error)?.message ?? err ?? '');
-  if (isTransient(msg)) return true;
-  return SYNTHESIS_RETRYABLE_RE.test(msg);
-}
+export const synthesisNames={characters:'人物',orgs:'组织',relations:'关系',combat:'能力与战斗'} as const;
+type Messages=Parameters<SynthesisAsk>[0];
+const stepKey=(stage:SynthesisStage,messages:Messages)=>sha256(JSON.stringify([stage,messages]));
+type Batch={stage:SynthesisStage;messages:()=>Messages};
+// One plan for estimates, resume and execution. Organisation prompts depend on
+// the *actual* character outputs, including any names proposed during synthesis.
+function synthesisPlan(d:Draft){
+  const dossier=d.dossier,steps:Batch[]=[];
+  const payload:RawNovelSynthesisPayload={characters:[],orgs:[],relations:[],combat:null,rules:[]};
+  if(!dossier)return {steps,payload,excluded:0};
+  const worldTitle=d.world.title||'未命名世界线';
+  const chars = Object.values(dossier.characters)
+    .sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name))
+    .slice(0, 60);
+  const orgs = Object.values(dossier.orgs)
+    .sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name))
+    .slice(0, 40);
+  const rels = Object.values(dossier.relations)
+    .sort((a, b) => b.mentions - a.mentions || a.a.localeCompare(b.a))
+    .slice(0, 60);
+  const systems = Object.values(dossier.systems)
+    .sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name))
+    .slice(0, 40);
 
-function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  if (ms <= 0) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
+  const hasCombatCues =
+    systems.length > 0 || chars.some((c) => c.abilities.length > 0 || c.combatCues.length > 0);
+
+  const charBatches = chunkArray(chars, 10);
+  const orgBatches = chunkArray(orgs, 10);
+  const relBatches = chunkArray(rels, 15);
+  const knownPeople = () => [
+    ...new Set([
+      ...d.world.entities.filter((e) => e.kind === 'person').map((e) => e.name),
+      ...chars.map((c) => c.name),
+      ...(payload.characters || []).map((c) => c?.name).filter((x): x is string => typeof x === 'string' && !!x.trim()),
+    ]),
+  ];
+  for(const batch of charBatches)steps.push({stage:'characters',messages:()=>characterSynthesisMessages(batch,worldTitle,hasCombatCues)});
+  for(const batch of orgBatches)steps.push({stage:'orgs',messages:()=>orgSynthesisMessages(batch,knownPeople(),worldTitle,hasCombatCues)});
+  for(const batch of relBatches)steps.push({stage:'relations',messages:()=>relationSynthesisMessages(batch,worldTitle)});
+  if(hasCombatCues){
+    const charSummaries = chars
+      .filter((c) => c.abilities.length || c.combatCues.length)
+      .map((c) => ({ name: c.name, abilities: c.abilities, combatCues: c.combatCues }));
+    const orgSummaries = orgs
+      .filter((o) => o.doctrines.length)
+      .map((o) => ({ name: o.name, doctrines: o.doctrines }));
+    steps.push({stage:'combat',messages:()=>combatSynthesisMessages(systems,charSummaries,orgSummaries,worldTitle)});
+  }
+  const excluded=Object.keys(dossier.characters).length-chars.length+Object.keys(dossier.orgs).length-orgs.length
+    +Object.keys(dossier.relations).length-rels.length+Object.keys(dossier.systems).length-systems.length;
+  return {steps,payload,excluded};
+}
+function accumulate(payload:RawNovelSynthesisPayload,stage:SynthesisStage,value:Record<string,unknown>){
+  if(stage==='combat')payload.combat=value as unknown as RawCombatSynthesis;
+  else if(stage==='characters')payload.characters!.push(...value.characters as RawCharacterSynthesis[]);
+  else if(stage==='orgs')payload.orgs!.push(...value.orgs as RawOrgSynthesis[]);
+  else payload.relations!.push(...value.relations as RawRelationSynthesis[]);
+}
+function validBatch(d:Draft,stage:SynthesisStage,key:string){
+  const cached=d.synthesis?.[key];
+  if(!cached)return;
+  try{return parseStage(JSON.stringify(cached),stage);}catch{return;}
+}
+export function synthesisSteps(d:Draft){return synthesisPlan(d).steps.length;}
+export function synthesisSummary(d:Draft){
+  const {steps,payload,excluded}=synthesisPlan(d);
+  const groups=new Map<SynthesisStage,{total:number;ready:number;deferred:number}>();
+  let ready=0,waiting=false,invalid=0;
+  for(const {stage,messages} of steps){
+    const group=groups.get(stage)??{total:0,ready:0,deferred:0};
+    groups.set(stage,group);group.total++;
+    if(!d.synthesis)continue;
+    if(stage==='orgs'&&waiting){group.deferred++;continue;}
+    const key=stepKey(stage,messages()),hit=validBatch(d,stage,key);
+    if(hit){group.ready++;ready++;accumulate(payload,stage,hit);}
+    else{
+      if(d.synthesis[key])invalid++;
+      if(stage==='characters')waiting=true;
+    }
+  }
+  return {groups,total:steps.length,ready,remaining:steps.length-ready,invalid,excluded};
 }
 
 /**
@@ -1856,121 +1928,34 @@ export async function synthesizeNovelDeepPack(
     throw new Error('当前草稿尚无可用的深度设定线索。');
   }
 
-  const maxRetries = Math.max(0, Math.floor(options?.maxRetries ?? 2));
-  const retryDelayMs = options?.retryDelayMs ?? ((attempt: number) => (attempt === 1 ? 1500 : 4000));
-
   const askJsonWithRetry = async (
-    messages: Array<{ role: string; content: string }>,
-  ): Promise<Record<string, unknown>> => {
-    for (let attempt = 0; ; attempt++) {
-      signal.throwIfAborted();
-      try {
-        const raw = await ask(messages);
-        signal.throwIfAborted();
-        return parseJsonObject(raw);
-      } catch (err) {
-        if (attempt >= maxRetries || !isRetryableSynthesisError(err, signal)) {
-          throw err;
-        }
-        await sleepAbortable(retryDelayMs(attempt + 1), signal);
-      }
-    }
+    stage:SynthesisStage, messages: Array<{role:string;content:string}>,
+  ):Promise<Record<string,unknown>> => {
+    const key=stepKey(stage,messages);
+    const cached=validBatch(d,stage,key);
+    if(cached){options?.onReuse?.();return cached;}
+    const parsed=await bookUnit(signal,options,()=>ask(messages,stage,key),raw=>parseStage(raw,stage));
+    (d.synthesis??={})[key]=parsed;
+    // A failed save must never enter the model retry loop.
+    await options?.onCheckpoint?.(key);
+    return parsed;
   };
 
-  const chars = Object.values(dossier.characters)
-    .sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name))
-    .slice(0, 60);
-  const orgs = Object.values(dossier.orgs)
-    .sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name))
-    .slice(0, 40);
-  const rels = Object.values(dossier.relations)
-    .sort((a, b) => b.mentions - a.mentions || a.a.localeCompare(b.a))
-    .slice(0, 60);
-  const systems = Object.values(dossier.systems)
-    .sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name))
-    .slice(0, 40);
-
-  const hasCombatCues =
-    systems.length > 0 || chars.some((c) => c.abilities.length > 0 || c.combatCues.length > 0);
-
-  const charBatches = chunkArray(chars, 10);
-  const orgBatches = chunkArray(orgs, 10);
-  const relBatches = chunkArray(rels, 15);
-  const totalSteps =
-    charBatches.length + orgBatches.length + relBatches.length + (hasCombatCues ? 1 : 0);
-  let doneSteps = 0;
-
-  const worldTitle = d.world.title || '未命名世界线';
-  const payload: RawNovelSynthesisPayload = {
-    characters: [],
-    orgs: [],
-    relations: [],
-    combat: null,
-    rules: [],
-  };
-
-  // 1. Characters
-  for (const batch of charBatches) {
+  const {steps,payload}=synthesisPlan(d),totalSteps=steps.length;
+  let done=0;
+  for(const {stage,messages} of steps){
     signal.throwIfAborted();
-    onProgress?.('正在合成人物常态与思考方式', doneSteps, Math.max(1, totalSteps));
-    const parsed = await askJsonWithRetry(characterSynthesisMessages(batch, worldTitle, hasCombatCues));
-    if (Array.isArray(parsed.characters)) {
-      payload.characters!.push(...(parsed.characters as RawCharacterSynthesis[]));
-    }
-    doneSteps++;
-    onProgress?.('正在合成人物常态与思考方式', doneSteps, Math.max(1, totalSteps));
-  }
-
-  // Known people names for org member/leader grounding
-  const knownPeople = [
-    ...new Set([
-      ...d.world.entities.filter((e) => e.kind === 'person').map((e) => e.name),
-      ...chars.map((c) => c.name),
-      ...(payload.characters || []).map((c) => c?.name).filter((x): x is string => typeof x === 'string' && !!x.trim()),
-    ]),
-  ];
-
-  // 2. Organizations
-  for (const batch of orgBatches) {
-    signal.throwIfAborted();
-    onProgress?.('正在合成组织势力与格局', doneSteps, Math.max(1, totalSteps));
-    const parsed = await askJsonWithRetry(orgSynthesisMessages(batch, knownPeople, worldTitle, hasCombatCues));
-    if (Array.isArray(parsed.orgs)) {
-      payload.orgs!.push(...(parsed.orgs as RawOrgSynthesis[]));
-    }
-    doneSteps++;
-    onProgress?.('正在合成组织势力与格局', doneSteps, Math.max(1, totalSteps));
-  }
-
-  // 3. Relations
-  for (const batch of relBatches) {
-    signal.throwIfAborted();
-    onProgress?.('正在合成人际关系网与称谓', doneSteps, Math.max(1, totalSteps));
-    const parsed = await askJsonWithRetry(relationSynthesisMessages(batch, worldTitle));
-    if (Array.isArray(parsed.relations)) {
-      payload.relations!.push(...(parsed.relations as RawRelationSynthesis[]));
-    }
-    doneSteps++;
-    onProgress?.('正在合成人际关系网与称谓', doneSteps, Math.max(1, totalSteps));
-  }
-
-  // 4. Combat / Strategy System (only when cues exist)
-  if (hasCombatCues) {
-    signal.throwIfAborted();
-    onProgress?.('正在合成战斗与能力体系', doneSteps, Math.max(1, totalSteps));
-    const charSummaries = chars
-      .filter((c) => c.abilities.length || c.combatCues.length)
-      .map((c) => ({ name: c.name, abilities: c.abilities, combatCues: c.combatCues }));
-    const orgSummaries = orgs
-      .filter((o) => o.doctrines.length)
-      .map((o) => ({ name: o.name, doctrines: o.doctrines }));
-    const parsed = await askJsonWithRetry(combatSynthesisMessages(systems, charSummaries, orgSummaries, worldTitle));
-    payload.combat = parsed as unknown as RawCombatSynthesis;
-    doneSteps++;
-    onProgress?.('正在合成战斗与能力体系', doneSteps, Math.max(1, totalSteps));
+    if(options?.hold?.paused)await options.hold.wait(signal);
+    options?.onBatch?.(stage,done+1,totalSteps);
+    const label='正在合成'+synthesisNames[stage];
+    onProgress?.(label,done,totalSteps);
+    accumulate(payload,stage,await askJsonWithRetry(stage,messages()));
+    onProgress?.(label,++done,totalSteps);
   }
 
   signal.throwIfAborted();
   onProgress?.('正在校验并写入母世界包要素', totalSteps, Math.max(1, totalSteps));
-  return applyAndSanitizeNovelSynthesis(d, payload);
+  const result=applyAndSanitizeNovelSynthesis(d, payload);
+  delete d.synthesis;
+  return result;
 }

@@ -48,7 +48,7 @@ const STATE = (t: string) => section(t, 'ENTITY / SCENE STATE', '\n\n');
 async function setup(start = tick(2, 8)) {
   const x = makeEngine();
   await x.engine.bind(PACK, { startTick: start, mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   return x;
 }
 async function turn(x: X, user: string, draft: string | string[], evalPatches: Record<string, any> = {}, extract?: any) {
@@ -264,7 +264,7 @@ describe('W: actual history and world state', () => {
       const srcIdx = role === 'user' ? 1 : 2;
       x.host.edit(srcIdx, role === 'user' ? 'Nothing happens.' : 'Nothing happens in the north. [Y9]');
       x.model.on('evaluate', (i) => i.mode === 'retained' && String(i.candidate).includes('[Y1]'), { decision: 'conflict', violations: [{ code: 'state', quote: 'charred district', detail: 'no surviving source for the damage' }] });
-      await x.engine.reconcile('edit');
+      await x.engine.reconcile('edit', { allowModel: true });
       expect(factAt(st(x), 'north-district', 'condition').value).toBe('intact');
       expect(x.engine.campaign()!.recoveryState.status).toBe('conflict');
       expect(x.host.chat.some((m) => m.text.includes('[Y1]'))).toBe(true);
@@ -276,7 +276,7 @@ describe('W: actual history and world state', () => {
     await turn(x, 'I sleep.', 'Dawn. [V1]', { '[V1]': { scene_end: at(2, 8) } });
     expect(factAt(st(x), 'old-market', 'condition').value).toBe('destroyed');
     x.host.remove(2);
-    await x.engine.reconcile('delete');
+    await x.engine.reconcile('delete', { allowModel: true });
     expect(factAt(st(x), 'old-market', 'condition').value).toBe('intact');
     // still-applicable canon happens again on a new valid path
     x.host.chat.pop();

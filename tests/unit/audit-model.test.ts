@@ -11,7 +11,7 @@ const st = (x: X) => x.engine.current!.replay.state;
 async function setup(text = demo, start = tick(1, 9, 30)) {
   const x = makeEngine();
   await x.engine.bind(text, { startTick: start, mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   return x;
 }
 

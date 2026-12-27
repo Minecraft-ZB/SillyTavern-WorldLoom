@@ -233,7 +233,7 @@ export function nonLocal(original: string, content: string, untrue: string[], ti
   }
   const other = removed.filter((s) => !words.some((w) => s.includes(w)));
   if (other.length) return `it changes or removes what the change does not touch: “${other[0].slice(0, 60)}”`;
-  if (added.length > removed.length) return `it adds what the original does not say: “${added.find((s) => !a.includes(s))!.slice(0, 60)}”`;
+  if (added.length > removed.length) return `it adds what the original does not say: “${(added.find((s) => !a.includes(s)) || added[0]).slice(0, 60)}”`;
   return null;
 }
 

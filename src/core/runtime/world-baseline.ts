@@ -924,3 +924,12 @@ export function detectMultiWorldCardHint(opts: {
     groupCount: meaningfulGroupCount,
   };
 }
+
+/** Missing or malformed legacy ownership is not evidence for the default profile. */
+export function baselineForProfile(raw:unknown,profile:string|undefined):WorldbookBaseline|undefined {
+  const id=profile===undefined?'default':profile;
+  if(typeof id!=='string'||!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(id)||!raw||typeof raw!=='object'||
+    (raw as {profileId?:unknown}).profileId!==id)return;
+  const clean=sanitizeWorldbookBaseline(raw);
+  return clean?.profileId===id?clean:undefined;
+}

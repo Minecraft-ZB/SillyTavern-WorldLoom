@@ -7,8 +7,16 @@ import type { WorldState } from './reducer';
 import { applyRecord, evalCondition, factAt, reduce, triLabel } from './reducer';
 import { effectiveClassification, effectivePendingHard } from './causal-erosion';
 import { formatTick } from './time';
+import { routeObstacles } from './branch-continuity';
 import { newId } from './util';
 import { effectToDelta, withOutcomes } from './delta';
+
+// A saved branch may contain historical references that were never lived.
+// Keep this overlay outside the shared pack definition and validation rules.
+export type ScheduledPack = LoadedPack & { referenceOnly?: ReadonlySet<Id> };
+export function isReferenceOnly(pack: ScheduledPack, id: Id): boolean {
+  return pack.referenceOnly?.has(id) === true;
+}
 
 export interface Candidate { event: PackEvent; lo: number; hi: number }
 
@@ -21,7 +29,7 @@ export function crossedCandidates(pack: LoadedPack, state: WorldState, fromExclu
   const out: Candidate[] = [];
   for (const t of pack.timeIndex) {
     if (t.lo > toInclusive) break;
-    if (state.dispositions.has(t.id)) continue;
+    if (isReferenceOnly(pack,t.id) || state.dispositions.has(t.id)) continue;
     if (t.hi <= fromExclusive && t.hi < pack.coverage.start) continue;
     out.push({ event: pack.events.get(t.id)!, lo: t.lo, hi: t.hi });
   }
@@ -50,7 +58,7 @@ export function nearHard(pending: Candidate[], at: number, _policy?: HardAnchorP
 /** The story's events under way now or starting within three hours, not yet over, nearest first (at most 12): what
  *  may be about here, and whom they bring. */
 export function eventsOfNow(pack: LoadedPack, state: WorldState, tick = state.clock.lo): Id[] {
-  return pack.timeIndex.filter((t) => t.lo <= tick + 180 && t.hi >= tick - 60 && state.dispositions.get(t.id)?.disposition !== 'occurred')
+  return pack.timeIndex.filter((t) => !isReferenceOnly(pack,t.id) && t.lo <= tick + 180 && t.hi >= tick - 60 && state.dispositions.get(t.id)?.disposition !== 'occurred')
     .sort((a, b) => Math.abs(a.lo - tick) - Math.abs(b.lo - tick)).slice(0, 12).map((t) => t.id);
 }
 
@@ -106,9 +114,11 @@ export function occurrenceWindow(c: Candidate, fromExclusive: number, toInclusiv
  */
 export function adjudicateDefault(pack: LoadedPack, state: WorldState, c: Candidate, when: StoryTime, origin: Occurrence['origin'] = 'offscreen', policy: HardAnchorPolicy = 'causal'): AdjudicationProposal {
   const ev = c.event;
-  const v = evalCondition(ev.canonical_preconditions, state, pack, { tick: when.lo });
+  const blocks = origin === 'offscreen' ? routeObstacles(pack, state, ev, when.lo, when.hi) : [];
+  const v = blocks.length ? false : evalCondition(ev.canonical_preconditions, state, pack, { tick: when.lo });
   const precondition = triLabel(v);
-  const explanation = v === true ? [] : explainCondition(ev.canonical_preconditions, state, pack, when.lo);
+  const explanation = blocks.length ? ['conflicting branch evidence: ' + blocks.map(b => '#' + b.record.sequence).join(', ')]
+    : v === true ? [] : explainCondition(ev.canonical_preconditions, state, pack, when.lo);
   if (v === true) {
     const occId = newId('occ');
     const deltas = effectsToDeltas(ev.canonical_effects);
@@ -276,7 +286,7 @@ export function situationOf(summary: string): string {
 export function focusedLive(pack: LoadedPack, state: WorldState, ids: Id[], nowTick: number, lead = 24 * 60, policy: HardAnchorPolicy = 'causal'): { event: PackEvent; lo: number; hi: number }[] {
   const out: { event: PackEvent; lo: number; hi: number }[] = [];
   for (const t of pack.timeIndex) {
-    if (!ids.includes(t.id) || state.dispositions.has(t.id) || t.hi < nowTick || t.lo > nowTick + lead) continue;
+    if (isReferenceOnly(pack,t.id) || !ids.includes(t.id) || state.dispositions.has(t.id) || t.hi < nowTick || t.lo > nowTick + lead) continue;
     const ev = pack.events.get(t.id)!;
     if (effectiveClassification(pack, state, ev.id, policy, nowTick) === 'HARD') continue;
     if (triLabel(evalCondition(ev.canonical_preconditions, state, pack, { tick: Math.max(nowTick, t.lo) })) === 'FALSE') continue;
@@ -290,7 +300,7 @@ export function upcomingRoute(pack: LoadedPack, state: WorldState, nowTick: numb
   const out: { event: PackEvent; lo: number; hi: number }[] = [];
   for (const t of pack.timeIndex) {
     if (t.lo > nowTick + horizon) break;
-    if (t.lo <= nowTick || state.dispositions.has(t.id)) continue;
+    if (isReferenceOnly(pack,t.id) || t.lo <= nowTick || state.dispositions.has(t.id)) continue;
     const ev = pack.events.get(t.id)!;
     if (effectiveClassification(pack, state, ev.id, policy, nowTick) === 'HARD') continue;
     if (triLabel(evalCondition(ev.canonical_preconditions, state, pack, { tick: t.lo })) === 'FALSE') continue;
@@ -321,6 +331,7 @@ export function buildBootstrap(pack: LoadedPack, startTick: number): { records: 
   const scratch = reduce(pack, records.map((r, i) => ({ ...r, sequence: i + 1, branchId: 'bootstrap', commitId: 'bootstrap' })));
   let seq = records.length;
   for (const t of pack.timeIndex) {
+    if (isReferenceOnly(pack,t.id)) continue;
     const ev = pack.events.get(t.id)!;
     if (isDue(t, startTick)) {
       const when: StoryTime = { lo: t.lo, hi: t.hi, precision: t.lo === t.hi ? 'minute' : 'range' };

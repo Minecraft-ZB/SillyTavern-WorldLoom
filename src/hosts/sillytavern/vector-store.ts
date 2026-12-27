@@ -650,6 +650,31 @@ export class VectorStore {
     return record;
   }
 
+  /** Remove this connection's private partition, never the store or legacy rows. */
+  async clearPartition(endpointKey: string, model: string): Promise<void> {
+    if (!endpointKey || !model) throw Error('无法确认连接，已取消清理。');
+    const key=modelSpaceKey(endpointKey,model);
+    const db=await this.openDb();
+    if(db) await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(VECTOR_STORE_NAME,'readwrite');
+      const rows=tx.objectStore(VECTOR_STORE_NAME).openCursor();
+      rows.onsuccess=()=>{
+        const cursor=rows.result;
+        if(!cursor)return;
+        const item=cursor.value;
+        if(typeof item?.space==='string' && modelSpaceFromRecordSpace(item.space)===key)cursor.delete();
+        cursor.continue();
+      };
+      tx.oncomplete=()=>resolve();
+      tx.onabort=tx.onerror=()=>reject(Error('本地缓存清理未确认，请重新核对。'));
+    });
+    for(const rec of this.mem.values()) if(modelSpaceFromRecordSpace(rec.space)===key){
+      this.mem.delete(rec.key);
+      this.removeFromMemSpaces(rec);
+    }
+    this.lastKnownDims.delete(key);
+  }
+
   async clear(): Promise<void> {
     this.mem.clear();
     this.memSpaces.clear();
@@ -688,6 +713,7 @@ export class VectorStore {
     model?: string;
     maxRecords?: number;
   } = {}): Promise<SerializedVectorRecord[]> {
+    if (opts.keys?.size === 0 || opts.spaces?.size === 0) return [];
     const maxRecords = Math.max(
       1,
       Math.floor(opts.maxRecords ?? MAX_SERVER_VECTOR_SNAPSHOT),
@@ -765,6 +791,55 @@ export class VectorStore {
    * Validate and batch-import compact snapshot records into memory + IndexedDB.
    * Strictly skips any record whose `key` already exists locally; returns number of newly imported records.
    */
+  // The claim must be all-or-nothing. Never use the normal best-effort put/prune path:
+  // it could overwrite an existing vector or evict an old record to make room.
+  async copyVerifiedLegacy(rows:readonly {source:SerializedVectorRecord;space:string}[], valid:()=>boolean):Promise<number>{
+    if(!rows.length)return 0;
+    const db=await this.openDb();
+    const changed=()=>Error('旧缓存、本局或目标已变化，请重新核对。');
+    if(!valid()||(!db&&this.idbFactory))throw changed();
+    const copies:StoredVectorRecord[]=[];
+    const prepare=(src:StoredVectorRecord|undefined,row:typeof rows[number])=>{
+      const {source,space}=row;
+      if(!src||src.key!==source.key||src.space!==source.space||src.dim!==source.dim||src.scale!==source.scale||
+         src.q.length!==src.dim||int8ToBase64(src.q)!==source.qb64||!valid())throw changed();
+      const key=space+'|'+src.dim;
+      if(this.mem.has(key))throw changed();
+      const now=Date.now();
+      const rec={key,space,dim:src.dim,scale:src.scale,q:new Int8Array(src.q),createdAt:now,lastUsedAt:now};
+      copies.push(rec);
+      return rec;
+    };
+    if(db)await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(VECTOR_STORE_NAME,'readwrite');
+      const store=tx.objectStore(VECTOR_STORE_NAME);
+      let reason=changed();
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(reason);
+      const total=store.count();
+      total.onsuccess=()=>{
+        if(total.result+rows.length>this.maxIdbEntries){
+          reason=Error('空间不足，认领会挤掉旧缓存，已保留原状。');tx.abort();return;
+        }
+        for(const row of rows){
+          const read=store.get(row.source.key);
+          read.onsuccess=()=>{
+            try{
+              const add=store.add(prepare(reviveRecord(read.result),row));
+              add.onsuccess=()=>{if(!valid())tx.abort();};
+            }catch{tx.abort();}
+          };
+        }
+      };
+    });
+    else{
+      if(this.mem.size+rows.length>this.maxMemEntries)throw changed();
+      for(const row of rows)prepare(this.mem.get(row.source.key),row);
+    }
+    for(const rec of copies){this.putMem(rec);this.recordKnownDim(rec);}
+    return copies.length;
+  }
+
   async importSnapshotRecords(
     records: readonly SerializedVectorRecord[],
   ): Promise<number> {

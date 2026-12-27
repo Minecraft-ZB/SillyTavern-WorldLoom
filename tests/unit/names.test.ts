@@ -117,7 +117,7 @@ async function game(raw: CanonPack = ordinary(demoRaw()), start = tick(1, 9, 0))
   (y.host as any).persona = () => ({ name: 'Ash', description: PERSONA });
   y.model.on('profile', null, PROFILE);
   await y.engine.bind(JSON.stringify(raw), { startTick: start, mode: 'new' });
-  await y.engine.reconcile('test');
+  await y.engine.reconcile('test', { allowModel: true });
   return y;
 }
 

@@ -1,5 +1,5 @@
 /* Canon Engine • shared palette, scoped to the extension. */
-:where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset){
+:where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-studio-resume,#ce-tasks,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset){
   --ce-bg:#101116; --ce-panel:#181a22; --ce-card:#1d202b; --ce-raised:#282b39;
   --ce-line:#353947; --ce-border:#484c60; --ce-ink:#f4f5fa; --ce-muted:#b0b5c9;
   --ce-accent:#b8b5ff; --ce-on:#201b46; --ce-selected:#333251; --ce-control:#13151d;
@@ -7,10 +7,10 @@
   --ce-backdrop:rgba(6,8,16,.68); --ce-shadow:rgba(0,0,0,.5); --ce-id-body:#e5a94c; --ce-id-mind:#d473b8; --ce-scheme:dark; --ce-font:system-ui,"Segoe UI","Microsoft YaHei",sans-serif;
   font-family:var(--ce-font); color-scheme:var(--ce-scheme, dark); text-shadow:none; accent-color:var(--ce-accent);
 }
-:is(.canon-status,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset) :is(button,summary,select,input,textarea,[tabindex]):focus-visible{
+:is(.canon-status,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-studio-resume,#ce-tasks,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset) :is(button,summary,select,input,textarea,[tabindex]):focus-visible{
   outline:2px solid var(--ce-accent);outline-offset:-2px;
 }
-:is(.canon-status,#canon-engine-settings,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset) :is(button,summary,select){
+:is(.canon-status,#canon-engine-settings,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-studio-resume,#ce-tasks,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset) :is(button,summary,select){
   touch-action:manipulation;cursor:pointer;
 }
 .ce-symbol{display:block;flex:none;width:18px;height:18px;pointer-events:none}
@@ -22,8 +22,8 @@
   font:13px/1.45 var(--ce-font);container:canon-strip / inline-size;min-width:0;max-width:100%;box-sizing:border-box;flex-shrink:0;
 }
 /* Automatic Light Theme palette (explicit [data-ce-theme="light"] / [data-theme="light"] or OS prefers-color-scheme: light). */
-:root[data-ce-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset),
-:root[data-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset){
+:root[data-ce-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-studio-resume,#ce-tasks,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset),
+:root[data-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-studio-resume,#ce-tasks,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset){
   --ce-bg:#f4f6fa; --ce-panel:#ffffff; --ce-card:#f7f9fc; --ce-raised:#ebeef5;
   --ce-line:#d3dae6; --ce-border:#b6c0d4; --ce-ink:#181c26; --ce-muted:#4d566b;
   --ce-accent:#4f46e5; --ce-on:#ffffff; --ce-selected:#e7e8fe; --ce-control:#ffffff;
@@ -32,7 +32,7 @@
   --ce-scheme:light; color-scheme:light;
 }
 @media (prefers-color-scheme: light){
-  :root:not([data-ce-theme="dark"]):not([data-theme="dark"]) :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset){
+  :root:not([data-ce-theme="dark"]):not([data-theme="dark"]) :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-studio-resume,#ce-tasks,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-unified-console,#ce-vector-recall,#ce-task-preset){
     --ce-bg:#f4f6fa; --ce-panel:#ffffff; --ce-card:#f7f9fc; --ce-raised:#ebeef5;
     --ce-line:#d3dae6; --ce-border:#b6c0d4; --ce-ink:#181c26; --ce-muted:#4d566b;
     --ce-accent:#4f46e5; --ce-on:#ffffff; --ce-selected:#e7e8fe; --ce-control:#ffffff;
@@ -1549,7 +1549,7 @@ dialog#ce-guide{
 #ce-atlas [data-do=stop]{color:var(--ce-bad)}
 #ce-atlas footer{gap:6px;flex-wrap:wrap}
 #ce-atlas footer>span{flex:1;min-width:0}
-#ce-atlas-resume{position:fixed;z-index:9990;bottom:calc(90px + env(safe-area-inset-bottom));right:12px;max-width:calc(100vw - 24px);border:1px solid color-mix(in srgb,var(--ce-accent) 55%,var(--ce-border));border-radius:13px;box-shadow:0 8px 30px var(--ce-shadow);cursor:pointer;padding:11px 14px;background:var(--ce-raised);color:var(--ce-ink);text-shadow:none;font:600 14px/1.6 var(--ce-font);white-space:normal}
+#ce-atlas-resume,#ce-studio-resume{position:fixed;z-index:9990;bottom:calc(90px + env(safe-area-inset-bottom));right:12px;max-width:calc(100vw - 24px);border:1px solid color-mix(in srgb,var(--ce-accent) 55%,var(--ce-border));border-radius:13px;box-shadow:0 8px 30px var(--ce-shadow);cursor:pointer;padding:11px 14px;background:var(--ce-raised);color:var(--ce-ink);text-shadow:none;font:600 14px/1.6 var(--ce-font);white-space:normal}
 @media(max-width:720px){
   #ce-atlas header button[data-do=help]{grid-column:1/4;grid-row:3;min-height:34px}
   #ce-atlas.at-view header button[data-do=close]{padding:3px 8px}
@@ -18178,6 +18178,11 @@ dialog#ce-settings-panel[open] {
   color: var(--ce-muted);
   border-color: var(--ce-line);
 }
+#ce-overview button:not(.co-tab) { touch-action: manipulation; }
+#ce-overview :is(.co-scroll, .co-peek-body) {
+  touch-action: pan-y pinch-zoom;
+  contain: layout paint;
+}
 #ce-overview .co-peek-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -18835,6 +18840,12 @@ dialog#ce-settings-panel[open] {
   border: 1px solid var(--ce-line);
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+#ce-overview button.co-gear-pill, #ce-overview button[data-gear-undo], #ce-overview [data-gear-preview] button {
+  min-height: 34px;
+  cursor: pointer;
+  white-space: normal;
+  touch-action: manipulation;
 }
 #ce-overview .co-gear-pill.is-equip {
   background: color-mix(in srgb, var(--ce-ok) 65%, var(--ce-card));
@@ -19617,3 +19628,214 @@ dialog#ce-settings-panel[open] {
   flex: 0 0 auto;
   margin: 3px 0 0 !important;
 }
+
+/* M30.2 • local-first recovery, with one scroll area and a reachable exit above the keyboard. */
+#canon-engine-status .canon-msg.ce-save-alert {
+  flex: 1 1 100%; white-space: normal; color: var(--ce-caution); overflow-wrap: anywhere;
+}
+#canon-engine-status .ce-save-alert [data-stage] { display: none; }
+#canon-engine-status .canon-msg.ce-save-alert [data-stage] + span { display: inline; }
+#ce-unsaved-emergency { padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom)); }
+#ce-unsaved-emergency [hidden] { display: none !important; }
+#ce-unsaved-emergency .canon-modal {
+  max-height: 100%; width: min(530px, 100%); overflow: hidden; padding: 0; gap: 0;
+  font: 14px/1.55 var(--ce-font); border-radius: 16px;
+}
+#ce-unsaved-emergency .canon-modal-head { margin: 0; padding: 5px 10px 5px 16px; }
+#ce-unsaved-emergency h3 { font-size: 17px; }
+#ce-unsaved-emergency .canon-modal-x { width: 44px; height: 44px; }
+#ce-unsaved-emergency .ce-emg-body {
+  flex: 1 1 auto; padding: 14px; overflow: auto; overscroll-behavior: contain; min-height: 0; touch-action: pan-y;
+  display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); grid-auto-rows: max-content;
+}
+#ce-unsaved-emergency .ce-emg-lead { color: var(--ce-ink); border-inline-start: 3px solid var(--ce-accent); padding-left: 10px; }
+#ce-unsaved-emergency section { padding: 12px; background: var(--ce-card); border: 1px solid var(--ce-line); border-radius: 12px; }
+#ce-unsaved-emergency h4 { margin: 0; font-size: 15px; color: var(--ce-ink); }
+#ce-unsaved-emergency p { margin: 5px 0; color: var(--ce-muted); }
+#ce-unsaved-emergency label,#ce-unsaved-emergency summary {
+  display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; line-height: 1.5;
+}
+#ce-unsaved-emergency input { flex-shrink: 0; max-width: 100%; }
+#ce-unsaved-emergency [data-emg-previous] { width: 100%; max-width: 100%; box-sizing: border-box; }
+#ce-unsaved-emergency .ce-emg-body > section { min-width: 0; }
+#ce-unsaved-emergency summary { display: list-item; min-height: 0; padding: 12px 0 9px; color: var(--ce-accent); }
+#ce-unsaved-emergency [role=status]:not(:empty) {
+  margin: 7px 0; padding: 9px; background: var(--ce-bg); border-radius: 8px; color: var(--ce-ink);
+}
+#ce-unsaved-emergency [data-emg-ack-wrap] { padding: 6px; background: var(--ce-selected); border-radius: 8px; }
+#ce-unsaved-emergency .ce-emg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#ce-unsaved-emergency .menu_button {
+  flex: 1 1 145px; min-width: 0; min-height: 44px; margin: 0; padding: 8px; font: inherit; font-weight: 600;
+  display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 9px;
+  background: var(--ce-raised); color: var(--ce-ink); border: 1px solid var(--ce-border); text-shadow: none; overflow-wrap: anywhere;
+}
+#ce-unsaved-emergency :is([data-emg-act=copy],[data-emg-act=confirm-fork]) {
+  background: var(--ce-accent); color: var(--ce-on); border-color: transparent;
+}
+#ce-unsaved-emergency .menu_button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 390px), (max-height: 420px) {
+  #ce-unsaved-emergency .ce-emg-body { padding: 9px; gap: 8px; }
+  #ce-unsaved-emergency .canon-modal-head { padding-block: 0; }
+  #ce-unsaved-emergency section { padding: 9px; }
+  #ce-unsaved-emergency .menu_button { flex-basis: 118px; font-size: 13px; }
+}
+
+/* Shared save tools. Do not let host flex styles override a hidden acknowledgement. */
+:is(#ce-resume-preview,#ce-export-backup,#ce-import-preview,#ce-rescue-wizard,#ce-rollback-upgrade,#ce-update-pack,#ce-import-rejected,#ce-import-emergency-view) {
+  padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
+  & [hidden] { display: none !important; }
+  & .canon-modal {
+    max-height: 100%; width: min(590px, 100%); padding: 15px; box-sizing: border-box;
+    overflow: auto; overscroll-behavior: contain; font: 14px/1.55 var(--ce-font); overflow-wrap: anywhere;
+  }
+  & .canon-modal > * { flex-shrink: 0; min-width: 0; }
+  & .canon-modal-head { margin: 0; gap: 6px; padding: 0; }
+  & h3 { line-height: 1.4; font-size: 17px; }
+  & .canon-modal-x { flex: 0 0 44px; height: 44px; }
+  & .canon-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  & .menu_button { min-height: 44px; max-width: 100%; height: auto; white-space: normal; line-height: 1.4; }
+  & .menu_button:disabled { opacity: .55; }
+  & label { min-height: 44px; align-items: center; }
+  & input { flex-shrink: 0; max-width: 100%; }
+  & code { overflow-wrap: anywhere; white-space: normal; }
+}
+#ce-unified-console .ce-ucon-maint-box .ce-ucon-btn { flex: 1 1 100%; white-space: normal; height: auto; }
+
+/* Contextual opening, preflight and save comparisons share the current console theme. */
+#ce-unified-console .ce-start { gap: 12px; overflow-wrap: anywhere; }
+#ce-unified-console .ce-start > .primary { align-self: stretch; width: 100%; min-height: 46px; }
+#ce-unified-console .ce-start .ce-ucon-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr)); gap: 8px; }
+#ce-unified-console .ce-start .ce-ucon-btn { white-space: normal; height: auto; min-width: 0; line-height: 1.5; min-height: 44px; }
+#ce-unified-console .ce-start-connection { display: grid; gap: 7px; min-width: 0; color: var(--ce-ink); font-weight: 600; }
+#ce-unified-console .ce-start-connection select { width: 100%; max-width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+:is(#ce-binding,#ce-unified-console,#ce-update-pack) .ce-start-checks {
+  display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--ce-card);
+  border: 1px solid var(--ce-line); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere;
+}
+:is(#ce-binding,#ce-unified-console,#ce-update-pack) .ce-start-checks > div {
+  padding-inline-start: 10px; border-inline-start: 2px solid var(--ce-line); color:var(--ce-muted);
+}
+#ce-binding .canon-modal { overflow-wrap:anywhere; overscroll-behavior:contain; }
+#ce-binding .canon-modal .menu_button { min-height: 44px; white-space: normal; line-height: 1.45; height: auto; }
+#ce-binding .canon-multiworld-hint[hidden] { display: none !important; }
+#ce-binding .canon-multiworld-hint label,#ce-update-pack label.checkbox_label { flex-direction:row; align-items:center; min-height:44px; gap:9px; }
+#ce-update-pack .ce-update-diff summary { cursor:pointer; padding-block:10px; color:var(--ce-accent); font-weight:600; }
+#ce-update-pack .ce-review-ack { padding: 8px; background:var(--ce-card); border:1px solid var(--ce-line); border-radius:9px; }
+
+/* M30.3 · Workbench projects and material review */
+#ce-studio .ws-ticket{display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0;padding:10px 12px;margin:8px 0 14px;border:1px solid var(--ce-border);border-radius:12px;background:var(--ce-raised)}
+#ce-studio .ws-ticket>div{min-width:0;overflow-wrap:anywhere}
+#ce-studio .ws-ticket small{display:block;color:var(--ce-muted);margin-top:4px}
+#ce-studio .ws-ticket button{flex:none;width:auto;min-height:42px}
+#ce-studio #ws-form:not([hidden]){display:grid;gap:12px;margin-bottom:18px}
+#ce-studio #ws-form label{display:grid;gap:6px;min-width:0}
+#ce-studio #ws-form :is(input,select){min-width:0;max-width:100%;min-height:44px}
+#ce-studio #ws-form small{color:var(--ce-muted);line-height:1.6}
+#ce-studio .ws-layer{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#ce-studio .ws-layer article{min-width:0;max-height:100%;overscroll-behavior:contain;overflow-wrap:anywhere}
+#ce-studio .ws-options.ws-rows{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#ce-studio .ws-options.ws-rows button{width:100%;min-width:0;text-align:left;white-space:normal;min-height:44px;line-height:1.55}
+#ce-studio .ws-options button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#ce-studio .ws-options.ws-rows button[data-action=back]{justify-self:end;width:auto}
+#ce-material-review .canon-row{display:flex;flex-wrap:wrap;gap:8px}
+#ce-material-review .canon-row button{min-height:44px;max-width:100%;white-space:normal}
+#ce-material-review [data-material-tip]:not(:empty){margin:12px 0}
+#ce-material-review [data-material-preview]{display:grid;gap:8px;margin:14px 0;line-height:1.55;overflow-wrap:anywhere}
+#ce-material-review [data-material-preview] div:last-child{opacity:.85}
+#ce-material-review .canon-row button[data-material-action=link]{font-weight:650}
+#ce-unified-console .ce-link-status{display:block;margin-top:4px;overflow-wrap:anywhere}
+@media(max-width:560px),(max-height:480px){
+  #ce-studio .ws-layer{padding:8px}
+  #ce-studio .ws-layer article{padding:14px}
+  #ce-studio .ws-layer button{min-height:44px}
+}
+
+/* M30.3 · Local comparison and the dismissible hint after enabling a chat */
+:is(#ce-unified-console,#ce-binding) .ce-first-tip {
+  display:flex;align-items:center;gap:6px;max-width:100%;flex-wrap:wrap;
+  border:1px solid var(--ce-border);border-radius:12px;padding:5px 8px 5px 12px;
+  background:var(--ce-raised);color:inherit;font-size:14px;line-height:1.5;
+}
+:is(#ce-unified-console,#ce-binding) .ce-first-tip span {flex:1 1 96px;min-width:0;overflow-wrap:anywhere}
+:is(#ce-unified-console,#ce-binding) .ce-first-tip button {
+  flex:0 0 auto;width:auto;min-height:44px;min-width:46px;cursor:pointer;
+  border:1px solid var(--ce-border);border-radius:9px;color:inherit;background:transparent;padding:4px 9px;
+}
+:is(#ce-unified-console,#ce-binding) .ce-first-tip button:first-of-type {color:var(--ce-on);background:var(--ce-accent);border-color:var(--ce-accent)}
+#ce-atlas #at-diff-banner {min-width:0;overflow-wrap:anywhere}
+#ce-atlas .at-delta-list {width:100%;min-width:0}
+#ce-atlas .at-delta-list summary {cursor:pointer;font-weight:650;min-height:44px;line-height:1.5;padding:11px 0}
+#ce-atlas .at-delta-list ol {list-style:none;margin:8px 0;padding:0;max-height:min(42dvh,340px);overflow:auto;overscroll-behavior:contain}
+#ce-atlas .at-delta-list li {border-top:1px solid var(--ce-border);padding:8px 2px;overflow-wrap:anywhere;line-height:1.55}
+#ce-atlas .at-delta-list small {display:block;margin-top:3px;opacity:.88}
+#ce-atlas #at-diff-banner .at-diff-actions button {min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#ce-atlas .ws-layer.at-cost {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);z-index:100}
+#ce-atlas .ws-layer.at-cost article {display:flex;flex-direction:column;max-height:calc(100% - 8px);min-height:0}
+#ce-atlas .ws-layer.at-cost .ws-message {min-height:0;overflow:auto;overscroll-behavior:contain;padding-inline-end:6px}
+#ce-atlas .ws-layer.at-cost .ws-options {flex:none}
+#ce-atlas .ws-layer.at-cost button {min-height:44px}
+
+/* M30.4 · 任务中心 */
+#ce-unified-console .ce-ucon-tasks,#ce-tasks button {
+  min-height:38px; padding:6px 13px; border-radius:10px; border:1px solid var(--ce-border);
+  color:var(--ce-ink); background:var(--ce-raised); font:600 14px/1.4 var(--ce-font); cursor:pointer;
+  text-shadow:none; box-shadow:none; white-space:normal;
+}
+#ce-unified-console .ce-ucon-tasks { white-space:nowrap; }
+#ce-unified-console .ce-ucon-tasks[data-live=true]::before {
+  content:"";display:inline-block;width:7px;height:7px;margin-right:5px;background:var(--ce-good);border-radius:50%;vertical-align:2px;
+}
+#ce-tasks[open] {
+  position:fixed; inset:0; margin:auto 0 auto auto; width:min(464px,100vw); height:100dvh;
+  max-width:100vw; max-height:100dvh; box-sizing:border-box; border:0; border-left:1px solid var(--ce-line);
+  display:flex; flex-direction:column; padding:0; text-align:left; color:var(--ce-ink); background:var(--ce-bg);
+  font:14px/1.55 var(--ce-font); text-shadow:none; overflow:hidden; box-shadow:0 0 28px var(--ce-shadow);
+}
+#ce-tasks::backdrop{background:var(--ce-backdrop)}
+#ce-tasks :is(header,.tc-row,.tc-actions,.tc-fee){display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+#ce-tasks header,#ce-tasks aside:not([hidden]){flex:none;background:var(--ce-panel);padding:14px 18px;border-bottom:1px solid var(--ce-line)}
+#ce-tasks header{padding-top:max(14px,env(safe-area-inset-top))}
+#ce-tasks :is(h2,h3){font-weight:650;line-height:1.3;color:var(--ce-ink);padding:0;border:none}
+#ce-tasks h2{font-size:21px;margin:0}
+#ce-tasks h3{font-size:16px;margin:16px 0 4px}
+#ce-tasks :is(small,b){color:var(--ce-accent);font-size:13px}
+#ce-tasks main{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:0 16px max(20px,env(safe-area-inset-bottom));overflow-wrap:anywhere}
+#ce-tasks article{padding:14px;background:var(--ce-card);border:1px solid var(--ce-line);border-radius:14px;margin:10px 0}
+#ce-tasks p{color:var(--ce-muted);margin:6px 0;font-size:13px;line-height:1.55}
+#ce-tasks strong{font-size:16px}
+#ce-tasks .tc-actions,#ce-tasks .tc-fee{justify-content:flex-start;margin-top:10px}
+#ce-tasks .tc-actions:empty{display:none}
+#ce-tasks .tc-fee{font-size:13px;font-variant-numeric:tabular-nums;color:var(--ce-muted)}
+#ce-tasks [data-price=known]{color:var(--ce-good)}
+#ce-tasks [data-price=estimate]{color:var(--ce-accent)}
+#ce-tasks [data-price=unknown],#ce-tasks .tc-warn{color:var(--ce-caution)}
+#ce-tasks progress{width:100%;height:8px;display:block;accent-color:var(--ce-accent)}
+#ce-tasks button.tc-main{color:var(--ce-on);background:var(--ce-accent);border-color:var(--ce-accent)}
+#ce-tasks button:focus-visible,#ce-unified-console .ce-ucon-tasks:focus-visible{outline:2px solid var(--ce-accent);outline-offset:2px}
+#ce-tasks button:hover:not(:disabled){border-color:var(--ce-accent)}
+#ce-tasks button:disabled{opacity:.6;cursor:wait}
+#ce-tasks aside:not([hidden]){border-top:1px solid var(--ce-border);max-height:56%;overflow:auto;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+#ce-studio footer{flex-wrap:wrap;gap:6px}
+#ce-studio footer>span{flex:1 1 110px;min-width:0}
+#ce-studio-resume{bottom:calc(142px + env(safe-area-inset-bottom))}
+@media(max-width:680px){
+  #ce-tasks button{min-height:44px}
+  #ce-unified-console .ce-ucon-tasks{padding:5px 9px;min-height:34px;font-size:13px}
+  #ce-studio footer>span{flex-basis:100%;max-height:11dvh}
+}
+
+/* M30.4 · 逐章清单与合成进度 */
+#ce-studio :is(#ws-chapters,#ws-deep-progress){min-width:0;display:grid;gap:8px;padding:10px;background:var(--ce-card);border:1px solid var(--ce-line);border-radius:12px}
+#ce-studio :is(.ws-ch-line,.ws-ch-pages){display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+#ce-studio .ws-ch-search{display:grid;grid-template-columns:minmax(0,1fr) minmax(98px,37%);gap:6px}
+#ce-studio .ws-ch-search :is(select,input){min-width:0;margin:0;width:100%}
+#ce-studio #ws-ch-rows>section{border-top:1px solid var(--ce-line);padding:7px 0;display:grid;gap:7px}
+#ce-studio #ws-ch-rows button{font-size:13px;min-height:39px;padding:8px 10px;white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.5}
+#ce-studio #ws-ch-rows :is(small,strong){display:block;line-height:1.55}
+#ce-studio #ws-ch-rows [aria-expanded=true]{border-color:var(--ce-accent);background:var(--ce-selected)}
+#ce-studio #ws-ch-rows .ws-ch-fix{color:var(--ce-caution);border-color:var(--ce-caution)}
+#ce-studio .ws-ch-parts{display:grid;gap:6px;border-left:2px solid var(--ce-accent);padding-left:8px}
+#ce-studio .ws-ch-parts>div:not(.ws-ch-pages){display:flex;gap:5px;flex-wrap:wrap}
+#ce-studio .ws-ch-parts [data-part]{flex:1 1 120px}
+#ce-studio #ws-deep-progress strong{font-size:14px;color:var(--ce-accent)}
+@media(max-width:680px){#ce-studio #ws-ch-rows button{min-height:44px}}

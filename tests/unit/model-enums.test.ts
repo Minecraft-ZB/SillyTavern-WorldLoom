@@ -137,15 +137,15 @@ describe('truncated replies', () => {
 
 import { TRANSIENT_DELAYS_MS } from '../../src/core/runtime/model';
 describe('temporary provider errors', () => {
-  it('waits and re-sends after a 503, without spending a parse attempt', async () => {
+  it('waits on explicit 429 rejection, within the total task budget', async () => {
     const saved = TRANSIENT_DELAYS_MS.splice(0, TRANSIENT_DELAYS_MS.length, 5, 5);
     try {
       let calls = 0;
       const p = {
-        async runTask() { calls++; if (calls <= 2) throw new Error('Service Unavailable'); return JSON.stringify({ references: [ref('direct')], claims: [claim('state')] }); },
+        async runTask() { calls++; if (calls <= 2) throw new Error('HTTP 429 Too Many Requests'); return JSON.stringify({ references: [ref('direct')], claims: [claim('state')] }); },
         async generateDraft() { return ''; },
       } as unknown as ModelPort;
-      const out = await callStructured<any>(p, 'discover', 'sys', {}, { maxAttempts: 1 });
+      const out = await callStructured<any>(p, 'discover', 'sys', {}, { maxAttempts: 3 });
       expect(out.claims[0].kind).toBe('state');
       expect(calls).toBe(3);
     } finally { TRANSIENT_DELAYS_MS.splice(0, TRANSIENT_DELAYS_MS.length, ...saved); }
@@ -155,8 +155,8 @@ describe('temporary provider errors', () => {
     const saved = TRANSIENT_DELAYS_MS.splice(0, TRANSIENT_DELAYS_MS.length, 5, 5);
     try {
       let calls = 0;
-      const p = { async runTask() { calls++; throw new Error('Service Unavailable'); }, async generateDraft() { return ''; } } as unknown as ModelPort;
-      await expect(callStructured<any>(p, 'discover', 'sys', {})).rejects.toThrow(/Service Unavailable \(after 2 automatic retries\)/);
+      const p = { async runTask() { calls++; throw new Error('HTTP 429 Too Many Requests'); }, async generateDraft() { return ''; } } as unknown as ModelPort;
+      await expect(callStructured<any>(p, 'discover', 'sys', {})).rejects.toThrow(/429 Too Many Requests \(after 2 automatic retries\)/);
       expect(calls).toBe(3);
       let calls2 = 0;
       const q = { async runTask() { calls2++; throw new Error('Invalid API key'); }, async generateDraft() { return ''; } } as unknown as ModelPort;

@@ -64,8 +64,6 @@ export class SpacetimeCameraController {
   // Pointer & touch tracking
   private dragMode: 'none' | 'orbit' | 'pan' = 'none';
   private activePointerId: number | null = null;
-  private downX = 0;
-  private downY = 0;
   private lastX = 0;
   private lastY = 0;
   private dragDist = 0;
@@ -387,8 +385,6 @@ export class SpacetimeCameraController {
       }
     }
     this.activePointerId = e.pointerId;
-    this.downX = e.clientX;
-    this.downY = e.clientY;
     this.lastX = e.clientX;
     this.lastY = e.clientY;
     this.dragDist = 0;

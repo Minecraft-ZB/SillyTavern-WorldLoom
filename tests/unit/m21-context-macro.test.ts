@@ -588,7 +588,7 @@ describe('M21 Wave 2 — CanonEngine.factionOverview(), packFactions(), blind sa
     });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     await seedAppearedCast(engine, host, model, ['a1', 'a2', 'a3', 'b1', 'b2', 'b3'], ['a1', 'b1']);
 
@@ -629,7 +629,7 @@ describe('M21 Wave 2 — CanonEngine end-to-end turn pipeline (6 gates + User Re
     const { text } = makeTwoFactionPack({ includeUnencounteredThirdFaction: true, includeSecretIdentityLink: true });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     await seedAppearedCast(engine, host, model, ['a1', 'a2', 'a3', 'b1', 'b2', 'b3'], ['a1', 'b1']);
 
     // --- Turn A: Normal cross-faction scene with factionBriefContext=true (default) ---
@@ -710,7 +710,7 @@ describe('M21 Wave 2 — CanonEngine end-to-end turn pipeline (6 gates + User Re
     const { text } = makeTwoFactionPack();
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     await seedAppearedCast(engine, host, model, ['a1', 'a2', 'a3', 'b1', 'b2', 'b3'], ['a1', 'b1']);
 
     // Measure baseline required size by running a normal turn first, then tighten budget so required fits
@@ -756,7 +756,7 @@ describe('M21 Wave 2 — CanonEngine end-to-end turn pipeline (6 gates + User Re
     const { text } = makeTwoFactionPack();
     const { engine, host, model } = makeEngine({ maxRepairs: 1 });
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     await seedAppearedCast(engine, host, model, ['a1', 'a2', 'a3', 'b1', 'b2', 'b3'], ['a1', 'b1']);
 
     const draftsBefore = model.tasks('draft').length;

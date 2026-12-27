@@ -17,7 +17,7 @@ async function setup(startTick = tick(1, 8)) {
   const x = makeEngine({ maxRepairs: 2 });
   Object.assign(x.host, { reviewText: StHost.prototype.reviewText });
   await x.engine.bind(JSON.stringify(demo), { startTick, mode: 'new' });
-  await x.engine.reconcile('start');
+  await x.engine.reconcile('start', { allowModel: true });
   x.model.calls.length = 0;
   return x;
 }
@@ -86,7 +86,7 @@ describe('structured preset replies', () => {
   it('uses the same narrative for a retained reply', async () => {
     const { host, model, engine } = await setup();
     host.addGm(raw);
-    await engine.reconcile('import');
+    await engine.reconcile('import', { allowModel: true });
     expect(model.tasks('evaluate').at(-1)?.input).toMatchObject({ mode: 'retained', candidate: expect.stringMatching(/^Harbor, 08:00/) });
     expect(host.chat.at(-1)?.text).toBe(raw);
   });

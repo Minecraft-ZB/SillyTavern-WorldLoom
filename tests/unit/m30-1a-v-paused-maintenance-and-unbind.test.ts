@@ -66,7 +66,7 @@ async function createPausedTestHarness() {
   };
 
   await engine.bind(packV1, { startTick: T(0, 8), mode: 'new' });
-  await engine.reconcile('init');
+  await engine.reconcile('init', { allowModel: true });
   model.draft('First harbor reply at 09:00.');
   model.on('evaluate', null, { scene_end: at(0, 9, 0), occurrences: [occ('ov1', 'Morning bell', 'First harbor reply')] }, true);
   host.addUser('Walk to the pier');
@@ -154,7 +154,7 @@ describe('M30.1a Block 3 & Acceptance V: Paused Maintenance Matrix (Newly Paused
       void pausedBackup;
 
       // 5. Blocked operations while paused (`manual_rebuild`, `applyConvergence`, `removeConvergenceWorld`, `forceComplete`):
-      await expect(check2.reconcile('manual_rebuild')).rejects.toThrow(/已暂停|paused/);
+      await expect(check2.reconcile('manual_rebuild', { allowModel: true })).rejects.toThrow(/已暂停|paused/);
       await expect(
         check2.applyConvergence(packV2, {
           version: 1,

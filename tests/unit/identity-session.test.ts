@@ -23,7 +23,7 @@ async function bind(mode: 'existing' | 'new' = 'existing') {
 // Reproduce the original import order: the historical player exists before the Persona is read.
 async function oldSave() {
   const x = await bind();
-  await x.engine.reconcile('legacy_import');
+  await x.engine.reconcile('legacy_import', { allowModel: true });
   expect(x.engine.playerIdentityView()).toBeNull();
   x.host.addUser('I look around.');
   x.model.draft('The tide is going out.');
@@ -37,7 +37,7 @@ describe('player identity in a campaign', () => {
   it('reads the Persona before extracting existing messages, exactly once and without drafting a reply', async () => {
     const { engine, model, host } = await bind();
     const chat = structuredClone(host.chat);
-    await engine.reconcile('binding');
+    await engine.reconcile('binding', { allowModel: true });
     const view = engine.playerIdentityView()!;
     expect(view.playerName).toBe('Traveler');
     expect(view.candidates.some(row => row.matched)).toBe(false);
@@ -45,7 +45,7 @@ describe('player identity in a campaign', () => {
     const calls = model.calls.map(c => c.task);
     expect(calls.indexOf('profile')).toBeLessThan(calls.indexOf('evaluate'));
     expect(calls.indexOf('profile')).toBeLessThan(calls.indexOf('extract_user'));
-    await engine.reconcile('binding');
+    await engine.reconcile('binding', { allowModel: true });
     host.reload();
     await engine.onChatLoaded();
     expect(model.tasks('profile')).toHaveLength(1);
@@ -56,11 +56,11 @@ describe('player identity in a campaign', () => {
 
   it('does not force a paid profile step for a new chat or read-only rebuild', async () => {
     const fresh = await bind('new');
-    await fresh.engine.reconcile('binding');
+    await fresh.engine.reconcile('binding', { allowModel: true });
     expect(fresh.model.tasks('profile')).toHaveLength(0);
     const old = await bind();
     old.host.writer = false;
-    await old.engine.reconcile('binding');
+    await old.engine.reconcile('binding', { allowModel: true });
     expect(old.model.calls).toHaveLength(0);
     expect(old.engine.playerIdentityView()).toBeNull();
   });
@@ -70,7 +70,7 @@ describe('player identity in a campaign', () => {
     const started = deferred(), finish = deferred(), saves = host.saves;
     const original = engine.campaign()!;
     model.taskGate.profile = () => { started.resolve(); return finish.promise; };
-    const parsing = engine.reconcile('binding');
+    const parsing = engine.reconcile('binding', { allowModel: true });
     await started.promise;
     host.chatIdValue = 'another-chat';
     host.setCampaign(null);

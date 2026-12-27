@@ -284,7 +284,7 @@ describe('m10 runtime: includeCanonBase 严格防剧透边界与 relationshipMap
     (x.host as any).persona = () => ({ name: 'Ash', description: 'Ash, dock worker. Mira is childhood friend.' });
     x.model.on('profile', null, ASH_PROFILE);
     await x.engine.bind(makeRichPack(), { startTick: tick(1, 6, 0), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('Walk to the pier.');
     x.model.draft('Morning at the harbor. [M0]');
     await x.engine.runOperation('normal');
@@ -347,7 +347,7 @@ describe('m10 runtime: includeCanonBase 严格防剧透边界与 relationshipMap
     (x.host as any).persona = () => ({ name: 'Ash', description: 'Ash, dock worker. Mira is childhood friend.' });
     x.model.on('profile', null, ASH_PROFILE);
     await x.engine.bind(makeRichPack(), { startTick: tick(1, 6, 0), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('Start.');
     x.model.draft('At harbor. [P0]');
     await x.engine.runOperation('normal');
@@ -376,7 +376,7 @@ describe('m10 runtime & UI: buildRelationHistory 多阶段演变、防剧透与 
     (x.host as any).persona = () => ({ name: 'Ash', description: 'Ash, dock worker.' });
     x.model.on('profile', null, ASH_PROFILE);
     await x.engine.bind(makeRichPack(), { startTick: tick(1, 6, 0), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('Start.');
     x.model.draft('Harbor. [H0]');
     await x.engine.runOperation('normal');

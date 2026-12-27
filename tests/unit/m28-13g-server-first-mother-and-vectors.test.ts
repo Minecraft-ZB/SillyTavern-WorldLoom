@@ -43,7 +43,7 @@ import {
   type SerializedVectorRecord,
 } from '../../src/hosts/sillytavern/vector-store';
 import {
-  clearVectorCache,
+  scopedEndpoint, clearVectorCache,
   flushPendingVectorSync,
   indexNewTurnItems,
   inspectCampaignVectorStats,
@@ -534,8 +534,10 @@ describe('M28.13g Part 3: Semantic Vector Int8 snapshot sync, cross-device 0-re-
     setUserFileTransportForTests(server.transport);
 
     const { index, engine, host, occ1 } = buildVectorCampaignScenario('chat-sync-xdev', 'branch-1');
-    const epKey = endpointKeyOf(DIRECT_VECTOR_SETTINGS.baseUrl);
-    const snapFile = vectorSnapshotFileName('chat-sync-xdev', 'branch-1', epKey, DIRECT_VECTOR_SETTINGS.model);
+    const owner='account-role-session-branch1';
+    Object.assign(host,{localMemoryScope:()=>owner});
+    const epKey = scopedEndpoint(DIRECT_VECTOR_SETTINGS.baseUrl,owner);
+    const snapFile = vectorSnapshotFileName(owner, 'branch-1', epKey, DIRECT_VECTOR_SETTINGS.model);
 
     // Deterministic fake embedding endpoint: records every call and returns matching 8-dim vectors
     let embedCalls = 0;
@@ -646,6 +648,12 @@ describe('M28.13g Part 3: Semantic Vector Int8 snapshot sync, cross-device 0-re-
     });
     expect(await storeC.count()).toBe(0);
     expect(server.files.has(snapFile)).toBe(false);
+    // A misplaced or unowned remote file must not be imported or deleted.
+    server.files.set(snapFile,JSON.stringify({...JSON.parse(rawSnap!),scope:'foreign'}));
+    const statsD=await inspectCampaignVectorStats(engine,DIRECT_VECTOR_SETTINGS,new VectorStore({idbFactory:null}),{host});
+    expect(statsD.cachedCount).toBe(0);
+    await expect(clearVectorCache(storeC,{settings:DIRECT_VECTOR_SETTINGS,engine,host})).rejects.toThrow(/归属/);
+    expect(server.files.has(snapFile)).toBe(true);
   });
 
   it('auto-migrates legacy local IndexedDB vectors to server when server returns 404, and degrades cleanly when server is offline', async () => {

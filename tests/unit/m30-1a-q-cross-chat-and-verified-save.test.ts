@@ -55,7 +55,7 @@ async function setupTwoBoundChats() {
   // Setup Chat B first and persist its independent save
   host.switchChat('chat-B');
   await engine.bind(packB, { startTick: T(0, 10), mode: 'new' });
-  await engine.reconcile('bind_B');
+  await engine.reconcile('bind_B', { allowModel: true });
   model.draft('Chat B reply at 10:30.');
   model.on('evaluate', null, { scene_end: at(0, 10, 30), occurrences: [occ('ob1', 'Chat B event', 'Chat B reply')] }, true);
   host.addUser('Hello in Chat B');
@@ -67,7 +67,7 @@ async function setupTwoBoundChats() {
   host.switchChat('chat-A');
   await engine.onChatLoaded();
   await engine.bind(packV1, { startTick: T(0, 8), mode: 'new' });
-  await engine.reconcile('bind_A');
+  await engine.reconcile('bind_A', { allowModel: true });
   model.draft('Chat A reply at 09:15.');
   model.on('evaluate', null, { scene_end: at(0, 9, 15), occurrences: [occ('oa1', 'Chat A event', 'Chat A reply')] }, true);
   host.addUser('Hello in Chat A');
@@ -234,7 +234,7 @@ describe('M30.1a Block 2 & Acceptance Q: Target-Bound Writes, Cross-Chat Interru
     await expect(ctx.engine.setPacing('slow')).rejects.toThrow();
     await expect(ctx.engine.applyPackUpdate(ctx.packV2)).rejects.toThrow();
     await expect(ctx.engine.unbindCampaign()).rejects.toThrow();
-    await expect(ctx.engine.reconcile('manual_rebuild')).rejects.toThrow();
+    await expect(ctx.engine.reconcile('manual_rebuild', { allowModel: true })).rejects.toThrow();
     ctx.host.writer = true;
 
     // 3. Group chat blocks mutations
@@ -245,7 +245,7 @@ describe('M30.1a Block 2 & Acceptance Q: Target-Bound Writes, Cross-Chat Interru
     // 4. Paid backfill checkpoint save failure IMMEDIATELY halts subsequent paid model dispatches!
     const { engine: bfEngine, host: bfHost, model: bfModel } = makeEngine();
     await bfEngine.bind(ctx.packV1, { startTick: T(0, 8), mode: 'new' });
-    await bfEngine.reconcile('init');
+    await bfEngine.reconcile('init', { allowModel: true });
     // Append 25 unexamined floors (exceeds BACKFILL_CHECKPOINT_EVERY = 10)
     for (let i = 1; i <= 13; i++) {
       bfHost.addUser(`Backfill user #${i}`);
@@ -254,7 +254,7 @@ describe('M30.1a Block 2 & Acceptance Q: Target-Bound Writes, Cross-Chat Interru
     bfModel.calls.length = 0;
     // Fail the first checkpoint save (at floor 10)
     bfHost.failNextSaves = 1;
-    await expect(bfEngine.reconcile('manual_rebuild')).rejects.toThrow(/simulated save failure/);
+    await expect(bfEngine.reconcile('manual_rebuild', { allowModel: true })).rejects.toThrow(/simulated save failure/);
     const callsAtAbort = bfModel.calls.length;
     // Must stop right at the 10-message checkpoint instead of continuing to burn tokens on messages 11..26!
     expect(callsAtAbort).toBeLessThan(35);

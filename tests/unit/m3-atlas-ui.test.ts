@@ -419,7 +419,7 @@ describe('M3: atlas-dashboard rAF coalescing & fallback', () => {
     for (const sel of ['#at-dashboard', '#at-meter', '#at-track', '#at-active', '#at-stages', '#at-caption', '#at-total', '#at-workers-live', '#at-why', '#at-actions', '#at-receipt', '#at-last', '#at-log', 'header']) {
       d.register(sel, new StubEl('div'));
     }
-    for (const op of ['report', 'copyLog', 'fold', 'pause', 'stop', 'close']) {
+    for (const op of ['report', 'copyLog', 'tasks', 'fold', 'pause', 'stop', 'close']) {
       d.register(`[data-do=${op}]`, new StubEl('button'));
     }
     return d;

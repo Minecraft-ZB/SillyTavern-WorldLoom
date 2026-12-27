@@ -41,7 +41,7 @@ async function game(memo: MemoStore | undefined, opts: { persona?: string; book?
     ? { ref: it.ref, action: 'replace', untrue: ['共有七人'], content: '学园都市的Level 5共有八人，第七位是削板军霸。', reason: '第8位' }
     : { ref: it.ref, action: 'keep' }), additions: i.additions_wanted ? [{ title: '田中太郎', keys: ['田中'], content: '第八位Level 5。', reason: 'new' }] : [] }));
   await x.engine.bind(demo, { startTick: opts.start ?? tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   x.host.addUser('I look around.');
   x.model.draft('Academy City. [ME]');
   expect(await x.engine.runOperation('normal')).toBe(true);
@@ -119,7 +119,7 @@ describe("the pack's memo", () => {
     x.model.on('world_changes', null, CHANGES);
     x.model.failTask.world_check = 2;
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('Academy City. [ME4]');
     expect(await x.engine.runOperation('normal')).toBe(true);
@@ -165,7 +165,7 @@ describe("the pack's memo", () => {
       x.host.memo = s;
       x.model.on('foreknow', null, { judgements: [{ id: 'k1', knows: false, how: 'chance' }] });
       await x.engine.bind(demo, { startTick: tick(1, 8, 30), mode: 'new' });
-      await x.engine.reconcile('test');
+      await x.engine.reconcile('test', { allowModel: true });
       for (const [u, d] of [['I walk with Mira.', 'Mira walks beside me. [ME6a]'], ['We keep walking.', 'The road goes on. [ME6b]']]) {
         x.host.addUser(u);
         x.model.draft(d);

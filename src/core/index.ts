@@ -235,6 +235,7 @@ export {
   type TemporalRecordPayload,
   type CaptureCarryOptions,
 } from './domain/time-travel';
+export { actorMemory, memoryChoices, memoryActions, memoryCategory, memoryProof, memoryHint, memoryLabel, memoryWitnesses, type MemoryCommand } from './runtime/actor-memory';
 export { WorldIndex } from './domain/world-query';
 export { aspectReader, aspectWritten, remapEntityAspects, ASPECTS, type Ability, type Aspects, type AspectKey, type SettingLink, type Fighting, type AspectRemapOps } from './domain/aspects';
 export {
@@ -519,3 +520,7 @@ export {
   type SpacetimeDiscCallbacks,
   type SpacetimeDiscController,
 } from './ui/spacetime-disc';
+
+export * from './runtime/campaign-settings';
+
+export { DispatchHold } from './runtime/dispatch-hold';

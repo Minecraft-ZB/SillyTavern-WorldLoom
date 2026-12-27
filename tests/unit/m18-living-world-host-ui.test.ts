@@ -618,7 +618,10 @@ function createHarness(opts?: {
     notices: [],
     noticeSeq: 0,
     current: {
-      index: { playerId: 'p1', entityName: (id: string) => id, entityKind: () => 'person' },
+      index: {
+          state: { occurrences:new Map(), runtimeEntities:new Map(), recordById:new Map() },
+          pack: { pack:{sources:[]}, entities:new Map(['p1'].map(id=>[id, { id, kind:'person', source_refs:[] }])) },
+          playerId: 'p1', entityName: (id: string) => id, entityKind: () => 'person' },
       replay: { issue: null, fingerprint: 'fp-m18', applied: [], state: { clock: { lo: now, hi: now } } },
     },
     campaign: () => camp,
@@ -635,6 +638,7 @@ function createHarness(opts?: {
     setPacing,
     nextDock: vi.fn(() => dock),
     leapPlan: vi.fn((tick: number) => ({ chapters: [{ to: tick, after: null }] })),
+    topicBlockCount: vi.fn(() => topicBlocks.length),
     integrationView,
     worldView: () => ({ unchecked: [], overrides: [], additions: [], manual: [] }),
     inspector: () => ({

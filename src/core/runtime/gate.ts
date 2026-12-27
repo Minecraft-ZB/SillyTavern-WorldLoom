@@ -1,6 +1,7 @@
 // Deterministic gate over evaluator output: evidence, references, time, Hard invariants,
 // player agency, plan transitions, state contradictions, containment and coverage.
 // The evaluator's own verdicts never bypass these checks.
+import { pendingTransfer } from './gear-evidence';
 import type { ContactInfo, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, NameBinding, Occurrence, OccurrenceChannel, RuntimeEntity, ScheduledDutyEntry, ScopeKind, SourceRef, StoryTime, Until } from '../domain/types';
 import { effectiveClassification } from '../domain/causal-erosion';
 import { bodyClusterOf, identityLinkPairKey, mindClusterOf, resolveIdentityLinks, sameBodyPeers, type ResolvedIdentityLink } from '../domain/identity-links';
@@ -8,6 +9,7 @@ import { NAMED_KINDS, bindingFrom, describes } from '../domain/names';
 import type { LoadedPack } from '../domain/pack';
 import { claimComparable, claimMatches, valuesEqual, coerceClaimValue } from '../domain/pack';
 import { cleanForms, cleanViews } from '../domain/address';
+import { routeObstacles, showsArrival } from '../domain/branch-continuity';
 import { HOLDER, factAt, matchDuty } from '../domain/reducer';
 /** A holder recorded longer ago than this (story minutes) yields to what a reply takes for granted. */
 const STALE_HOLDER_MINUTES = 1440;
@@ -17,7 +19,7 @@ import { toTick, formatTick } from '../domain/time';
 import type { TimeEvidence } from './scenetime';
 import { gateCombat, holderOf, type CombatEvalOut, type CombatReview } from '../combat';
 import { gateHostility, type HostilityEvalOut, type HostilityReview } from '../hostility';
-import { isDue, nearHard, pendingHard } from '../domain/schedule';
+import { isDue, isReferenceOnly, nearHard, pendingHard } from '../domain/schedule';
 import { breaksSceneBox, newId, normalizeText, quoteInText, sceneRoot, uniq } from '../domain/util';
 import type { ClaimInput, Retrieval } from './context';
 import { withUntil } from './ends';
@@ -292,7 +294,11 @@ export function expandCastReferences(ev: EvalOutput, refs: ReturnType<typeof cas
 }
 
 export function runGate(g: GateInput): GateResult {
-  const { pack, index, text, evaluation: ev } = g;
+  const { pack, index, text, evaluation } = g;
+  // The host may validate the same evaluation again after staging offscreen
+  // results. Normalizing links must not erase the input to that second pass.
+  const ev: EvalOutput = { ...evaluation, occurrences: evaluation.occurrences.map(o => ({ ...o })),
+    hard_checks: evaluation.hard_checks.map(h => ({ ...h })) };
   const violations: string[] = [];
   const warnings: string[] = [];
   const records: RecordDraft[] = [];
@@ -386,6 +392,13 @@ export function runGate(g: GateInput): GateResult {
     }
     return uniq(found);
   };
+  const invalidHolder = (id: Id, predicate: string, quote: string) => {
+    if (predicate !== 'holder') return false;
+    const kind = index.entityExists(id) ? index.entityKind(id) : runtimeEntities.find(r => r.id === id)?.kind;
+    if (kind === 'object' && !pendingTransfer(quote)) return false;
+    warnings.push('holder: ignored reversed or incomplete handover');
+    return true;
+  };
   const entityKnown = (id: Id) => index.entityExists(id) || runtimeEntities.some((r) => r.id === id);
 
   // ---- typed delta validation ------------------------------------------------------------------
@@ -470,6 +483,8 @@ export function runGate(g: GateInput): GateResult {
   const hardFulfilled: Id[] = [];
   const transitionsByRef = new Map<string, FactDelta[]>();
   const looseDeltas: { d: FactDelta; quote: string }[] = [];
+  const unsupportedMoves = new Map<Id, Set<Id>>();
+  const unconfirmedActors = new Set<Id>();
   // Reviewer bookkeeping slips around HARD events (real-model finding): the HARD check names the
   // occurrence that fulfils it but that occurrence lacks pack_event_id, or a required outcome fact with
   // exactly the required value is filed under a sibling occurrence (or none). Re-file them; a different
@@ -483,6 +498,7 @@ export function runGate(g: GateInput): GateResult {
   for (const o of ev.occurrences) if (o.pack_event_id && pendingHardMap.has(o.pack_event_id)) hardOccRef.set(o.pack_event_id, o.ref);
   for (const t of ev.transitions) {
     if (!hasQuote(t.quote)) { warnings.push(`transition ${t.entity_id}.${t.predicate} dropped: evidence quote not found`); continue; }
+    if (invalidHolder(resolveId(t.entity_id) || t.entity_id, t.predicate, t.quote || '')) continue;
     const ds = checkDelta(t, 'transition');
     if (!ds) continue;
     for (const d of ds) {
@@ -617,6 +633,47 @@ export function runGate(g: GateInput): GateResult {
         o.pack_event_id = m.scopeRef;
       } else {
         warnings.push(`occurrence "${o.title}": unknown canonical event "${o.pack_event_id}" cleared (kept as ordinary occurrence)`);
+        o.pack_event_id = null;
+        o.disposition = null;
+      }
+    }
+    // A similar title or the same site cannot turn a different cast into the
+    // original one. Preserve this observation and its own, independent effects.
+    if (o.pack_event_id && isReferenceOnly(pack,o.pack_event_id)) {
+      // Keep what was narrated, without turning a past reference into a canonical verdict.
+      warnings.push('Earlier reference-only event kept as an ordinary occurrence.');
+      o.pack_event_id = null;
+      o.disposition = null;
+    }
+    const candidate = o.pack_event_id && pack.events.get(o.pack_event_id);
+    if (candidate && !flashback && candidate.classification !== 'HARD' && (!index.state.dispositions.has(candidate.id) || index.state.dispositions.get(candidate.id)?.disposition === 'omitted')) {
+      const window = pack.timeIndex.find(t => t.id === candidate.id)!;
+      const blocks = routeObstacles(pack, index.state, candidate, window.lo, window.hi, time.hi);
+      const displaced = blocks.filter(b => !actors.includes(b.actor) || !showsArrival(pack, b.actor, candidate.location_ids, o.quote));
+      const cast = candidate.entity_ids.filter(id => ['person', 'organization'].includes(index.entityKind(id)));
+      const observed = [...actors, ...affected].filter(id => id !== g.playerId && (isPerson(id) || index.entityKind(id) === 'organization'));
+      const mismatch = cast.length && observed.length && !observed.some(id => cast.includes(id));
+      if (displaced.length || mismatch || (anonymous && cast.length)) {
+        for (const b of displaced) {
+          const places = unsupportedMoves.get(b.actor) ?? new Set<Id>();
+          for (const p of candidate.location_ids) places.add(p);
+          unsupportedMoves.set(b.actor, places);
+          // Never turn a visual clue into a named actor, witness or presence.
+          // A named appearance elsewhere in the reply is still independent.
+          if ((channel && channel !== 'in_person') || !locations.some(id => places.has(id)) || index.allNames(b.actor).some(n => n && o.quote.includes(n))) continue;
+          unconfirmedActors.add(b.actor);
+          occ.actors = occ.actors.filter(id => id !== b.actor);
+          occ.affected = occ.affected.filter(id => id !== b.actor);
+          occ.visibility.knower_ids = occ.visibility.knower_ids.filter(id => id !== b.actor);
+        }
+        const unsupported = new Set([...displaced.map(b => b.actor), ...(mismatch ? cast : [])]);
+        for (let i = deltas.length - 1; i >= 0; i--) {
+          const d = deltas[i];
+          if (!unsupported.has(d.entity_id)) continue;
+          const conflicts = d.predicate === 'location' && (d.op !== 'set' || candidate.location_ids.includes(String(d.value)));
+          if (conflicts || !occ.actors.includes(d.entity_id)) deltas.splice(i, 1);
+        }
+        warnings.push(`occurrence "${o.title}": unconfirmed cast or conflicting branch facts, kept separate from ${candidate.id}`);
         o.pack_event_id = null;
         o.disposition = null;
       }
@@ -801,6 +858,7 @@ export function runGate(g: GateInput): GateResult {
   const speaksOf = (s: string, who: Id) => index.scanEntities(s).some((m) => m.id === who) || index.allNames(who).some((n) => !!n && s.includes(n))
     || /[你您我他她]|\b(you|your|yours|I|my|me|he|him|his|she|her|hers|they|them|their)\b/i.test(s);
   const checkClaim = (eid: Id, pred: Id, value0: FactValue, quote: string, label: string, atTick?: number) => {
+    if (invalidHolder(eid, pred, quote)) return;
     const value = coerceClaimValue(pack, pred, value0);
     // Each claim is checked at its own story checkpoint (flashbacks use then-valid facts).
     const claimCp = atTick !== undefined ? { tick: atTick } : cp;
@@ -879,6 +937,7 @@ export function runGate(g: GateInput): GateResult {
     if (!eid || !pack.predicates.has(c.predicate)) continue;
     const value = claimValue(c.predicate, c.value);
     if (value === null) { warnings.push(`state claim "${c.quote.slice(0, 60)}" on ${index.entityName(eid)}.${c.predicate} not checked: ${JSON.stringify(c.value)} names no known entity`); continue; }
+    if (invalidHolder(eid, c.predicate, c.quote)) continue;
     stateClaims.push({ entity_id: eid, predicate: c.predicate, value, quote: c.quote });
     if (flashback && !c.at) continue; // a flashback claim without its time cannot be checked against the present
     checkClaim(eid, c.predicate, value, c.quote, c.at ? 'Flashback' : 'Narration', c.at ? toTick(c.at) : undefined);
@@ -1012,11 +1071,11 @@ export function runGate(g: GateInput): GateResult {
   for (const s of ev.step_enactments || []) {
     const step = g.plan?.steps.find((x) => x.step_id === s.step_id);
     const occ = occByRef.get(s.occurrence_ref);
-    if (!step && eligibleOrder && s.step_id.startsWith('order:')) {
-      if (!eligibleOrder.has(s.step_id)) continue;
-      // A reference is not a planner step. Attach it strictly to an evidenced beat of the active reply,
-      // while aligning with side: steps by allowing diverged/player-driven completions and any contiguous
-      // verbatim quote present in the candidate text. Replaying a different swipe removes it with the beat.
+    // Both reference types require the same direct evidence in the active reply.
+    const order = s.step_id.startsWith('order:');
+    const eligible = order ? eligibleOrder : s.step_id.startsWith('side:') ? eligibleSide : null;
+    if (!step && eligible) {
+      if (!eligible.has(s.step_id)) continue;
       const matches = ev.occurrences.filter(o => o.ref === s.occurrence_ref);
       const source = matches[0];
       const rec = occ && occRecords.find(r => r.eventOccurrenceIds.includes(occ.occurrenceId));
@@ -1026,37 +1085,30 @@ export function runGate(g: GateInput): GateResult {
           occ.inProgressOf || occ.undated || occ.time.hi < g.clockTick || occ.time.lo > sceneEnd.hi ||
           (occ.origin !== 'gm' && occ.origin !== 'player') || rec.evidenceKind !== 'direct' ||
           quote.length < 2 || !/[\p{L}\p{N}]/u.test(quote) || !quoteInText(quote, text, { allowEllipsis: false })) {
-        warnings.push('顺位剧情缺少本轮完成的直接证据，已保留当前进度。');
+        warnings.push((order ? '顺位' : '支线') + '剧情缺少本轮完成的直接证据，已保留当前进度。');
         continue;
       }
-      (rec.orderStepIds ??= []).push(s.step_id);
-      eligibleOrder.delete(s.step_id);
+      if (order) (rec.orderStepIds ??= []).push(s.step_id);
+      else (rec.sideStepIds ??= []).push(s.step_id);
+      eligible.delete(s.step_id);
       continue;
     }
-    if (!step && eligibleSide && s.step_id.startsWith('side:')) {
-      if (!eligibleSide.has(s.step_id)) continue;
-      // Side-line objectives remain strictly bound to the active reply, while permitting diverged
-      // outcomes and any verbatim quote present in the candidate text (not necessarily identical to source.quote).
-      const matches = ev.occurrences.filter(o => o.ref === s.occurrence_ref);
-      const source = matches[0];
-      const rec = occ && occRecords.find(r => r.eventOccurrenceIds.includes(occ.occurrenceId));
-      const quote = normalizeText(s.quote);
-      if (!occ || !rec || matches.length !== 1 || ev.decision !== 'retain' || flashback ||
-          source.backstory || source.disposition === 'ongoing' ||
-          occ.inProgressOf || occ.undated || occ.time.hi < g.clockTick || occ.time.lo > sceneEnd.hi ||
-          (occ.origin !== 'gm' && occ.origin !== 'player') || rec.evidenceKind !== 'direct' ||
-          quote.length < 2 || !/[\p{L}\p{N}]/u.test(quote) || !quoteInText(quote, text, { allowEllipsis: false })) {
-        warnings.push('支线剧情缺少本轮完成的直接证据，已保留当前进度。');
-        continue;
-      }
-      (rec.sideStepIds ??= []).push(s.step_id);
-      eligibleSide.delete(s.step_id);
+    const quote=normalizeText(s.quote);
+    const rec=occ && occRecords.find(r=>r.eventOccurrenceIds.includes(occ.occurrenceId));
+    const matches=ev.occurrences.filter(o=>o.ref===s.occurrence_ref);
+    if(!step || !occ || !rec || matches.length!==1 || matches[0].backstory || matches[0].disposition==='ongoing'
+        || ev.decision!=='retain' || flashback || occ.unverified || occ.undated || occ.inProgressOf
+        || rec.evidenceKind!=='direct' || occ.time.hi<g.clockTick || occ.time.lo>sceneEnd.hi
+        || step.status==='invalidated' || step.status==='enacted' || index.state.enactedSteps.has(step.step_id)
+        || enactedSteps.includes(step.step_id) || step.depends_on.some(id=>!index.state.enactedSteps.has(id)&&!enactedSteps.includes(id))
+        || (step.serves_anchor && index.state.dispositions.has(step.serves_anchor))
+        || /(?:据说|据传|听说|传闻|尚未|未确认|也许|可能|打算|计划将|如果|[?？]|\b(?:rumou?r|reportedly|allegedly|perhaps|might|supposedly|unconfirmed|intends? to)\b)/iu.test(quote)
+        || quote.length<2 || !quoteInText(quote,text,{allowEllipsis:false})) {
+      warnings.push('计划步骤缺少本轮直接证据或前置条件未完成，已保留原进度。');
       continue;
     }
-    if (!step || !occ || !hasQuote(s.quote)) { warnings.push(`step enactment ${s.step_id} ignored (unknown step/occurrence or invalid evidence)`); continue; }
     enactedSteps.push(step.step_id);
-    const rec = occRecords.find((r) => r.eventOccurrenceIds.includes(occ.occurrenceId));
-    if (rec) rec.enactedStepIds = [...(rec.enactedStepIds || []), step.step_id];
+    (rec.enactedStepIds??=[]).push(step.step_id);
   }
 
   // ---- assemble records --------------------------------------------------------------------------
@@ -1069,6 +1121,13 @@ export function runGate(g: GateInput): GateResult {
   // chronological order of occurrences
   occRecords.sort((a, b) => a.storyTime.lo - b.storyTime.lo);
   records.push(...occRecords);
+  // The same unsupported relocation may also be returned as a loose fact.
+  for (let i = looseDeltas.length - 1; i >= 0 && unsupportedMoves.size; i--) {
+    const { d, quote } = looseDeltas[i];
+    const places = unsupportedMoves.get(d.entity_id);
+    if (places && d.predicate === 'location' && d.op === 'set' && places.has(String(d.value))
+      && !showsArrival(pack, d.entity_id, [...places], quote)) looseDeltas.splice(i, 1);
+  }
   if (looseDeltas.length) {
     records.push({
       recordId: newId('rec'), kind: 'world_event', storyTime: { ...sceneEnd }, sourceRefs: [], factsSetOrUnset: looseDeltas.map((x) => x.d), eventOccurrenceIds: [],
@@ -1335,6 +1394,7 @@ export function runGate(g: GateInput): GateResult {
   const present: Id[] = [];
   const strippedRemoteIds: Id[] = [];
   for (const id of rawPresent) {
+    if (unconfirmedActors.has(id) && !inPersonActors.has(id) && !index.allNames(id).some(n => n && text.includes(n))) continue;
     if (id !== g.playerId && remoteOnlyCandidates.has(id) && !inPersonActors.has(id)) {
       warnings.push(`present: "${entityLabel(id)}" only appeared in remote channel occurrences in this reply (stripped from physical present)`);
       if (!anonymousOnlyActors.has(id)) strippedRemoteIds.push(id);

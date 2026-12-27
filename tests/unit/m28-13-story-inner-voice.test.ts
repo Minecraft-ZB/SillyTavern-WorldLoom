@@ -181,7 +181,7 @@ describe('M28.13 engine end-to-end: story mode (0 mind calls) vs separate mode r
     (x.host as any).loadMindPlans = () => loadPersistedMindPlans('story-user', storage);
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     let evalSeenCandidate = '';
     x.model.on('evaluate', null, (inp: any) => {
@@ -272,7 +272,7 @@ describe('M28.13 engine end-to-end: story mode (0 mind calls) vs separate mode r
     ordinary(raw);
     const x = makeEngine({ mindSource: 'story', maxRepairs: 1 });
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     let evalCount = 0;
     x.model.on('evaluate', null, () => {
@@ -315,7 +315,7 @@ describe('M28.13 engine end-to-end: story mode (0 mind calls) vs separate mode r
     ordinary(raw);
     const x = makeEngine(); // default mindSource === 'separate'
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     x.model.on('mind', null, () => ({
       minds: [{

@@ -86,7 +86,7 @@ describe('world studio',()=>{
     d.checks![e.id].wording='private-clock-evidence';
     const x=makeEngine();
     await x.engine.bind(encodeWorld(d),{startTick:550,mode:'new'});
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('我在港口等阿久。');
     x.model.draft('海鸟掠过港口。');
     expect(await x.engine.runOperation('normal')).toBe(true);

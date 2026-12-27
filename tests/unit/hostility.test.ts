@@ -23,7 +23,7 @@ async function setup(raw: CanonPack = demoRaw()) {
   (x.host as any).persona = () => ({ name: 'Ash', description: 'Ash, a dock worker. Boxed as a youth.' });
   x.model.on('profile', null, PROFILE);
   await x.engine.bind(JSON.stringify(raw), { startTick: tick(1, 6, 0), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   x.host.addUser('I look around the harbor.');
   x.model.draft('The harbor at dawn. [H0]');
   x.model.on('evaluate', (i) => String(i.candidate).includes('[H0]'), { scene_end: at(1, 6, 30), scene_entities: ['harbor'], player_places: ['harbor'] });

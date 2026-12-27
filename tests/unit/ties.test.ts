@@ -44,7 +44,7 @@ async function setup() {
   (x.host as any).persona = () => ({ name: 'Ash', description: 'Ash, a dock worker. Mira is a childhood friend.' });
   x.model.on('profile', null, PROFILE);
   await x.engine.bind(pack(), { startTick: tick(1, 6, 0), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   // the Persona is read with the first reply
   x.host.addUser('I look around the harbor.');
   x.model.draft('The harbor at dawn. [W0]');
@@ -107,7 +107,7 @@ describe('relations between people, the player character like anyone', () => {
     expect(st(x).relations.filter(c=>c.fromPanel)).toHaveLength(1);
     await send('[BE]','挚友',['tomas']);
     expect(now()?.bond).toBe('挚友');
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     expect(now()?.bond).toBe('挚友');
     await x.engine.editTie('relation','tomas','Tomas',{relation:'neighbour'});
     await send('[BF]','朋友',['tomas']);
@@ -164,7 +164,7 @@ describe('relations between people, the player character like anyone', () => {
     const late = { ...RELATION, stages: [RELATION.stages[1]] };
     const x = makeEngine();
     await x.engine.bind(pack([late]), { startTick: tick(1, 6, 0), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     expect(x.engine.current!.index.relationNow('mira', 'tomas')).toBeNull();
     const bad = JSON.parse(pack([
       { ...RELATION, stages: [{ ...RELATION.stages[0], views: [{ who: 'harbor', sees: 'x' }] }, { ...RELATION.stages[1], from_event: null }] },

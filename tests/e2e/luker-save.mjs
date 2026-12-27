@@ -5,7 +5,7 @@
  * Set WL_DISPOSABLE_LUKER=1 to allow creating test chats on that instance.
  */
 import assert from 'node:assert/strict';
-import { launch, newChat, bind, packText, connect, waitIdle, send, sleep, mock, mainLogs, ST_URL, MOCK_URL } from './lib.mjs';
+import { launch, dismissLukerOnboarding, newChat, bind, packText, connect, waitIdle, send, sleep, mock, mainLogs, ST_URL, MOCK_URL } from './lib.mjs';
 
 assert.equal(process.env.WL_DISPOSABLE_LUKER, '1');
 for (const url of [process.env.ST_URL, process.env.MOCK_URL]) {
@@ -20,7 +20,7 @@ const replies = ['屋外的雨刚停，桌上放着蓝色茶杯。', '她推开�
 const ready = async () => {
   await page.waitForFunction(() => !!window.CanonEngine?.engine && !!window.SillyTavern?.getContext);
   await sleep(1200);
-  if (await page.locator('.lw-onb-backdrop').count()) await page.keyboard.press('Escape');
+  await dismissLukerOnboarding(page);
 };
 async function verifyTurn(count) {
   await waitIdle(page);
@@ -72,6 +72,7 @@ try {
     $('#openai_max_context').val(64000).trigger('input').trigger('change');
   });
   await newChat(page);
+  await dismissLukerOnboarding(page);
   await bind(page, packText(), 480);
   await waitIdle(page);
   const id = await page.evaluate(() => SillyTavern.getContext().getCurrentChatId());
@@ -114,7 +115,7 @@ try {
   assert.ok(writes.includes('/api/chats/patch') && writes.includes('/api/chats/meta/patch'));
   console.log('PASS both Luker patch paths, two turns, reload without extra generation');
   await connect(page, mockOrigin);
-  if (await page.locator('.lw-onb-backdrop').count()) await page.keyboard.press('Escape');
+  await dismissLukerOnboarding(page);
   // After native publication succeeds, reject the final world-state write.
   // A save-only retry must not consume a second draft or append the reply twice.
   let published = false, refused = 0;
@@ -145,7 +146,27 @@ try {
   assert.ok(await tail.isVisible() && (await tail.innerText()).includes(last));
   const callsAtFailure = (await mainLogs()).length;
   assert.equal(callsAtFailure, before + 1);
-  await page.evaluate(() => CanonEngine.engine.retry());
+  const attempts = writes.length + failures.length;
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine, null, {timeout: 5000});
+  await page.locator('#canon-engine-status [data-act="diagnostic"]').click({timeout:8000});
+  const diag = page.locator('#canon-report');
+  await diag.locator('[data-page-recovery] summary').click({timeout:5000});
+  const seen = await diag.locator('[data-page-history]').innerText();
+  assert.match(seen, /先保留本页/);
+  assert.match(seen, /浏览器报告离线.*存在未存更改/);
+  assert.ok(!seen.includes(last));
+  assert.equal(await diag.locator('[data-r="retry"]').count(), 0);
+  await diag.locator('[data-r="close"]').click();
+  await context.setOffline(false);
+  await page.waitForFunction(() => navigator.onLine, null, {timeout:5000});
+  await sleep(600);
+  assert.equal(writes.length + failures.length, attempts);
+  assert.equal(await page.evaluate(() => CanonEngine.engine.campaign().recoveryState.status), 'unsaved');
+  assert.ok(await tail.isVisible() && (await tail.innerText()).includes(last));
+  console.log('PASS unsaved + offline diagnostic, no retry offered, reconnect left text and writes alone');
+  await page.locator('#canon-engine-status [data-act="save-only"]').click({timeout:8000});
+  await page.waitForFunction(()=>CanonEngine.engine.campaign().recoveryState.status === 'ok' && !CanonEngine.engine.isBusy());
   await verifyTurn(7);
   assert.equal((await mainLogs()).length, callsAtFailure);
   console.log('PASS rejected write leaves reply visible and Retry only saves');

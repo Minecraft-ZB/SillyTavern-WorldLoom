@@ -13,7 +13,7 @@ describe('public clock API and turn timings', () => {
     const x = makeEngine();
     expect(publicClock(x.engine).active).toBe(false);
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), originDate: { y: 2020, m: 7, d: 19 }, mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     const c = publicClock(x.engine);
     expect(c).toMatchObject({ active: true, packId: 'demo-harbor', day: 1, minute: 570, date: '2020/07/20', time: '09:30', weekday: 1 });
     expect(c.label).toBe('2020-07-20 09:30 (D1)');
@@ -22,7 +22,7 @@ describe('public clock API and turn timings', () => {
   it('records per-step durations of the last turn', async () => {
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('Gulls circle. [T1]');
     expect(await x.engine.runOperation('normal')).toBe(true);
@@ -35,7 +35,7 @@ describe('public clock API and turn timings', () => {
   it('counts resent structured calls and keeps why they were rejected', async () => {
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('Gulls circle. [T2]');
     (x.model as any).rules.unshift({ task: 'evaluate', raw: '{"decision":"retain","new_entities":"oops"}', once: true });
@@ -48,7 +48,7 @@ describe('public clock API and turn timings', () => {
   it('a failed turn keeps a full report with every attempt and the resend reasons (saved with the chat)', async () => {
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('Bad tone. [F1]', 'Bad tone. [F2]', 'Bad tone. [F3]');
     x.model.on('evaluate', null, { decision: 'repair', violations: [{ code: 'contradiction', quote: 'Bad tone', detail: 'the tone is wrong' }] });
@@ -74,7 +74,7 @@ describe('reply timeout', () => {
   it('DT1 a story model that runs past the reply timeout fails with a message naming the setting and the fix', async () => {
     const x = makeEngine({ draftTimeoutMs: 200 });
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     (x.model as any).generateDraft = () => new Promise(() => {}); // still thinking
     x.host.addUser('I look around.');
     expect(await x.engine.runOperation('normal')).toBe(false);
@@ -94,7 +94,7 @@ describe('token usage of a turn', () => {
     (x.model as any).generateDraft = async (r: any) => { tally.input += 5000; tally.output += 800; tally.calls++; return real.generateDraft(r); };
     (x.model as any).takeUsage = () => { const u = tally; tally = { input: 0, output: 0, calls: 0, unreported: 0 }; return u; };
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t'); // calls before the turn are not part of it
+    await x.engine.reconcile('t', { allowModel: true }); // calls before the turn are not part of it
     x.host.addUser('I look around.');
     x.model.draft('Gulls circle. [TK]');
     const before = x.model.calls.length;

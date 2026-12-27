@@ -1265,7 +1265,7 @@ describe('M27 CanonEngine 4-world full lifecycle, atomic rollback, vector-recall
 
     const { engine, host, model } = makeEngine();
     await engine.bind(woven.packText!, { startTick: tick(2, 8, 0), mode: 'new', convergence: woven.config! });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     expect(engine.crossWorldRipples()).toEqual([]);
 
     // Step 1: Ordinary quiet local turn -> 0 impact calls (0 extra ordinary-turn cost!)
@@ -1487,7 +1487,7 @@ describe('M27 CanonEngine 4-world full lifecycle, atomic rollback, vector-recall
 
     const { engine, host, model } = makeEngine();
     await engine.bind(woven.packText!, { startTick: tick(2, 8, 0), mode: 'new', convergence: woven.config! });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     // Turn 1: World A global cataclysm at 09:00, scene_end 10:00 (only +2h from startTick, < 12h auto delta)
     model.draft('青穹港遭遇天崩地裂与界域崩塌，全城停摆。[AUTO_CAT_1]');
@@ -1807,7 +1807,7 @@ describe('M27 CanonEngine 4-world full lifecycle, atomic rollback, vector-recall
     const runSolo = async () => {
       const { engine, host, model } = makeEngine();
       await engine.bind(soloPackText, { startTick: tick(1, 8, 0), mode: 'new' });
-      await engine.reconcile('init');
+      await engine.reconcile('init', { allowModel: true });
       expect(engine.crossWorldRipples()).toEqual([]);
       expect(engine.worldScheduleAt().isMultiWorld).toBe(false);
 

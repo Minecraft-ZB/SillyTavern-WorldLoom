@@ -1,3 +1,4 @@
+import {feeReport,type ServerFees} from './server-fees';
 import {newId,sha256} from '../../core';
 import {ctx} from './st';
 import {routeInfo,type Channel} from './atlas-channel';
@@ -22,7 +23,7 @@ export const jobPanel=`<div id="at-job" class="at-group">
   <small id="at-job-warning" role="alert" hidden></small>
   <button data-job="status" data-hint="从服务器读取本卡最近一轮任务，不会向模型发送请求。">查看服务器进度</button>
 </div>`;
-const phases:Record<string,string>={running:'运行中',pausing:'暂停中',paused:'已暂停',cancelling:'结束中',cancelled:'已结束',limited:'已达保护线',done:'本轮完成',failed:'未完成'};
+export const phases:Record<string,string>={running:'运行中',pausing:'暂停中',paused:'已暂停',cancelling:'结束中',cancelled:'已结束',limited:'已达保护线',done:'本轮完成',failed:'未完成'};
 const names:Record<string,string>={line:'原作编排',scout:'粗读',extract:'提取',check:'补查',review:'终审'};
 const errors:Record<string,string>={
   stale:'另一台设备的设置或进度已变化，请刷新进度后重新核对。',
@@ -45,13 +46,38 @@ export function jobRoute(id:string,ch:Channel){
 type Job={
   id:string;epoch:number;title:string;phase:string;kind:string;done:number;total:number;failed:number;
   extracted:number;checks:number;reviewed:number;calls:number;limit:number;spent:number;unknown:number;models:string[];
+  fees?:ServerFees;
   peak?:number;peaks?:Record<string,number>;dispatched?:Record<string,number>;refresh?:number;replaced?:number;
   retries?:number;rateLimited?:number;fixedItems?:number;unresolvedItems?:number;
   input:number;output:number;message:string;errors:string[];updated:number;
   active:Record<string,{group:string;model:string;stage:string;at:number}>;
 };
 type PendingEntry=string|{key?:string;kind?:string;id?:string;at?:number;updated?:number;time?:number};
-type Result={job?:Job;pending?:PendingEntry[];rev:string};
+export type JobResult={job?:Job;pending?:PendingEntry[];rev:string};
+type Result=JobResult;
+// This endpoint is also used by the task drawer. It never creates a job
+// unless the original workshop explicitly sends a start plan.
+async function jobPost(space:string,action:string,extra:object){
+  const response=await fetch('/api/plugins/canon-memory/jobs',{method:'POST',headers:ctx().getRequestHeaders(),credentials:'same-origin',
+    cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000),body:JSON.stringify({space,action,...extra})});
+  return {response,data:await response.json().catch(()=>undefined)};
+}
+export type JobAction='pause'|'resume'|'cancel';
+export async function checkJob(space:string,valid:()=>boolean,command?:{action:JobAction;seen:Result}):Promise<Result>{
+  async function send(action:string,extra:object={}){
+    if(!space||!valid())throw Error('stale');
+    const {response,data}=await jobPost(space,action,extra);
+    if(!valid()||!response.ok||data?.version!==1)throw Error('offline');
+    return data as Result;
+  }
+  const current=await send('status');
+  if(!command)return current;
+  const {action,seen}=command,j=current.job,old=seen.job;
+  if(!old||!j||!j.id||!Number.isSafeInteger(j.epoch)||j.id!==old.id||j.epoch!==old.epoch||j.phase!==old.phase
+    ||!(action==='pause'?j.phase==='running':action==='resume'?j.phase==='paused':['paused','running','pausing'].includes(j.phase))
+    ||action==='resume'&&(!Array.isArray(current.pending)||JSON.stringify(seen.pending)!==JSON.stringify(current.pending)))throw Error('stale');
+  return send(action,{id:j.id,epoch:j.epoch,...(action==='resume'?{confirm:current.pending}:{})});
+}
 type Ask=(title:string,description:string,label:string,fn:()=>unknown)=>void;
 export function background(dialog:HTMLDialogElement,owner:string,space:string,valid:()=>boolean,ask:Ask){
   const root=dialog.querySelector<HTMLElement>('#at-job')!;
@@ -86,7 +112,7 @@ export function background(dialog:HTMLDialogElement,owner:string,space:string,va
       ...Object.entries(j.dispatched||{}).map(([stage,n])=>names[stage]+' · 已派发 '+n+' 次 · 同时处理最多 '+
         Math.max(j.peaks?.[stage]||0,active.filter(([,a])=>a.stage===stage).length)+' 次'),
       ...(j.retries!=null?['接口限流 '+(j.rateLimited||0)+' 次 · 重试 '+j.retries+' 次']:[]),
-      '已报输入 '+j.input+' · 输出 '+j.output+' Token','已知或估算 $'+j.spent.toFixed(5)+(j.unknown?' · '+j.unknown+' 次无报价':''),
+      '已报输入 '+j.input+' · 输出 '+j.output+' Token',...feeReport(j).lines,
       ...active.map(([n,a])=>'#'+n+' '+names[a.stage]+' · '+a.model+' · '+a.group+' · '+Math.max(0,Math.floor((Date.now()-a.at)/1000))+' 秒'),
       ...j.errors].join('\n');
     button('pause').hidden=j.phase!=='running';
@@ -98,9 +124,7 @@ export function background(dialog:HTMLDialogElement,owner:string,space:string,va
     clearTimeout(timer);const current=++seq;
     let data:any,response;
     try{
-      response=await fetch('/api/plugins/canon-memory/jobs',{method:'POST',headers:ctx().getRequestHeaders(),credentials:'same-origin',
-        cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000),body:JSON.stringify({space,action,...extra})});
-      try{data=await response.json();}catch{data=undefined;}
+      ({data,response}=await jobPost(space,action,extra));
       if(!response.ok||data?.version!==1)throw Error();
       if(valid()&&current===seq)show(data);
       return data as Result;

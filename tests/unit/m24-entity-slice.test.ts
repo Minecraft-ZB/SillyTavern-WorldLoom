@@ -595,7 +595,7 @@ describe('M24 CanonEngine integration, territoryIds, sampleEntityTrack & determi
     const rawPack = makeM24Pack();
     const { model, host, engine } = makeEngine();
     await engine.bind(JSON.stringify(rawPack), { startTick: tick(0, 8), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     // Advance one turn so we have a committed GM reply floor to anchor against
     model.draft('The council meets at the harbor.');
     model.on('evaluate', null, {

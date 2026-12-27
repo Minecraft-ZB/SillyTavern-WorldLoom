@@ -1,13 +1,16 @@
+import {auxiliaryMessages,presetIdentity,routeIdentity} from './auxiliary-preset';
+import {localAccount,localCampaignScopeKey} from './campaign-scope';
 import {narrativeIdentity} from './story';
 import {panelStore} from './panel-preferences';
 import { observePrompt } from './prompt-samples';
 import { hasPromptEvidence } from './prompt-evidence';
 import { assetRows, sha256, type CanonEngine, type CampaignData } from '../../core';
+import { chatWriteKey } from './chat-write';
 import { ctx, gen, costOf, deepseekCost, type StHost } from './st';
 import { accountSettings } from './settings';
 import { normalizeVectorSettings, readEmbedApiKey } from './vector-config';
 import { getLastVectorTelemetry, runCollabSemanticLookup, subscribeVectorTelemetry } from './vector-recall';
-import { abortable, binding, flashCredentialLabel, parallel, planLanes, recallMessages, termsFor, verifyIndex, laneKey, laneName, shortlist, QUESTION_MS, type LiveInput, type Run, type Lane, type Row } from './live-recall';
+import { abortable, binding, flashCredentialLabel, parallel, planLanes, termsFor, verifyIndex, laneKey, laneName, shortlist, QUESTION_MS, type LiveInput, type Run, type Lane, type Row } from './live-recall';
 import {symbol} from './symbol';
 import { MonitorCenter } from './monitor-ui';
 import type { Recording } from './monitor-model';
@@ -121,23 +124,36 @@ export function checkpointScope(host:StHost,name=host.chatId()){
   return dir&&sha256(JSON.stringify(dir))!==character?sha256(JSON.stringify([dir,scope])):scope;
 }
 /** Called before the engine replaces a copied chat's branch identity. The parent is never edited. */
+// The server index keeps its original wire key. Local history, monitor and
+// device preferences have an independent lifetime, including on non-SQL hosts.
+export function localMemoryScope(host:StHost):string {
+  const c=host?.getCampaign?.(), name=host?.chatId?.();
+  if (!c?.enabled || !name || c.chatId!==name || host.isGroup?.()) return '';
+  const context=ctx(), avatar=context?.characters?.[context.characterId]?.avatar;
+  const account=localAccount(context) || accountSpace;
+  const key=localCampaignScopeKey(account,avatar,c);
+  if (key) return sha256(JSON.stringify([key,c.worldProfileId || 'default']));
+  // Single-family builds from before account identities were supported.
+  return liveBuild && (!account || !avatar) ? checkpointScope(host) : '';
+}
 export function prepareCheckpoint(host:StHost){
   const c=host.getCampaign(),chat=host.chatId();
-  if(!c?.enabled)return null;
-  if(!chat||!matches(host))return c.sessionId;
-  const root=rootOf(c);
-  if(root&&c.chatId!==chat)c.checkpointRoot=root;
-  // Stable across the first save of a copy, distinct even if two tabs open it simultaneously.
-  return sha256(JSON.stringify([folder(),chat.replace(/\.jsonl$/i,''),c.sessionId]));
+  if (!chat || host.isGroup()) return null;
+  if (c?.enabled && matches(host)) {
+    const root=rootOf(c);
+    if(root&&c.chatId!==chat)c.checkpointRoot=root;
+  }
+  return chatWriteKey(host.captureTarget?.() ?? {chatId:chat, chName:folder()});
 }
 let enabled = true;
 let connection='';
 let maxCalls:2|4=2;
 let recallPrefs:ReturnType<typeof panelStore>|undefined,recallScope='';
 function restoreRecall(scope:string,host:StHost){
-  if(!scope||scope===recallScope&&recallPrefs?.sameOwner())return;
-  recallScope=scope;
-  recallPrefs=panelStore('recall.'+scope);
+  const owner=localMemoryScope(host);
+  if(!scope||!owner||owner===recallScope&&recallPrefs?.sameOwner())return;
+  recallScope=owner;
+  recallPrefs=panelStore('recall.'+owner);
   const p=recallPrefs.read();
   const legacy=!!liveBuild&&(scope===liveBuild||!!rootOf(host.getCampaign()!));
   enabled=typeof p?.enabled==='boolean'?p.enabled:legacy;
@@ -246,7 +262,7 @@ function readVectorSettings() {
   const es = ctx()?.extensionSettings;
   return normalizeVectorSettings(es ? accountSettings(es).vectorRecall : undefined);
 }
-let activePlan: {operation:string; plan:NonNullable<ReturnType<NonNullable<StHost['historyPlan']>>>}|undefined;
+let activePlan: {operation:string; owner:string; plan:NonNullable<ReturnType<NonNullable<StHost['historyPlan']>>>}|undefined;
 let dbStatus='等待核对本局索引';
 function renderDbStatus(): string {
   const modeLabel = formatDbModeLabel(serverDbMode);
@@ -264,12 +280,16 @@ let generation=0;
 let center:MonitorCenter|undefined;
 let centerScope='';
 let syncing:string|undefined;
+function monitorScope(host:StHost) {
+  const owner=localMemoryScope(host);
+  return owner && host.getCampaign()?.uiPreferences?.spoilers ? sha256('monitor-full:'+owner) : owner;
+}
 export function monitorCenter(host:StHost){
-  const scope=checkpointScope(host);
+  const scope=monitorScope(host);
   if(!scope)return undefined;
-  restoreRecall(scope,host);
+  if (matches(host)) restoreRecall(checkpointScope(host),host);
   if(centerScope!==scope){center?.disconnect();center=undefined;centerScope=scope;}
-  return center??=new MonitorCenter(scope,()=>renderDbStatus());
+  return center??=new MonitorCenter(scope,()=>matches(host)?(host.getCampaign()?.uiPreferences?.spoilers?renderDbStatus():'本局记忆服务 · 盲玩隐藏检索详情'):'当前聊天独立记录，未连接记忆服务',undefined,host.getCampaign()?.uiPreferences?.spoilers!==true);
 }
 export function sourceMoved(){
   unsynced=undefined;
@@ -354,7 +374,7 @@ export function leaveCheckpoint() {
 async function lookup(host:StHost,terms:string[],parent?:AbortSignal,readIds:string[]=[]) {
   const c=host.getCampaign();
   if(!matches(host)||!c||c.pendingTransaction||parent?.aborted)throw Error('stale');
-  const rev=c.revision, sequence=generation;
+  const rev=c.revision, sequence=generation, owner=localMemoryScope(host);
   const ac=new AbortController();
   const timer=setTimeout(()=>ac.abort(),4000);
   const abort=()=>ac.abort();
@@ -362,7 +382,7 @@ async function lookup(host:StHost,terms:string[],parent?:AbortSignal,readIds:str
   try{
     const scope=checkpointScope(host),file=host.chatId()!.replace(/\.jsonl$/i,'')+'.jsonl';
     const data=await abortable(ac.signal,()=>post('plugins/canon-memory/search',ac.signal,{terms,scope,file,character:folder()||undefined,readIds,assetRules}));
-    if(checkpointScope(host)!==scope||host.getCampaign()!==c||sequence!==generation||c.revision!==rev||c.pendingTransaction||ac.signal.aborted)throw Error('stale');
+    if(localMemoryScope(host)!==owner||checkpointScope(host)!==scope||host.getCampaign()!==c||sequence!==generation||c.revision!==rev||c.pendingTransaction||ac.signal.aborted)throw Error('stale');
     const db=verifyIndex(data,scope,rev,c.ledgerRecords,terms);
     if(readIds.length&&(!Array.isArray(data.evidence)||readIds.length!==data.evidence.length||
       !readIds.every(id=>data.evidence.includes(id)&&db.indexed.has(id))))throw Error('stale');
@@ -465,7 +485,7 @@ export async function post(path:string, signal:AbortSignal, body?:unknown,rawToo
 }
 
 async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run['mode']) {
-  if (!matches(host)||input.signal.aborted)return '';
+  if (!matches(host)||!localMemoryScope(host)||input.signal.aborted)return '';
   restoreRecall(checkpointScope(host),host);
   const available=enabled&&host.getCampaign()?.workshopPanel?.autoRecall!==false;
   if(!input.query.trim()||(mode==='live'&&!available)){
@@ -478,7 +498,7 @@ async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run
   const ac = inflight = new AbortController();
   const cancel = () => ac.abort();
   const timer = setTimeout(cancel,QUESTION_MS);
-  const epoch=generation,limit=maxCalls,scope=checkpointScope(host);
+  const epoch=generation,limit=maxCalls,scope=checkpointScope(host),view=engine.getBindingEpoch?.(),owner=localMemoryScope(host);
   input.signal.addEventListener('abort', cancel, {once:true});
   const c = host.getCampaign()!;
   const record=mode==='probe'?manual(host,'probe'):center?.current?.entry.id===input.operationId?center.current:undefined;
@@ -487,7 +507,15 @@ async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run
   try {
     paint?.();
     const snapshot = fingerprint();
-    const valid = () => !ac.signal.aborted && epoch===generation && scope===checkpointScope(host) && matches(host) && host.getCampaign()===c &&
+    const selectedConnection=connection,spoilers=c.uiPreferences?.spoilers===true;
+    const recallConfig=()=>{
+      const context=ctx(),cfg=context.extensionSettings?.canonEngine;
+      const target=isProfileConnection(connection)?connection:'flash';
+      return [connection,routeIdentity(target,'recall',context),presetIdentity(cfg,'Recall',!spoilers)].join('|');
+    };
+    const initialConfig=recallConfig();
+    const valid = () => !ac.signal.aborted && view===engine.getBindingEpoch?.() && owner===localMemoryScope(host) && epoch===generation && scope===checkpointScope(host) && matches(host) && host.getCampaign()===c &&
+      (c.uiPreferences?.spoilers===true)===spoilers && recallConfig()===initialConfig &&
       c.revision===run.revision && fingerprint()===snapshot && (mode==='live'||engine.current?.index===input.index);
     run.phase='核对数据库';
     pending=record?.begin('terms');
@@ -534,11 +562,9 @@ async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run
     if(semanticResult) run.vectorNote = semanticResult.telemetry.summary;
     if(!db)dbStatus='数据库暂未对齐 · 自动保留原上下文';
     pending=record?.begin('select');
-    const spoilers=host.getCampaign()?.uiPreferences?.spoilers===true;
     const lanes = planLanes(input.index,input.query,input.scene,input.player,db,engine.livingWorldRecallInput?.(),semanticResult?.hints);
     record?.showLocally('select',titles(lanes,spoilers));
     pending?.('ok',candidates(lanes));
-    const selectedConnection = connection;
     const usingProfile = isProfileConnection(selectedConnection);
     run.viaProfile = usingProfile;
     run.phase = usingProfile ? '核对酒馆连接配置' : '查找协作专用密钥';
@@ -582,14 +608,14 @@ async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run
     if (!valid()) throw Error('stale');
     run.phase = '正在并行检索';
     paint?.();
-    let activeLane: Lane | undefined;
+    const prepare=(body:Parameters<Parameters<typeof parallel>[5]>[0])=>{
+      if(!valid())throw Error('stale');
+      const messages=auxiliaryMessages(ctx()?.extensionSettings?.canonEngine,'Recall',body.messages,!spoilers);
+      observePrompt('recall',messages);
+      return messages;
+    };
     const sendProfile = async (body: Parameters<Parameters<typeof parallel>[5]>[0], signal: AbortSignal) => {
-      const lane = activeLane;
-      activeLane = undefined;
-      const msgs = lane
-        ? recallMessages(lane, input.query, !!db && !lane.actor, policy)
-        : body.messages;
-      observePrompt('recall', msgs);
+      const msgs=prepare(body);
       if (!profileSvc) throw Error('连接失败');
       let data: unknown;
       try {
@@ -629,9 +655,9 @@ async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run
       };
     };
     const sendDeepSeek = async (body: Parameters<Parameters<typeof parallel>[5]>[0], signal: AbortSignal) => {
-      observePrompt('recall', body.messages);
+      const messages=prepare(body);
       const started = new Date();
-      const data = await post('backends/chat-completions/generate', signal, body);
+      const data = await post('backends/chat-completions/generate', signal, {...body,messages});
       const quote = costOf(data).usd;
       const usd = quote ?? deepseekCost(data.model || body.model, data.usage, started) ?? undefined;
       return { ...data, usd, estimated: quote == null && usd != null };
@@ -639,7 +665,6 @@ async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run
     await parallel(run, lanes, input.query, secretId, ac.signal,
       usingProfile ? sendProfile : sendDeepSeek,
       lane => {
-        activeLane = lane;
         const key=laneKey(lane);
         const done=record?.begin(key);
         const used=lane.rows.length?record?.request(key, usingProfile ? profileLabel : 'deepseek-flash'):undefined;
@@ -666,7 +691,7 @@ async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run
       for(const e of newest)keep.add(e.occurrenceId);
       run.savings=new Map();
       record?.add('protect','ok','保留近期、明确提及、重要约定、知情限制及候选事件。优先保留 '+keep.size+' 项，继续核对因果和时限。');
-      activePlan={operation:input.operationId,plan:{indexed:db.indexed,keep,excerpts:run.excerpts,report:sample=>{
+      activePlan={operation:input.operationId,owner,plan:{indexed:db.indexed,keep,excerpts:run.excerpts,report:sample=>{
         run.savings?.set(sample.review?'审核':'正文',sample);
         record?.add(sample.review?'review_reduce':'reduce','ok',sample.before+' → '+sample.after+' 字符 · 节省 '+(sample.before-sample.after)+' 字符 · 精简 '+sample.folded+'/'+sample.total+' 组，其中 '+sample.linked+' 条与补充检索共用原文 · 重复规则减少 '+sample.dedup+' 字符');
         paint?.();
@@ -691,7 +716,7 @@ async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run
 
 export function isCollabRecallActive(host:StHost):boolean {
   const scope=checkpointScope(host);
-  if(!scope)return false;
+  if(!scope||!localMemoryScope(host))return false;
   restoreRecall(scope,host);
   return enabled&&host.getCampaign()?.workshopPanel?.autoRecall!==false;
 }
@@ -700,12 +725,11 @@ export function runCollabRecall(host:StHost,engine:CanonEngine,input:LiveInput):
 }
 
 export function installCheckpoint(host:StHost,engine:CanonEngine) {
-  if (!memoryBinding()) return;
   boundHost=host;
   if(serverVerify)attachVerify(host);
   host.observeSave=attempt=>{
     const rec=center?.current;
-    if(!rec||rec.entry.ended||!matches(host)||['local','probe'].includes(rec.entry.op))return;
+    if(!rec||rec.entry.ended||centerScope!==monitorScope(host)||['local','probe'].includes(rec.entry.op))return;
     return rec.begin('verify_save',attempt);
   };
   host.monitor=start=>{
@@ -729,15 +753,17 @@ export function installCheckpoint(host:StHost,engine:CanonEngine) {
   };
   gen.observeCall=(key,model)=>{
     const rec=center?.current;
-    if(!rec||rec.entry.ended||!matches(host))return;
+    if(!rec||rec.entry.ended||centerScope!==monitorScope(host))return;
     return rec.request(key==='draft'&&rec.entry.steps.some(s=>s.key==='repair'&&s.state==='pending')?'repair':key,model);
   };
-  gen.observeRetry=(task,backup,detail)=>{
-    if(center?.current&&!center.current.entry.ended&&matches(host))
-      center.current.add(backup?'backup':'empty_retry',backup?'fallback':'retry',task+' · '+detail);
+  gen.observeRetry=(task,backup,detail,kind)=>{
+    if(center?.current&&!center.current.entry.ended&&centerScope===monitorScope(host))
+      center.current.add(backup?'backup':kind??'empty_retry',
+        backup?'fallback':'retry',task+' · '+detail);
   };
+  if (!memoryBinding()) return;
   host.recallForTurn = input => runCollabRecall(host,engine,input);
-  host.historyPlan=op=>enabled && matches(host) && activePlan?.operation===op?activePlan.plan:undefined;
+  host.historyPlan=op=>enabled && matches(host) && activePlan?.operation===op && activePlan.owner===localMemoryScope(host)?activePlan.plan:undefined;
   engine.onChange(()=>scheduleSync(host,engine));
   gen.checkRecall = messages => {
     if(!matches(host))return;
@@ -840,7 +866,7 @@ export function showRecall(host:StHost,engine:CanonEngine) {
   const vecConfig=box.querySelector<HTMLButtonElement>('[data-rc="vector-config"]')!;
   const limit=box.querySelector<HTMLSelectElement>('select[aria-label="每轮专项调用上限"]')!;
   function persist(){
-    if(scope!==checkpointScope(host)||recallScope!==scope)return;
+    if(scope!==checkpointScope(host)||recallScope!==localMemoryScope(host))return;
     const warning=box.querySelector<HTMLElement>('[data-prefs]')!;
     warning.hidden=!!recallPrefs?.write({enabled,maxCalls,connection});
     warning.textContent=warning.hidden?'':'设置仅本次生效，浏览器未能保存。';
@@ -991,13 +1017,14 @@ export function showRecall(host:StHost,engine:CanonEngine) {
       p.textContent=text;results.append(p);
     };
     const run=latest;
+    const full=host.getCampaign()?.uiPreferences?.spoilers===true;
     const status=box.querySelector<HTMLElement>('.ce-recall-state')!;
-    status.textContent=renderDbStatus();
+    status.textContent=full||!dbStatus.startsWith('索引待同步')?renderDbStatus():'索引待同步 · 已隐藏原始详情';
     status.dataset.aligned=syncedRevision===host.getCampaign()?.revision?'yes':'no';
     const vecStatus=box.querySelector<HTMLElement>('[data-rc-vector-status]');
     if(vecStatus){
       const vs=readVectorSettings();
-      const lastVec=getLastVectorTelemetry();
+      const lastVec=full?getLastVectorTelemetry():null;
       vecStatus.textContent=!vs.enabled
         ?'未开启（默认关闭 · 可与记忆协作并行 RRF 融合）'
         :lastVec
@@ -1006,21 +1033,21 @@ export function showRecall(host:StHost,engine:CanonEngine) {
     }
     if(blocked)line('本局已在 AI 工作台关闭自动检索。可在工作台的「设置」中重新允许。');
     if (!run) {line(!engine.current?'等待本局记忆加载':engine.isBusy()?'请等当前回合结束':'本页还没有模型检索记录');return;}
-    line((run.mode==='probe'?'试跑':'剧情回合')+' · '+(run.error||run.phase),'color:var(--ce-accent);font-weight:bold');
+    line((run.mode==='probe'?'试跑':'剧情回合')+' · '+(run.error?(full?run.error:'检索未完成'):run.phase),'color:var(--ce-accent);font-weight:bold');
     if(run.database)line(run.database);
-    if(run.vectorNote)line(run.vectorNote);
+    if(full&&run.vectorNote)line(run.vectorNote);
     for(const [role,m] of run.savings||[]){
       line(role+'基础记忆包 '+m.before+' → '+m.after+' 字符 · 节省 '+(m.before-m.after)+' 字符 · 精简 '+m.folded+'/'+m.total+' 组'+(m.linked?' · '+m.linked+' 条与补充检索共用原文':'')+(m.dedup?' · 规则去重 '+m.dedup+' 字符':''));
     }
     if(run.cap)line('已发 '+run.calls+' / '+run.cap+' 次 · 检索 '+seconds(run.elapsed)+' · 并行重叠 '+seconds(run.overlap));
-    if(run.deferred?.length)line('预算内未派发 · '+run.deferred.join('、'),'color:var(--ce-caution)');
-    if(run.follow)line(run.follow,'color:var(--ce-good)');
-    for(const parent of run.parents||[])line('↳ '+parent.title);
+    if(full&&run.deferred?.length)line('预算内未派发 · '+run.deferred.join('、'),'color:var(--ce-caution)');
+    if(full&&run.follow)line(run.follow,'color:var(--ce-good)');
+    if(full)for(const parent of run.parents||[])line('↳ '+parent.title);
     for(const l of run.lanes) {
-      const label=laneName(l);
+      const label=full?laneName(l):l.role==='world'?'本局事件':'人物记忆';
       if(l.skipped||!l.ended&&inflight){line(label+' · '+(l.skipped||'正在检索'));continue;}
       if(!l.candidates){line((l.role==='world'?'本局事件':'人物记忆')+' · 无足够相关的记录，未调用');continue;}
-      line(label+' · '+(l.error||('选中 '+l.selected.length+' / '+l.candidates)),'margin-top:10px;border-top:1px solid var(--ce-line);padding-top:10px;font-weight:bold');
+      line(label+' · '+((l.error&&!full?'检索未完成':l.error)||('选中 '+l.selected.length+' / '+l.candidates)),'margin-top:10px;border-top:1px solid var(--ce-line);padding-top:10px;font-weight:bold');
       const modelDisplay=l.model||(run.viaProfile?run.profileLabel:'deepseek-flash');
       const tokenDisplay=l.input==null&&l.output==null
         ?'用量未返回'
@@ -1030,7 +1057,7 @@ export function showRecall(host:StHost,engine:CanonEngine) {
         :(l.estimated?'估算 ':'')+'$'+l.usd.toFixed(6);
       line([modelDisplay,seconds(l.ended-l.started),tokenDisplay,costDisplay].filter(Boolean).join(' · '),'font-size:12px;color:var(--ce-muted)');
       const spoilers=host.getCampaign()?.uiPreferences?.spoilers===true;
-      for (const r of l.selected) line('• '+maskRecallTitle(r,spoilers)+'  ·  '+r.cue);
+      if(full)for (const r of l.selected) line('• '+maskRecallTitle(r,spoilers)+'  ·  '+r.cue);
     }
     if (run.mode==='live' && !inflight) line(run.delivered?'已在正文请求中核对到补充记忆':run.note?'尚未确认正文请求包含补充记忆':'本轮没有额外追加记忆','color:var(--ce-good)');
   };

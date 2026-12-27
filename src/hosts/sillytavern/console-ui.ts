@@ -8,7 +8,10 @@
 // - Features gated on unfinished M30.1b / M30.1c / M30.3 / M30.4 are explicitly marked read-only/deferred (zero fake buttons)
 // - Zero browser storage (`localStorage` / `indexedDB`) and zero continuous background timers.
 
+import { blindPack, maintenance, packAdvice } from './maintenance';
+import { openingChecks, recommendOpening, type OpeningAction, type OpeningSurvey } from './opening';
 import {
+  entityDirectory,
   LIVING_WORLD_MODES,
   NARRATIVE_PACINGS,
   formatTick,
@@ -25,8 +28,11 @@ import {
 } from '../../core';
 import type { LibraryEntry } from './library';
 import { normalizeLivingMode, type LivingMode } from './living-impulse';
+import { modelIssue } from './model-issues';
+import { offlineNow, recoveryNotice } from './recovery-view';
+import { localSettingsHtml, saveLocalControl } from './local-settings-ui';
 import type { StSettings } from './settings';
-import type { StHost } from './st';
+import { confirmGreetingChange, type StHost } from './st';
 import { taskPresetSummary } from './task-preset-ui';
 import { getVectorPreset, normalizeVectorSettings } from './vector-config';
 
@@ -50,6 +56,10 @@ export interface UnifiedConsoleDeps {
   characterDisplayName: () => string;
   activeWorldProfileSummary: () => { hasCard: boolean; name: string; isCustom: boolean; count: number };
   listPackLibrary: () => LibraryEntry[];
+  openingSurvey?: () => {facts: OpeningSurvey; reuseHash?: string; previousHash?: string};
+  checkMountedBooks?: () => Promise<boolean>;
+  materialLabels?:()=>((hash:string)=>string);
+  reviewMaterial?:(hash:string,back:()=>void)=>Promise<void>;
   profileSelectOptions: (selectedId: string) => { html: string; validIds: Set<string> };
   overviewEnabled: () => boolean;
   toggleOverview: () => void;
@@ -67,16 +77,20 @@ export interface UnifiedConsoleDeps {
   openLeap: (tab: 'future' | 'rewind' | 'loop') => void;
   openOriginalOrder: () => void;
   openPlayerIdentity: () => void;
-  openAtlas: () => void;
+  openAtlas: (compare?:boolean) => void;
   openStudio: () => void;
   openConvergence: () => void;
   openLoreManager: () => void;
   openCardBridge: () => void;
-  openWorldProfiles: () => void;
-  openChatOnlyBind: () => void;
+  openWorldProfiles: (onReturn?: () => void) => void;
+  openChatOnlyBind: (onReturn?: () => void) => void;
   openGuide: () => void;
   openCheckup: () => void;
+  openingTip?:()=>string;
+  dismissOpeningTip?:()=>void;
   openMonitor: () => void;
+  openTasks?:()=>void;
+  taskAttention?:()=>boolean;
   openDiagnosticReport: () => void;
   openMemoryRecall: () => void;
   openVectorRecall: () => void;
@@ -84,13 +98,13 @@ export interface UnifiedConsoleDeps {
   openPromptsCenter: () => void;
   openLegacyFullSettings: () => void;
   // Pinned & verified save-safety operations
-  triggerFilePicker: (mode: 'enable' | 'import' | 'update') => void;
-  runLibraryPackAction: (index: number, mode: 'lib-enable' | 'lib-update' | 'lib-view' | 'lib-del') => Promise<void>;
-  runPauseResume: () => Promise<void>;
-  openBackupExport: () => void;
-  openUnsavedEmergency: () => void;
-  openRescueWizard: () => void;
-  openRollbackModal: () => void;
+  triggerFilePicker: (mode: 'enable' | 'import' | 'update', onReturn?: () => void) => void;
+  runLibraryPackAction: (index: number, mode: 'lib-enable' | 'lib-update' | 'lib-view' | 'lib-del', expectedHash?: string, onReturn?: () => void, usePrevious?:boolean) => Promise<void>;
+  runPauseResume: (onReturn?: () => void) => Promise<void>;
+  openBackupExport: (onReturn?: () => void) => void;
+  openUnsavedEmergency: (onReturn?: () => void) => void;
+  openRescueWizard: (onReturn?: () => void) => void;
+  openRollbackModal: (onReturn?: () => void) => void;
   runRecheckPack: () => Promise<void>;
   runManualRebuild: () => Promise<void>;
   runRetryTurn: () => Promise<void>;
@@ -142,10 +156,12 @@ let activeTab: UnifiedConsoleTab = 'play';
 let consoleDeps: UnifiedConsoleDeps | null = null;
 let foldOpenState: Record<string, boolean> = {
   playTuning: false,
-  saveMaint: true,
+  saveMaint: false,
   rescueSixQ: false,
   advSettings: false,
 };
+
+let maintenanceContext = '';
 
 export function initUnifiedConsole(deps: UnifiedConsoleDeps): void {
   consoleDeps = deps;
@@ -231,6 +247,13 @@ export function openUnifiedConsole(tab?: UnifiedConsoleTab): HTMLDialogElement |
       dlg.setAttribute('open', '');
     }
   }
+  if (!consoleDeps.isGroupChat() && !consoleDeps.isNoCharacterChatOpen()) {
+    const opened = dlg;
+    void consoleDeps.checkMountedBooks?.().then(changed => {
+      if (changed && opened.isConnected && opened.open && !opened.querySelector('select:focus, input:focus')
+        && document.getElementById('ce-unified-console') === opened) refreshUnifiedConsoleIfOpen();
+    }).catch(() => {});
+  }
   return dlg;
 }
 
@@ -239,7 +262,9 @@ function buildRescueDescriptor(deps: UnifiedConsoleDeps): RescueDescriptor | nul
   const camp = E.campaign();
   if (!camp) return null;
 
-  const st = E.status;
+  const full=camp.uiPreferences?.spoilers===true;
+  const st = full?E.status:{...E.status,message:''};
+  const reason=full?camp.recoveryState?.reason:'';
   const busy = E.isBusy() || Boolean(st.canCancel) || st.phase === 'reconciling';
   if (busy) return null;
 
@@ -279,58 +304,46 @@ function buildRescueDescriptor(deps: UnifiedConsoleDeps): RescueDescriptor | nul
   }
 
   // 2. Composite / Unsaved / Read-only Lost-Lock protection (Fixes 01-04, 08)
-  if (isUnsaved || !lockOk) {
-    const both = isUnsaved && !lockOk;
-    const reasonText = camp.recoveryState?.reason || st.message || '当前标签页与服务器存档状态尚未同步';
+  const versionConflict = Boolean(deps.host()?.writeConflict?.());
+  const notice = recoveryNotice(isUnsaved, lockOk, versionConflict, !camp.enabled);
+  if (notice) {
     return {
-      severity: 'danger',
-      badgeZh: both ? '复合风险：未保存更改 + 失去写入锁' : isUnsaved ? '存档尚未确认落盘' : '当前标签页为只读模式',
-      titleZh: both
-        ? '本页有尚未确认保存的内容，且另一窗口或设备正在管理本局存档'
-        : isUnsaved
-          ? '刚才的存档写入未能通过服务器读回确认'
-          : '检测到另一浏览器标签页正在占用本局存档（本页只读保护中）',
-      lineWhatZh: `发生了什么：${reasonText.slice(0, 140)}`,
-      lineSafeZh: '会丢进度吗：当前屏幕上的正文仍在，但请勿直接刷新，也切勿点击酒馆原生「保存检查点」（会连带把旧聊天写回覆盖新进度）！',
-      lineActionZh: '现在点哪里：请先点「抢救未保存正文」复制或下载本机应急副本，确认妥善保存后再刷新或重试。',
+      severity: isUnsaved ? 'danger' : 'warn',
+      badgeZh: notice.label,
+      titleZh: '存档需要核对',
+      lineWhatZh: notice.what,
+      lineSafeZh: notice.safety,
+      lineActionZh: notice.next,
       sixQuestions: [
-        both
-          ? '本页既有未确认落盘的内容，同时另一标签页接管了写入锁，属于双设备/双窗口复合冲突。'
-          : isUnsaved
-            ? '保存请求未发出、报错或服务器读回的内容与预期不一致，系统拒绝假报成功。'
-            : '同一存档在多个标签页打开时，仅主标签页拥有写入权，本页已自动转为只读防串档。',
-        '不会产生任何模型费用；只要在刷新前先导出应急副本或复制正文，你刚写的回复就不会丢失。',
-        '为防止旧页面覆盖另一端的新进度，所有会改写当前聊天文件的按钮已暂时锁定。酒馆原生的「保存检查点」会顺带保存原聊天，因此冲突时绝对不能点它。',
-        '点击「抢救未保存正文（本机优先 · 0 默认上传）」，把当前草稿与最新楼层保存到本机或剪贴板。',
-        lockOk && isUnsaved
-          ? '如果你确认只有这一台设备在玩、只是刚才网络抖动，保住正文后可点击「重新尝试保存或重试」。'
-          : '保住正文后，切回拥有写入权的主标签页继续游玩，或勾选已保存确认后安全刷新本页。',
-        '应急弹窗确认解锁并刷新/重试成功后，存档状态会显示「已读回确认」，本红色急救卡自动消失。',
+        isUnsaved && !lockOk && !versionConflict ? '复合风险：未保存更改 + 失去写入锁。请检查是否有其他页面正在写入。' : notice.what,
+        '尚未核实的进度可能只在本页。保护正文、只补存、核对和另存都不会调用模型。',
+        '为避免覆盖新进度，不要点酒馆的「保存检查点」。暂停期间也请先保护文字。',
+        '点「保护正文与恢复」，复制后粘贴到别处，或下载并打开文件核对。',
+        notice.canSave ? '网络恢复后可以只补存原档。发现服务器有更新时会停止。' : '联网后可只读核对。另存完整聊天需要本页拥有本机写入权。',
+        '请核对最新一条消息。另存成功只代表新聊天已读回，原聊天仍保持原状。',
       ],
       actionsHtml: `
-        <button type="button" class="ce-ucon-btn primary" data-ucon-act="emergency-export">🛟 抢救未保存正文（🟢 本机优先 · 0 默认上传）</button>
-        ${lockOk && isUnsaved ? '<button type="button" class="ce-ucon-btn" data-ucon-act="retry">🔄 重试确认保存</button>' : ''}
-        <button type="button" class="ce-ucon-btn subtle" data-ucon-act="diagnostic">📋 查看诊断报告</button>
+        <button type="button" class="ce-ucon-btn primary" data-ucon-act="emergency-export">保护正文与恢复</button>
+        ${notice.canSave ? '<button type="button" class="ce-ucon-btn" data-ucon-act="save-only">只补存原档（不调用模型）</button>' : ''}
       `,
     };
   }
 
-  // 3. Pack transient network / auth failure (10-state pack classification: never suggest replacing pack!)
   if (packTransient) {
     return {
       severity: 'warn',
       badgeZh: '资料包临时连接故障',
       titleZh: '世界资料包暂时无法读取（网络波动、超时或登录会话过期）',
-      lineWhatZh: `发生了什么：${(st.message || '读取酒馆账号文件区中的资料包时遇到临时网络或登录异常').slice(0, 140)}`,
+      lineWhatZh: `发生了什么：${st.message?.slice(0, 140) || packAdvice(E.packTransientError?.()?.status)}`,
       lineSafeZh: '会丢进度吗：不会！这只是临时读取故障，你的资料库索引与本局存档均已原样保留，绝不会误判成资料包丢失。',
       lineActionZh: '现在点哪里：先确认酒馆服务连接或登录状态恢复正常，再点「重新检查资料包连接」（无需替换资料包）。',
       sixQuestions: [
         '浏览器读取 user/files 中的历史资料包时遇到了离线、超时、网关错误或登录过期页（HTML 登录拦截）。',
-        '0 模型调用、0 数据删改，原有资料包缓存与本局人物关系完好无损。',
+        '0 模型调用、0 数据删改，本局人物关系和资料包的关联记录保留。',
         '临时故障期间禁止替换资料包或解绑，避免在断网时误把正常存档改成别的资料包。',
         '恢复网络或重新登录酒馆后，点击「重新检查资料包连接（0 费用）」。',
-        '若你想先停用插件纯聊天，也可以点击「暂停本局」（暂停操作支持离线安全保存）。',
-        '连接恢复并校验通过后，资料包状态会立即恢复为「已就绪」。',
+        '要先纯聊天，可以在酒馆恢复联网后点「暂停本局」。',
+        '检查通过后可继续操作。已暂停的存档需要自行确认恢复。',
       ],
       actionsHtml: `
         <button type="button" class="ce-ucon-btn primary" data-ucon-act="recheck-pack">🔄 重新检查资料包连接（🟢 0 费用）</button>
@@ -341,12 +354,12 @@ function buildRescueDescriptor(deps: UnifiedConsoleDeps): RescueDescriptor | nul
 
   // 4. Permanent pack missing / corrupted / outdated -> 3-path Rescue Wizard!
   if (packMissing || packOutdated || packAnomaly) {
-    const kindLabel = packOutdated ? '资料包格式版本过旧' : packAnomaly ? '资料包文件损坏或哈希不匹配' : '找不到本局绑定的原资料包文件';
+    const kindLabel = packOutdated ? '资料包格式过旧' : packAnomaly ? E.packContentAnomaly?.()?.status === 'hash_mismatch' ? '资料包内容与原包不同' : '资料包文件损坏' : '找不到本局绑定的原资料包文件';
     return {
       severity: 'warn',
       badgeZh: kindLabel,
       titleZh: `${kindLabel}，需要先接回资料包或安全转换后才能继续推演`,
-      lineWhatZh: `发生了什么：${(E.packOutdated() || st.message || '当前账号文件区中未找到本局绑定的 .canon.json 资料包').slice(0, 150)}`,
+      lineWhatZh: `发生了什么：${(st.message || packAdvice(E.packLoadStatus?.())).slice(0, 150)}`,
       lineSafeZh: '会丢进度吗：本局已记录的世界事件、人物关系、手动设定与随身资产都安全保存在聊天存档里，不会陷入备份死循环。',
       lineActionZh: '现在点哪里：点击「打开抢救与恢复向导」，支持找回原包、核对碰撞后换新版包、或转为纯聊天自由世界（导出的备份会自动切换为残余抢救包）。',
       sixQuestions: [
@@ -368,25 +381,33 @@ function buildRescueDescriptor(deps: UnifiedConsoleDeps): RescueDescriptor | nul
   // 5. Pending historical backfill guard (`pending_backfill`)
   if (isPendingBackfill) {
     const cnt = st.pendingBackfillCount;
+    if (st.historyDivergenceIndex !== undefined) return {
+      severity: 'warn', badgeZh: '历史有变化', titleZh: '已保留原进度，暂停自动补读',
+      lineWhatZh: st.message||'之前的楼层已变动。', lineSafeZh: '中间的记录发生变化，直接跳过可能会改变后续剧情。',
+      lineActionZh: '可以先恢复原文，或备份后确认重建。重建可能调用模型。',
+      sixQuestions: [st.message||'之前的楼层已变动。', '当前没有调用模型。', '只有新增的消息能直接跳过。', '核对出错楼层后再决定是否重建。', '重建可能改变时间、关系和任务。', '建议先导出备份。'],
+      actionsHtml: `<button type="button" class="ce-ucon-btn" data-ucon-act="export">先导出备份</button>
+        <button type="button" class="ce-ucon-btn" data-ucon-act="rebuild">核对改动并重建（可能调用模型）</button>`,
+    };
     return {
       severity: 'warn',
       badgeZh: `待处理差异${typeof cnt === 'number' && cnt > 0 ? ` · ${cnt} 楼` : ''}`,
       titleZh: '检测到尚未解析的历史差异楼层，已自动停在保护态（0 自动扣费）',
-      lineWhatZh: `发生了什么：${(camp.recoveryState?.reason || st.message || '恢复、导入或编辑后存在尚未解析的聊天楼层').slice(0, 150)}`,
+      lineWhatZh: `发生了什么：${(reason || st.message || '恢复、导入或编辑后存在尚未解析的聊天楼层').slice(0, 150)}`,
       lineSafeZh: '会丢进度吗：聊天原文一字未改，系统已拦截后台自动补读，绝不在未获你同意前悄悄调模型扣费。',
-      lineActionZh: '现在点哪里：想 0 费用立刻从当前楼继续玩可点「从最新起跑」；想让引擎补读近期剧情可点「仅补最近 20 楼」或「继续补全」。',
+      lineActionZh: '现在点哪里：想 0 费用立刻从当前楼继续玩可点「从最新起跑」；想让引擎补读近期剧情可点「补读最近几条（可选条数）」或「补读全部待处理消息」。',
       sixQuestions: [
         '当前聊天中有一段新增、修改或导入后的差异消息尚未经过世界织机后台提取。',
         '停在本提示卡期间为 0 模型调用；只有你主动点击橙色补读按钮才会调用分析模型。',
         '为了防止几百楼老存档或暂停期积累的消息在恢复瞬间自动连跑几十次 API，系统强制先交由你拍板。',
-        '若只想接着最新消息往下聊，点「从最新起跑（0 调用）」；若需要近期上下文因果，点「仅补最近 20 楼」。',
-        '注意：对于已运行过很久的存档，选择「从最新起跑」会把未解析楼层标为跳过基线（M30.1b 正在进一步细化老存档局部跳过与精确费用区间展示，建议操作前先导出一次插件备份）。',
+        '若只想接着最新消息往下聊，点「从最新起跑（0 调用）」；若需要近期上下文因果，点「补读最近几条（可选条数）」。',
+        '从最新起跑只跳过新增消息，保留原进度。中途改过正文或换过回复时，请先恢复原文或确认重建。',
         '选定任一方式并保存确认后，状态会回到「已就绪」，即可正常发送下一句回复。',
       ],
       actionsHtml: `
         <button type="button" class="ce-ucon-btn primary" data-ucon-act="adopt-latest">🟢 从最新起跑（0 模型调用）</button>
-        <button type="button" class="ce-ucon-btn" data-ucon-act="adopt-recent">🟠 仅补最近 20 楼</button>
-        <button type="button" class="ce-ucon-btn" data-ucon-act="retry">🟠 继续补全旧楼层</button>
+        <button type="button" class="ce-ucon-btn" data-ucon-act="adopt-recent">🟠 补读最近几条（可选条数）</button>
+        <button type="button" class="ce-ucon-btn" data-ucon-act="retry">🟠 补读全部待处理消息</button>
         <button type="button" class="ce-ucon-btn subtle" data-ucon-act="export">📦 先导出备份</button>
       `,
     };
@@ -398,7 +419,7 @@ function buildRescueDescriptor(deps: UnifiedConsoleDeps): RescueDescriptor | nul
       severity: 'warn',
       badgeZh: '历史消息冲突',
       titleZh: '修改过的旧楼层与后续已记录的剧情因果发生冲突',
-      lineWhatZh: `发生了什么：${(camp.recoveryState?.reason || '某条历史回复与之前确立的事实不一致').slice(0, 150)}`,
+      lineWhatZh: `发生了什么：${(reason || '某条历史回复与之前确立的事实不一致').slice(0, 150)}`,
       lineSafeZh: '会丢进度吗：不会自动删改你的任何聊天消息，当前只是暂停自动推演等你确认以哪边为准。',
       lineActionZh: '现在点哪里：可点击「定位到冲突楼层」查看对应消息，或打开「AI 剧情工作台 / 诊断详情」核对处理。',
       sixQuestions: [
@@ -419,16 +440,37 @@ function buildRescueDescriptor(deps: UnifiedConsoleDeps): RescueDescriptor | nul
 
   // 7. Generic turn / provider error
   if (hasTurnError) {
+    const kind=E.status.errorKind||camp.recoveryState?.errorKind||'';
+    // Blind mode uses only canned descriptions, not the original reason.
+    const failure=['provider_failure','invalid_model_json','cancelled'].includes(kind)
+      ? modelIssue((E.status.phase==='error'?E.status.message:camp.recoveryState?.reason)||camp.recoveryState?.reason)??modelIssue(kind)
+      : undefined;
+    if(failure)return {
+      severity:'warn',badgeZh:'模型请求',titleZh:failure.title,
+      lineWhatZh:'本轮未能按预期完成。',lineSafeZh:'已经发出的请求可能计费。再试会产生新的请求。',
+      lineActionZh:failure.action,
+      sixQuestions:[
+        failure.title+'。可在运行记录核对具体步骤。',
+        '模型报错不代表存档损坏。先核对保存进度和服务商用量。',
+        '缺少可核对的结果时，插件不能把这一步当作已经成功。',
+        failure.action,
+        '若暂时不想再发请求，可先保留当前页面，查看记录。',
+        '核对运行记录中的最终结果，并检查本轮是否保存成功。',
+      ],
+      actionsHtml:`<button type="button" class="ce-ucon-btn primary" data-ucon-act="diagnostic">查看脱敏诊断报告</button>
+        ${E.status.canRetry?'<button type="button" class="ce-ucon-btn" data-ucon-act="retry">重试上一轮（可能计费）</button>':''}
+        <button type="button" class="ce-ucon-btn subtle" data-ucon-act="task-preset">检查后台预设</button>`,
+    };
     const errTitle = labelForError(camp.recoveryState?.errorKind || st.errorKind || '');
     return {
       severity: 'warn',
       badgeZh: errTitle || '运行异常需留意',
       titleZh: `上一轮处理未完成：${errTitle || '请检查模型连接或诊断信息'}`,
-      lineWhatZh: `发生了什么：${(camp.recoveryState?.reason || st.message || '模型请求超时、被拒或返回格式异常').slice(0, 150)}`,
+      lineWhatZh: `发生了什么：${(reason || st.message || '模型请求超时、被拒或返回格式异常').slice(0, 150)}`,
       lineSafeZh: '会丢进度吗：已确认保存的历史回合与账本均完好保留，未通过校验的半截草稿没有污染存档。',
       lineActionZh: '现在点哪里：可点击「查看脱敏诊断报告」核对原因（如连接报错或上下文超限），排除后点「重试本轮」。',
       sixQuestions: [
-        `上一轮在模型调用或校验阶段停止（错误类型：${camp.recoveryState?.errorKind || st.errorKind || '未知'}）。`,
+        full ? `上一轮在模型调用或校验阶段停止（错误类型：${camp.recoveryState?.errorKind || st.errorKind || '未知'}）。` : '上轮分析没有完成，盲玩已隐藏原始报错。',
         '之前已落盘的楼层不受影响；重新点击「重试本轮」会发起新的模型请求。',
         '常见原因包括 API 密钥/令牌过期、模型被拒（可在「设置 → 后台分析前置预设」开启输入防护）或预设过长。',
         '先点「查看脱敏诊断报告」看具体卡在哪一步，再决定是调整连接预设还是直接「重试本轮」。',
@@ -475,6 +517,64 @@ function renderRescueCardHtml(rescue: RescueDescriptor): string {
   </section>`;
 }
 
+function openingCard(deps: UnifiedConsoleDeps) {
+  const E = deps.engine(), s = deps.getSettings(), wp = deps.activeWorldProfileSummary();
+  const lib = deps.listPackLibrary(), info = deps.openingSurvey?.();
+  const story = E.storyMessageSummary();
+  const facts: OpeningSurvey = info?.facts ?? {
+    count:story.count, players:story.userCount, omittedGreeting:false, alternatives:0,
+    greetingMenu:false, worlds:wp.count>0, books:0, structured:false, status:false, bridge:false,
+  };
+  const previous=info?.previousHash ? lib.findIndex(e=>e.hash===info.previousHash) : -1;
+  const idx = info?.reuseHash ? lib.findIndex(e=>e.hash===info.reuseHash) : -1;
+  const pid = s.taskProfileId || '', profiles = deps.profileSelectOptions(pid);
+  const configured = !!pid && profiles.validIds.has(pid);
+  const advice = recommendOpening(facts, {configured,profileChosen:wp.isCustom,reusable:idx>=0});
+  const checks = openingChecks(facts);
+  const blocked = maintenance(E,deps.isWriter(),!!deps.host()?.writeConflict?.()).lock;
+  const actions: Record<Exclude<OpeningAction, 'connection'>, string> = {
+    'chat-only-bind':'只用聊天建档 · 先预览', later:'先回聊天，稍后接入',
+    'world-profiles':'核对世界观档案', atlas:facts.activeJob?'查看已有解析任务':facts.booksChanged?'免费查看变动清单':'查看世界书，先做免费检查', reuse:'预览上次使用的资料包'
+  };
+  const action = (k:keyof typeof actions, main=false) => {
+    const focus = main ? ' primary' : '';
+    const attrs = k==='reuse'
+      ? `data-ucon-lib="lib-enable" data-ucon-lib-idx="${idx}" data-opening-pack="${esc(info?.reuseHash)}"`
+      : `data-ucon-act="${k}"${k==='atlas' && facts.booksChanged && !facts.activeJob?' data-compare-books':''}`;
+    return `<button type="button" class="ce-ucon-btn${focus}" ${attrs}>${actions[k]}</button>`;
+  };
+  const heading = blocked ? '当前只能先查看' : advice.heading;
+  const primary = advice.action === 'connection' || !!blocked ? '' : action(advice.action, true);
+  const options = (['chat-only-bind','later','atlas','world-profiles','reuse'] as const)
+    .filter(k=>(!primary || advice.action!==k) && (k!=='world-profiles' || wp.hasCard)
+      && (k!=='reuse'||idx>=0) && (k!=='later'||facts.greetingMenu||facts.worlds||!!facts.count))
+    .map(k=>action(k)).join('');
+  return `<section class="ce-ucon-card is-emphasis ce-start" data-start-next="${blocked?'blocked':advice.action}">
+    <div class="ce-ucon-card-head"><h3 class="ce-ucon-card-title">${esc(heading)}</h3><span class="ce-ucon-tag is-free">预览免费</span></div>
+    <div class="ce-ucon-muted">${esc(deps.characterDisplayName())} · ${facts.count} 条有效消息 · ${wp.hasCard?esc(wp.name):'默认档案'}</div>
+    <p class="ce-ucon-p">${esc(blocked || advice.reason)}</p>
+    ${!configured ? `<label class="ce-start-connection">后台分析连接 · 全局设置
+      <select class="ce-ucon-select" data-ucon-global-set="taskProfileId" aria-label="选择后台分析连接"${E.isBusy()?' disabled':''}>${profiles.html}</select>
+      <span class="ce-ucon-muted">${pid?'原连接已找不到。':''}不确定时可选跟随当前聊天。选择后会保存设置，没有模型请求。</span></label>` : ''}
+    ${primary}
+    ${previous>=0 && !blocked ? `<button type="button" class="ce-ucon-btn" data-ucon-lib="lib-enable" data-ucon-lib-idx="${previous}" data-opening-old="${esc(info?.previousHash)}">先用旧版开局 · 预览</button>`:''}
+    <div class="ce-start-checks" data-opening-checks>
+      <strong>开局前检查</strong>
+      <div>${facts.books ? '本卡或本聊天挂载 '+facts.books+' 本世界书' : '暂未识别本卡或本聊天的世界书'} · ${configured?'已选分析连接':'尚未选好分析连接'}</div>
+      <div>${facts.count ? '默认不补读旧消息。想保留前情，可在确认前改选读取范围。' : '无需补读。确认建档后再发新消息开始记录。'}</div>
+      ${checks.map(n=>`<div>${esc(n)}</div>`).join('')}
+    </div>
+    <div class="ce-ucon-muted">其他开局方式</div>
+    <div class="ce-ucon-actions">${options}
+      <button type="button" class="ce-ucon-btn" data-ucon-act="enable">选择本地资料包</button>
+      <button type="button" class="ce-ucon-btn" data-ucon-act="import">导入已有备份 / 抢救包</button>
+      ${lib.length && activeTab!=='world'?`<button type="button" class="ce-ucon-btn" data-ucon-switch-tab="world">查看资料库（${lib.length}）</button>`:''}
+    </div>
+    ${lib.length ? '<div class="ce-ucon-muted">资料库可能包含其他卡、其他世界或旧版本，请核对后再选。</div>' : ''}
+    <div class="ce-ucon-muted">现在还没有启用。关闭后可从魔棒 → 世界织机回来。</div>
+  </section>`;
+}
+
 function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor | null): string {
   const E = deps.engine();
   const s = deps.getSettings();
@@ -505,44 +605,12 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
     </section>`;
   }
 
-  if (!camp) {
-    const storyInfo = E.storyMessageSummary();
-    const lib = deps.listPackLibrary();
-    const wp = deps.activeWorldProfileSummary();
-    const hasConn = Boolean(s.taskProfileId);
-    return `
-      ${rescue ? renderRescueCardHtml(rescue) : ''}
-      <section class="ce-ucon-card is-emphasis">
-        <div class="ce-ucon-card-head">
-          <div>
-            <h3 class="ce-ucon-card-title">为当前对话开启世界织机 · ${esc(deps.characterDisplayName())}</h3>
-            <div class="ce-ucon-muted">当前聊天共 ${storyInfo.count} 楼剧情消息${wp.hasCard ? ` · 世界观档案：${esc(wp.name)}` : ''}</div>
-          </div>
-          <span class="ce-ucon-tag ${hasConn ? 'is-free' : 'is-warn'}">${hasConn ? '🟢 分析连接已就绪' : '🟡 待选择分析连接'}</span>
-        </div>
-        <p class="ce-ucon-p">${hasConn
-          ? (storyInfo.count >= 20
-            ? `检测到这是一段已有 ${storyInfo.count} 楼的老存档：开启绑定预览时默认选中「仅从最新楼层起跑（0 历史补读调用）」，绝不会一上来自动重跑旧楼扣费。`
-            : '分析连接已就绪！如果这张卡带有世界书，推荐先点「解析本卡世界书」生成专属资料包；如果是无世界书自由卡，可直接点「只用聊天快速建档（0 解析费）」立刻开玩。')
-          : '第一次使用请先选定一个后台分析模型连接（负责幕后记账与世界演化，不顶替你的正文主模型），选好后即可一键建档开玩。'}</p>
-        <div class="ce-ucon-actions">
-          ${!hasConn ? '<button type="button" class="ce-ucon-btn primary" data-ucon-switch-tab="settings">⚙ 第 1 步：去选后台分析连接（0 费用）</button>' : ''}
-          <button type="button" class="ce-ucon-btn ${hasConn ? 'primary' : ''}" data-ucon-act="atlas">📖 解析本卡世界书开局</button>
-          <button type="button" class="ce-ucon-btn" data-ucon-act="chat-only-bind">⚡ 只用聊天快速建档（🟢 0 解析费）</button>
-          <button type="button" class="ce-ucon-btn" data-ucon-act="enable">📂 选择本地资料包（.json）</button>
-          <button type="button" class="ce-ucon-btn" data-ucon-act="import">📥 导入已有插件备份 / 抢救包</button>
-        </div>
-        ${lib.length > 0 ? `<div class="ce-ucon-note">💡 你的本地资料包库中已有 <b>${lib.length}</b> 份现成历史资料包，也可切到「世界资料」分区一键选用复用（0 解析费）。</div>` : ''}
-        <div class="ce-ucon-preview-note">预览说明：M30.3 智能开局向导（15 种角色卡与存档场景自动推荐流）将在下一阶段接入；当前上方全部开局与导入按钮均已接通正式引擎与安全读回校验。</div>
-      </section>
-    `;
-  }
+  if (!camp) return (rescue ? renderRescueCardHtml(rescue) : '') + openingCard(deps);
 
   // Bound campaign (`camp` exists!)
   const lockOk = deps.isWriter();
   const pendingUnbind = Boolean(E.hasPendingUnbindVerification?.());
-  const isUnsaved = camp.recoveryState?.status === 'unsaved';
-  const packTransient = Boolean(E.packTransientError?.());
+  const care = maintenance(E, lockOk, !!deps.host()?.writeConflict?.());
   const packInfo = E.packInfo();
   const wp = deps.activeWorldProfileSummary();
   const spoilersOn = Boolean(camp.uiPreferences?.spoilers);
@@ -556,21 +624,24 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
   const storySummary = E.storyMessageSummary();
   const examinedFloors = camp.manifest.length;
 
-  // Strictly blind-safe scene location & present characters (only read from `inspector(false)`!)
-  const blindInsp = camp.enabled && E.current ? E.inspector(false) : null;
+  // Resolve names through the same public directory used by the character overview.
   const presentNames: string[] = [];
   let placeLabel = '未记录具体地点（随剧情自动提取）';
-  if (blindInsp && E.current) {
+  if (camp.enabled && E.current) {
+    const idx = E.current.index;
+    const visible = spoilersOn ? null : entityDirectory(idx, false, E.playerProfile?.()?.profile.playerId ?? idx.playerId);
+    const shown = (id: string) => !visible || visible.allowed(id);
     const lastGm = [...E.current.replay.applied].reverse().find((a) => a.interp.role === 'gm' && !a.interp.flashback)?.interp;
     if (lastGm?.places?.length) {
       const resolvedPlaces = lastGm.places
-        .map((pid) => E.current?.index.entityName(pid) || '')
+        .filter(shown).map((pid) => idx.entityName(pid) || '')
         .filter(Boolean);
       if (resolvedPlaces.length) placeLabel = resolvedPlaces.join(' · ');
     }
     if (lastGm?.present?.length) {
       for (const eid of lastGm.present) {
-        const ename = E.current.index.entityName(eid);
+        if (!shown(eid)) continue;
+        const ename = idx.entityName(eid);
         if (ename) presentNames.push(ename);
       }
     }
@@ -586,7 +657,7 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
   const hasPacingOv = Boolean(E.hasPacingOverride?.() ?? (camp.pacing !== undefined));
   const hasLwOv = Boolean(E.hasLivingWorldModeOverride?.() ?? (camp.livingWorldMode !== undefined));
   const hasAnchorOv = Boolean(E.hasHardAnchorPolicyOverride?.() ?? (camp.hardAnchorPolicy !== undefined));
-  const writeControlsDisabled = !lockOk || pendingUnbind || busy;
+  const writeControlsDisabled = !!care.lock;
 
   const statusBadgeHtml = !lockOk
     ? '<span class="ce-ucon-tag is-danger">🔒 只读标签页</span>'
@@ -595,26 +666,34 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
       : rescue
         ? `<span class="ce-ucon-tag ${rescue.severity === 'danger' ? 'is-danger' : 'is-warn'}">⚠️ 需留意处理</span>`
         : busy
-          ? `<span class="ce-ucon-tag">⏳ ${esc(E.status.message || '正在推演中…')}</span>`
+          ? `<span class="ce-ucon-tag">⏳ ${esc((spoilersOn&&E.status.message) || '正在推演中…')}</span>`
           : nsfwOn
             ? '<span class="ce-ucon-tag">🌙 NSFW 免打扰中</span>'
-            : '<span class="ce-ucon-tag is-free">🟢 已启用 · 存档已读回确认</span>';
+            : '<span class="ce-ucon-tag is-free">已启用</span>';
 
-  const rebuildBlocked = writeControlsDisabled || !camp.enabled || isUnsaved || packTransient || Boolean(E.packMissing?.()) || Boolean(E.packOutdated?.()) || Boolean(E.packContentAnomaly?.());
+  const tip=camp.enabled && !rescue && !care.issue && !pendingUnbind ? deps.openingTip?.() : '';
+  const maintenanceKey = JSON.stringify([camp.sessionId, camp.branchId, camp.enabled, care.issue, pendingUnbind]);
+  if (maintenanceKey !== maintenanceContext) {
+    foldOpenState.saveMaint = !camp.enabled || !!care.issue || pendingUnbind;
+    maintenanceContext = maintenanceKey;
+  }
+  const disable = (action: string) => care.reason(action) ? ' disabled' : '';
 
   return `
     ${rescue ? renderRescueCardHtml(rescue) : ''}
+    ${tip?`<div class="ce-first-tip" data-first-tip><span>${esc(tip)}</span>
+      <button type="button" data-ucon-act="checkup">查看</button><button type="button" data-ucon-act="dismiss-opening-tip">忽略</button></div>`:''}
 
     <!-- 1. 本局实时状态总览卡 -->
     <section class="ce-ucon-card">
       <div class="ce-ucon-card-head">
         <div>
-          <h3 class="ce-ucon-card-title">${esc(packInfo?.title || '当前绑定世界')} <small class="ce-ucon-muted">v${esc(camp.packVersion)}</small></h3>
-          <div class="ce-ucon-muted">角色卡：${esc(deps.characterDisplayName())}${wp.hasCard ? ` · 世界观档案：<b>${esc(wp.name)}</b>` : ''}</div>
+          <h3 class="ce-ucon-card-title">${spoilersOn ? esc((packInfo?.title || '当前绑定世界') + ' v' + camp.packVersion) : blindPack(camp.packHash)}</h3>
+          <div class="ce-ucon-muted">角色卡：${esc(deps.characterDisplayName())}${wp.hasCard ? ` · 世界观档案：<b>${spoilersOn ? esc(wp.name) : '当前档案'}</b>` : ''}</div>
         </div>
         <div class="ce-ucon-tags-row">
           ${statusBadgeHtml}
-          <button type="button" class="ce-ucon-tag is-clickable" data-ucon-act="toggle-spoilers" title="盲玩模式默认隐藏未发生主线、暗中盘算与未登场人物剧透">
+          <button type="button" class="ce-ucon-tag is-clickable" data-ucon-act="toggle-spoilers" ${disable('toggle-spoilers')} aria-pressed="${!spoilersOn}" title="盲玩模式默认隐藏未发生主线、暗中盘算与未登场人物剧透">
             ${spoilersOn ? '👁 剧透显示已开（点此回盲玩）' : '🛡 盲玩防剧透保护中'}
           </button>
         </div>
@@ -647,7 +726,7 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
           ? `<button type="button" class="ce-ucon-btn sm" data-ucon-act="inspect-decisions">🚫 已屏蔽 ${blockedTopics} 个话题 · 管理</button>`
           : ''}
         ${wp.hasCard
-          ? `<button type="button" class="ce-ucon-btn subtle sm" data-ucon-act="world-profiles">🗂 切换世界观档案（${esc(wp.name)}）</button>`
+          ? `<button type="button" class="ce-ucon-btn subtle sm" data-ucon-act="world-profiles">🗂 切换世界观档案（${spoilersOn ? esc(wp.name) : '当前档案'}）</button>`
           : ''}
         ${busy && E.status.canCancel !== false
           ? `<button type="button" class="ce-ucon-btn danger sm" data-ucon-act="cancel-op">⏹ 取消当前运行</button>`
@@ -709,7 +788,7 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
           <div class="ce-ucon-setting-info">
             <div class="ce-ucon-setting-title">
               <strong>叙事推进节奏</strong>
-              <span class="ce-ucon-tag ${hasPacingOv ? 'is-local' : ''}">${hasPacingOv ? '本局自定义' : `跟随全局（${PACING_LABELS[normalizePacing(s.narrativePacing)].zh}）`}</span>
+              <span class="ce-ucon-tag ${hasPacingOv ? 'is-local' : ''}">${hasPacingOv ? (E.gameplaySource?.('narrativePacing').source === 'legacy' ? '旧工作台覆盖' : '本局自定义') : `跟随全局（${PACING_LABELS[normalizePacing(s.narrativePacing)].zh}）`}</span>
             </div>
             <span class="ce-ucon-muted">${esc(PACING_LABELS[curPacing].desc)}</span>
           </div>
@@ -717,7 +796,7 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
             <select class="ce-ucon-select" data-ucon-camp-pacing aria-label="本局叙事推进节奏"${writeControlsDisabled ? ' disabled' : ''}>
               ${NARRATIVE_PACINGS.map((p) => `<option value="${p}"${curPacing === p ? ' selected' : ''}>${esc(PACING_LABELS[p].zh)}</option>`).join('')}
             </select>
-            <button type="button" class="ce-ucon-btn sm subtle" data-ucon-act="clear-pacing"${!hasPacingOv || writeControlsDisabled ? ' disabled' : ''}>恢复跟随全局</button>
+            <button type="button" class="ce-ucon-btn sm subtle" data-ucon-act="clear-pacing"${(!hasPacingOv && !Object.hasOwn(camp.workshopSettings??{},'narrativePacing')) || writeControlsDisabled ? ' disabled' : ''}>恢复跟随全局</button>
           </div>
         </div>
 
@@ -725,7 +804,7 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
           <div class="ce-ucon-setting-info">
             <div class="ce-ucon-setting-title">
               <strong>活世界场外演化</strong>
-              <span class="ce-ucon-tag ${hasLwOv ? 'is-local' : ''}">${hasLwOv ? '本局自定义' : `跟随全局（${LW_LABELS[normalizeLivingWorldMode(s.livingWorldMode)].zh}）`}</span>
+              <span class="ce-ucon-tag ${hasLwOv ? 'is-local' : ''}">${hasLwOv ? (E.gameplaySource?.('livingWorldMode').source === 'legacy' ? '旧工作台覆盖' : '本局自定义') : `跟随全局（${LW_LABELS[normalizeLivingWorldMode(s.livingWorldMode)].zh}）`}</span>
             </div>
             <span class="ce-ucon-muted">${esc(LW_LABELS[lwMode].desc)}</span>
           </div>
@@ -733,7 +812,7 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
             <select class="ce-ucon-select" data-ucon-camp-lw aria-label="本局活世界场外演化"${writeControlsDisabled ? ' disabled' : ''}>
               ${LIVING_WORLD_MODES.map((m) => `<option value="${m}"${lwMode === m ? ' selected' : ''}>${esc(LW_LABELS[m].zh)}</option>`).join('')}
             </select>
-            <button type="button" class="ce-ucon-btn sm subtle" data-ucon-act="clear-lw"${!hasLwOv || writeControlsDisabled ? ' disabled' : ''}>恢复跟随全局</button>
+            <button type="button" class="ce-ucon-btn sm subtle" data-ucon-act="clear-lw"${(!hasLwOv && !Object.hasOwn(camp.workshopSettings??{},'livingWorldMode')) || writeControlsDisabled ? ' disabled' : ''}>恢复跟随全局</button>
           </div>
         </div>
 
@@ -741,7 +820,7 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
           <div class="ce-ucon-setting-info">
             <div class="ce-ucon-setting-title">
               <strong>原著主线收束策略</strong>
-              <span class="ce-ucon-tag ${hasAnchorOv ? 'is-local' : ''}">${hasAnchorOv ? '本局自定义' : `跟随全局（${ANCHOR_LABELS[normalizeHardAnchorPolicy(s.hardAnchorPolicy)].zh}）`}</span>
+              <span class="ce-ucon-tag ${hasAnchorOv ? 'is-local' : ''}">${hasAnchorOv ? (E.gameplaySource?.('hardAnchorPolicy').source === 'legacy' ? '旧工作台覆盖' : '本局自定义') : `跟随全局（${ANCHOR_LABELS[normalizeHardAnchorPolicy(s.hardAnchorPolicy)].zh}）`}</span>
             </div>
             <span class="ce-ucon-muted">${esc(ANCHOR_LABELS[curAnchor].desc)}</span>
           </div>
@@ -749,7 +828,7 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
             <select class="ce-ucon-select" data-ucon-camp-anchor aria-label="本局原著主线收束策略"${writeControlsDisabled ? ' disabled' : ''}>
               ${HARD_ANCHOR_POLICIES.map((pol) => `<option value="${pol}"${curAnchor === pol ? ' selected' : ''}>${esc(ANCHOR_LABELS[pol].zh)}</option>`).join('')}
             </select>
-            <button type="button" class="ce-ucon-btn sm subtle" data-ucon-act="clear-anchor"${!hasAnchorOv || writeControlsDisabled ? ' disabled' : ''}>恢复跟随全局</button>
+            <button type="button" class="ce-ucon-btn sm subtle" data-ucon-act="clear-anchor"${(!hasAnchorOv && !Object.hasOwn(camp.workshopSettings??{},'hardAnchorPolicy')) || writeControlsDisabled ? ' disabled' : ''}>恢复跟随全局</button>
           </div>
         </div>
 
@@ -768,43 +847,46 @@ function renderPlayZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor |
             <button type="button" class="ce-ucon-btn sm subtle" data-ucon-act="player-identity"${!camp.enabled ? ' disabled' : ''}>🪪 核对玩家同名身份</button>
           </div>
         </div>
-        ${camp.workshopSettings ? '<div class="ce-ucon-preview-note">提示：检测到本局含有旧版工作台细项配置（workshopSettings）；深层双层覆盖的合并清理将在 M30.1c 阶段统一开放。</div>' : ''}
+        ${!E.legacyWorkshopActive && ['narrativePacing','livingWorldMode','hardAnchorPolicy'].some(k=>Object.hasOwn(camp.workshopSettings??{},k)) ? '<div class="ce-ucon-preview-note">有未启用的旧工作台玩法设置。当前按照上方标注生效。重新选择可确认本局值，恢复跟随可清除对应旧值。</div>' : ''}
       </div>
     </details>
 
     <!-- 5. 存档与维护（统一目标锁定 + 读回确认 + 备份抢救闭环） -->
     <details class="ce-ucon-fold" data-ucon-fold="saveMaint"${foldOpenState.saveMaint ? ' open' : ''}>
       <summary>
-        <span>🛡 存档与维护（暂停 / 备份恢复 / 抢救转换 / 解除绑定）</span>
-        <span class="ce-ucon-tag is-free">全部写入经读回校验</span>
+        <span>🛡 存档与维护</span>
+        <span class="ce-ucon-tag">${pendingUnbind ? '核实解绑' : care.issue ? '检查资料包' : !camp.enabled ? '恢复本局' : '暂停 · 备份 · 恢复'}</span>
       </summary>
       <div class="ce-ucon-fold-body">
-        <div class="ce-ucon-note">所有存档维护操作均已接入目标聊天锁定与保存后读回核实：切聊天自动中止防串档，暂停状态下修改同样真实落盘，确认预览绝不静默扣费。</div>
+        ${care.lock ? `<div class="ce-ucon-note" role="status">${esc(care.lock)}</div>` : ''}
+        ${care.issue ? `<div class="ce-ucon-note">${esc(packAdvice(care.issue))}</div>` : ''}
+        <div class="ce-ucon-note">想保留正文或整段聊天，用「保护正文与恢复」。插件备份只保存世界织机的进度，可能含未公开剧情和私人信息，请自己保管。</div>
         <div class="ce-ucon-grid-2">
           <div class="ce-ucon-maint-box">
-            <strong>日常状态与安全备份</strong>
-            <span class="ce-ucon-muted">🟢 全程本地操作 · 0 自动模型调用</span>
+            <strong>暂停与备份</strong>
+            <span class="ce-ucon-muted">暂停后仍可聊天。恢复前会先核对变化，不会自动补读。</span>
             <div class="ce-ucon-actions">
-              <button type="button" class="ce-ucon-btn" data-ucon-act="toggle"${writeControlsDisabled ? ' disabled' : ''}>
-                ${camp.enabled ? '⏸ 暂停本局世界织机' : '▶ 恢复本局（先做免费只读预检）'}
+              <button type="button" class="ce-ucon-btn" data-ucon-act="toggle"${disable('toggle')}>
+                ${camp.enabled ? '⏸ 暂停本局世界织机' : '▶ 恢复本局（先核对变化）'}
               </button>
-              <button type="button" class="ce-ucon-btn" data-ucon-act="export">📦 导出插件备份（含干跑自检）</button>
-              <button type="button" class="ce-ucon-btn" data-ucon-act="import"${writeControlsDisabled ? ' disabled' : ''}>📥 导入备份 / 抢救包（六项只读核对）</button>
-              <button type="button" class="ce-ucon-btn" data-ucon-act="emergency-export">🛟 抢救未保存正文（本机优先）</button>
+              <button type="button" class="ce-ucon-btn" data-ucon-act="export">📦 导出插件备份</button>
+              <button type="button" class="ce-ucon-btn" data-ucon-act="import"${disable('import')}>📥 导入备份 / 抢救包（先预览）</button>
+              <button type="button" class="ce-ucon-btn" data-ucon-act="emergency-export">保护正文与恢复</button>
             </div>
           </div>
 
           <div class="ce-ucon-maint-box">
             <strong>资料包升级、抢救与解绑</strong>
-            <span class="ce-ucon-muted">升级或转换前自动保留回退快照；重建可能按需补读</span>
+            <span class="ce-ucon-muted">${!camp.enabled ? '暂停期间不能重建。' : '重建可能产生模型费用，操作前会再确认。'}解绑会移除本局插件进度，请先备份。</span>
             <div class="ce-ucon-actions">
-              <button type="button" class="ce-ucon-btn" data-ucon-act="update"${writeControlsDisabled || packTransient ? ' disabled' : ''}>🔄 更新 / 重新关联资料包</button>
-              <button type="button" class="ce-ucon-btn" data-ucon-act="rescue-wizard"${writeControlsDisabled || packTransient ? ' disabled' : ''}>🧭 资料包丢失抢救与转换向导</button>
+              <button type="button" class="ce-ucon-btn" data-ucon-act="recheck-pack">重新检查资料包连接（0 费用）</button>
+              <button type="button" class="ce-ucon-btn" data-ucon-act="update"${disable('update')}>🔄 更新 / 重新关联资料包</button>
+              <button type="button" class="ce-ucon-btn" data-ucon-act="rescue-wizard"${disable('rescue-wizard')}>🧭 找回资料包 / 换包 / 转纯聊天</button>
               ${rollbackInfo.available
-                ? `<button type="button" class="ce-ucon-btn" data-ucon-act="rollback-upgrade"${writeControlsDisabled ? ' disabled' : ''}>⏪ 回退上次资料包升级 / 抢救</button>`
+                ? `<button type="button" class="ce-ucon-btn" data-ucon-act="rollback-upgrade"${disable('rollback-upgrade')}>⏪ 回退上次资料包升级 / 抢救</button>`
                 : ''}
-              <button type="button" class="ce-ucon-btn" data-ucon-act="rebuild"${rebuildBlocked ? ' disabled' : ''} title="核对聊天并重建记录；若有未解析楼层可能触发模型补读">🔧 核对并重建记录（🟡 可能补读）</button>
-              <button type="button" class="ce-ucon-btn danger" data-ucon-act="unbind"${(!lockOk && !pendingUnbind) || packTransient || busy ? ' disabled' : ''}>
+              <button type="button" class="ce-ucon-btn" data-ucon-act="rebuild"${disable('rebuild')} title="核对聊天并重建记录；若有未解析楼层可能触发模型补读">🔧 核对并重建记录（🟡 可能补读）</button>
+              <button type="button" class="ce-ucon-btn danger" data-ucon-act="unbind"${disable('unbind')}>
                 ${pendingUnbind ? '🔍 只读核实解绑状态' : '⛓️‍💥 解除本对话绑定'}
               </button>
             </div>
@@ -821,46 +903,45 @@ function renderWorldZoneHtml(deps: UnifiedConsoleDeps): string {
   const packInfo = E.packInfo();
   const wp = deps.activeWorldProfileSummary();
   const lib = deps.listPackLibrary();
+  const materialLabel=deps.materialLabels?.();
   const lockOk = deps.isWriter();
-  const pendingUnbind = Boolean(E.hasPendingUnbindVerification?.());
-  const busy = E.isBusy() || Boolean(E.status.canCancel) || E.status.phase === 'reconciling';
-  const writeBlocked = !lockOk || pendingUnbind || busy;
+  const blind = !!camp && camp.uiPreferences?.spoilers !== true;
+  const care = maintenance(E, lockOk, !!deps.host()?.writeConflict?.());
+  const writeBlocked = !!care.reason('update');
 
   const packCardBody = camp
     ? `<div class="ce-ucon-kv-grid">
-        <div class="ce-ucon-kv"><span class="ce-ucon-kv-k">当前绑定资料包</span><span class="ce-ucon-kv-v">${esc(packInfo?.title || '未知')}（<code>${esc(packInfo?.packId || '?')}</code> · v${esc(camp.packVersion)}）</span></div>
-        <div class="ce-ucon-kv"><span class="ce-ucon-kv-k">世界观档案</span><span class="ce-ucon-kv-v">${wp.hasCard ? esc(wp.name) : '默认档案'}</span></div>
+        <div class="ce-ucon-kv"><span class="ce-ucon-kv-k">当前绑定资料包</span><span class="ce-ucon-kv-v">${blind ? blindPack(camp.packHash) : esc(`${packInfo?.title || '未知'}（${packInfo?.packId || '?'} · v${camp.packVersion}）`)}</span></div>
+        <div class="ce-ucon-kv"><span class="ce-ucon-kv-k">世界观档案</span><span class="ce-ucon-kv-v">${wp.hasCard ? (blind ? '当前档案' : esc(wp.name)) : '默认档案'}</span></div>
       </div>
-      <div class="ce-ucon-actions">
+      ${E.packInfo()?.packId === 'ce_chat_only_v1' ? '<p class="ce-ucon-note">本局从纯聊天开始。补充原作资料沿用这段聊天，请先看人物、关系和剧情差异。无需解绑或重新开局。</p>' : ''}
+        <div class="ce-ucon-actions">
         ${wp.hasCard ? `<button type="button" class="ce-ucon-btn" data-ucon-act="world-profiles">🗂 管理平行世界观档案</button>` : ''}
         <button type="button" class="ce-ucon-btn" data-ucon-act="recheck-pack">🔄 重新检查资料包连接（🟢 0 费用）</button>
-        <button type="button" class="ce-ucon-btn" data-ucon-act="update"${writeBlocked ? ' disabled' : ''}>📂 从本地文件更新 / 重连资料包</button>
+        <button type="button" class="ce-ucon-btn" data-ucon-act="update"${writeBlocked ? ' disabled' : ''}>${E.packInfo()?.packId === 'ce_chat_only_v1' ? '补充原作资料 · 先看差异' : '从本地文件更新 / 重连资料包'}</button>
       </div>`
-    : `<p class="ce-ucon-p">当前对话尚未绑定世界资料包。你可以直接解析当前角色卡的世界书、导入小说正文提取深度世界包、或从下方本地资料包库一键启用。</p>
-      <div class="ce-ucon-actions">
-        ${wp.hasCard ? `<button type="button" class="ce-ucon-btn" data-ucon-act="world-profiles">🗂 先选世界观档案（当前：${esc(wp.name)}）</button>` : ''}
-        <button type="button" class="ce-ucon-btn primary" data-ucon-act="atlas"${deps.isNoCharacterChatOpen() || deps.isGroupChat() ? ' disabled' : ''}>📖 解析当前角色卡世界书</button>
-        <button type="button" class="ce-ucon-btn" data-ucon-act="chat-only-bind"${deps.isNoCharacterChatOpen() || deps.isGroupChat() ? ' disabled' : ''}>⚡ 只用聊天快速建档（🟢 0 解析费）</button>
-      </div>`;
+    : deps.isNoCharacterChatOpen() || deps.isGroupChat() ? '<p class="ce-ucon-p">请先打开单人角色卡聊天。可以先查看资料库。</p>' : openingCard(deps);
 
   const libHtml = lib.length
-    ? `<div class="ce-ucon-lib-list">
+    ? `<div class="ce-ucon-lib-list">${blind ? '<div class="ce-ucon-note">盲玩时用文件校验码辨认资料包。查看原作或删除前，请先在「本局」打开剧透。</div>' : ''}
         ${lib.map((entry, idx) => {
           const isCurrent = camp?.packHash === entry.hash;
           return `<div class="ce-ucon-setting-row">
             <div class="ce-ucon-setting-info">
               <div class="ce-ucon-setting-title">
-                <strong>${esc(entry.title)}</strong>
-                <span class="ce-ucon-tag ${isCurrent ? 'is-free' : ''}">v${esc(entry.version)}${isCurrent ? ' · 当前本局使用中' : ''}</span>
+                <strong>${blind ? blindPack(entry.hash) : esc(entry.title)}</strong>
+                <span class="ce-ucon-tag ${isCurrent ? 'is-free' : ''}">${blind ? '本地' : 'v' + esc(entry.version)}${isCurrent ? ' · 当前本局使用中' : ''}</span>
               </div>
-              <span class="ce-ucon-muted">ID: <code>${esc(entry.packId)}</code> · Hash: <code>${esc(entry.hash.slice(0, 10))}</code></span>
+              <span class="ce-ucon-muted">${blind ? '' : `ID: <code>${esc(entry.packId)}</code> · Hash: <code>${esc(entry.hash.slice(0, 10))}</code>`}</span>
+              ${entry.packId!=='ce_chat_only_v1' && materialLabel ? `<span class="ce-ucon-muted ce-link-status">${esc(materialLabel(entry.hash))}</span>`:''}
             </div>
             <div class="ce-ucon-setting-ctrl">
-              <button type="button" class="ce-ucon-btn sm subtle" data-ucon-lib="lib-view" data-ucon-lib-idx="${idx}">预览图谱</button>
+              ${wp.hasCard && entry.packId!=='ce_chat_only_v1' && deps.reviewMaterial ? `<button type="button" class="ce-ucon-btn sm" data-material-hash="${esc(entry.hash)}">核对归属</button>`:''}
+              <button type="button" class="ce-ucon-btn sm subtle" data-ucon-lib="lib-view"${blind ? ' disabled' : ''} data-ucon-lib-idx="${idx}">预览图谱</button>
               ${camp
                 ? `<button type="button" class="ce-ucon-btn sm" data-ucon-lib="lib-update" data-ucon-lib-idx="${idx}"${writeBlocked ? ' disabled' : ''}>${isCurrent ? '重连核对' : '更新到本局'}</button>`
                 : `<button type="button" class="ce-ucon-btn sm primary" data-ucon-lib="lib-enable" data-ucon-lib-idx="${idx}"${deps.isNoCharacterChatOpen() || deps.isGroupChat() ? ' disabled' : ''}>用于本局</button>`}
-              <button type="button" class="ce-ucon-btn sm danger" data-ucon-lib="lib-del" data-ucon-lib-idx="${idx}">删除</button>
+              <button type="button" class="ce-ucon-btn sm danger" data-ucon-lib="lib-del"${care.reason('lib-del') ? ' disabled' : ''} data-ucon-lib-idx="${idx}">删除</button>
             </div>
           </div>`;
         }).join('')}
@@ -868,13 +949,13 @@ function renderWorldZoneHtml(deps: UnifiedConsoleDeps): string {
     : '<div class="ce-ucon-note">本地资料包库暂无已存作品。通过「世界书解析」或「小说与世界线工坊」生成的 .canon.json 资料包会自动保存在你的酒馆账号中供跨存档复用。</div>';
 
   return `
-    <section class="ce-ucon-card">
+    ${camp ? `    <section class="ce-ucon-card">
       <div class="ce-ucon-card-head">
         <h3 class="ce-ucon-card-title">📚 当前角色卡与世界资料状态</h3>
         <span class="ce-ucon-tag">${camp ? '已绑定资料包' : '尚未绑定'}</span>
       </div>
       ${packCardBody}
-    </section>
+    </section>` : packCardBody}
 
     <div class="ce-ucon-grid-2" role="group" aria-label="世界资料制作与角色卡适配工具">
       <button type="button" class="ce-ucon-tile" data-ucon-act="atlas"${deps.isNoCharacterChatOpen() || deps.isGroupChat() ? ' disabled' : ''}>
@@ -981,12 +1062,12 @@ function renderOpsZoneHtml(deps: UnifiedConsoleDeps, rescue: RescueDescriptor | 
 
     <section class="ce-ucon-card">
       <div class="ce-ucon-card-head">
-        <h3 class="ce-ucon-card-title">🚧 后续阶段待开放能力（预览只读说明）</h3>
-        <span class="ce-ucon-tag">未开放 · 不提供假按钮</span>
+        <h3>任务与费用</h3>
+        <button class="ce-ucon-btn" data-ucon-act="tasks">打开任务中心</button>
       </div>
       <div class="ce-ucon-preview-note">
-        <strong>1. M30.4 统一后台任务中心：</strong>跨工坊长任务（小说分批提取、世界书大批量解析、历史差异重读）的统一队列、暂停续跑与晚到回执隔离，将在 M30.1b（费用预估契约收口）与 M30.4 阶段正式接入。<br>
-        <strong>2. M30.1c 分级清缓存：</strong>按「仅清当前存档分支向量缓存」与「清理整卡共享缓存」严格分级的清理入口，将在 M30.1c 作用域隔离收口后开放（当前可在「设置 → 语义向量召回」查看现有配置）。
+        在顶部「任务」查看本页进度、服务器回执和用量。收起后继续运行，网页任务请保持此页打开。<br>
+        本局向量缓存可在「设置 → 语义向量召回」中按分支和连接清理。旧缓存保留，重建可能产生费用。
       </div>
     </section>
   `;
@@ -1015,6 +1096,7 @@ function renderSettingsZoneHtml(deps: UnifiedConsoleDeps): string {
   const curHasAnchorOv = Boolean(curCamp && (E.hasHardAnchorPolicyOverride?.() ?? (curCamp.hardAnchorPolicy !== undefined)));
 
   return `
+    ${localSettingsHtml(E,s,esc,!!foldOpenState.localOptions)}
     <!-- 组 1：AI 分析连接与防护预设 -->
     <section class="ce-ucon-card">
       <div class="ce-ucon-card-head">
@@ -1047,6 +1129,79 @@ function renderSettingsZoneHtml(deps: UnifiedConsoleDeps): string {
         </div>
       </div>
 
+      <div class="ce-ucon-setting-row">
+        <div class="ce-ucon-setting-info">
+          <strong>后台兼容试用</strong>
+          <span class="ce-ucon-muted">本账号生效，各组可单独选择，默认都关闭。让模型按指定格式提交分析结果，不改变正文写法。</span>
+        </div>
+      </div>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolPilot" ${s.taskToolPilot===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>线索识别与事件摘要</strong><br>识别人物和事件线索，整理已有事件。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolTurn" ${s.taskToolTurn===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>回合分析</strong><br>理解玩家输入、分析本轮正文、判断角色是否知情、整理人物关系。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolPersona" ${s.taskToolPersona===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>玩家人设</strong><br>建立或更新本局身份时，读取人物档案、能力和组织归属。勾选不会重读旧档。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolWorld" ${s.taskToolWorld===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>本局设定与资料核对</strong><br>读取本局设定，核对相关资料，逐条复核改写建议。勾选不会立即检查。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolReactions" ${s.taskToolReactions===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>世界反应与状态期限</strong><br>核对谁可能联系你。期限不明时会单独补问一次，仍无法确认就暂停。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolImpact" ${s.taskToolImpact===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>剧情变化与后续计划</strong><br>核对玩家的行动改变了哪些后续事件。证据不足就保留原计划。勾选不会补查旧剧情。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolPlan" ${s.taskToolPlan===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>未来剧情计划与重排</strong><br>按本局事实安排下一步。计划有冲突时暂停，不自动再请模型重写。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolTimeline" ${s.taskToolTimeline===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>幕后事件与时间跳跃</strong><br>核对事件、时间和玩家选择。裁定冲突时停止，不自动要求改判。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolLiving" ${s.taskToolLiving===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>场外人物与世界动态</strong><br>核对动态和人物安排，避免同一件事被重复建立、错改或提前结束。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolCopilot" ${s.taskToolCopilot===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>协助更正</strong><br>一次请求一个提案，保留专用连接。试跑可能另行调用模型，更正前仍要你确认。</span>
+      </label>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolCombat" ${s.taskToolCombat===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>战斗识别与裁定</strong><br>核对参战者、状态期限和物品去向。回答互相矛盾时停止，不自动要求重新裁定。</span>
+      </label>
+      <p class="ce-ucon-muted">${s.taskToolSubmit===false
+        ? '总开关已关闭，各组试用都已暂停。完整设置中重新开启总开关后，会恢复上面的勾选。'
+        : '只有明确拒绝工具参数时，该项分析才可能改用普通文字再发一次。已发请求可能计费。超时、限流或格式损坏会停止。取消勾选即可恢复原流程。'}</p>
+      <label class="ce-ucon-check-row">
+        <input type="checkbox" data-ucon-global-set="taskToolStudio" ${s.taskToolStudio===true?'checked':''}
+          ${busy||s.taskToolSubmit===false?'disabled':''}>
+        <span><strong>小说整理与时间检修</strong><br>提取和深度合成共用原有次数上限。明确拒绝工具后可改用文字。时间检修最多发一次。</span>
+      </label>
+      <h4>额外使用后台前置预设</h4>
+      <p class="ce-ucon-muted">分别勾选才会附加这段文字，可能增加费用。需先启用前置预设，指定范围时要包含「其他后台任务」。请先确认内容适合发送给对应连接。盲玩不向剧情工作台和记忆协作附加预设。</p>
+      ${([['Studio','小说整理与时间检修'],['Workshop','AI 剧情工作台提问'],['Recall','记忆协作筛选']] as const).map(([area,title])=>
+        `<label class="ce-ucon-check-row"><input type="checkbox" data-ucon-global-set="taskPrefix${area}" ${s[('taskPrefix'+area) as keyof typeof s]===true?'checked':''} ${busy?'disabled':''}><span>${title}</span></label>`).join('')}
       <div class="ce-ucon-setting-row">
         <div class="ce-ucon-setting-info">
           <strong>语义向量辅助召回（长存档记忆检索增强）</strong>
@@ -1225,7 +1380,7 @@ function renderUnifiedConsoleDom(dlg: HTMLDialogElement, deps: UnifiedConsoleDep
     : deps.isNoCharacterChatOpen()
       ? '尚未打开单人角色卡'
       : camp
-        ? `${deps.characterDisplayName()} · ${camp.enabled ? '已启用' : '已暂停'} · ${E.packInfo()?.title || '本局存档'}`
+        ? `${deps.characterDisplayName()} · ${camp.enabled ? '已启用' : '已暂停'} · ${camp.uiPreferences?.spoilers ? E.packInfo()?.title || '本局存档' : '盲玩保护中'}`
         : `${deps.characterDisplayName()} · 本局尚未启用`;
 
   const bodyElPrev = dlg.querySelector<HTMLElement>('.ce-ucon-body');
@@ -1256,6 +1411,7 @@ function renderUnifiedConsoleDom(dlg: HTMLDialogElement, deps: UnifiedConsoleDep
         </nav>
 
         <div class="ce-ucon-head-actions">
+          <button type="button" class="ce-ucon-tasks" data-ucon-act="tasks" aria-label="任务中心" data-live="${!!deps.taskAttention?.()}">任务</button>
           <button type="button" class="ce-ucon-x" data-ucon-act="close" aria-label="关闭世界织机主控台" title="关闭（Esc）">✕</button>
         </div>
       </header>
@@ -1317,14 +1473,36 @@ async function handleUnifiedConsoleClick(ev: MouseEvent, deps: UnifiedConsoleDep
     return;
   }
 
+  const backToConsole = (button: HTMLButtonElement) => {
+    const tab = activeTab, engine = deps.engine(), nav = engine.getNavigationEpoch?.(), current = engine.campaign();
+    const host = deps.host(), chat = host.chatId?.();
+    const scroll = document.querySelector<HTMLElement>('#ce-unified-console .ce-ucon-body')?.scrollTop ?? 0;
+    return () => {
+      if (isUnifiedConsoleOpen() || engine.getNavigationEpoch?.() !== nav || host.chatId?.() !== chat || engine.campaign()!==current) return;
+      const parent = openUnifiedConsole(tab);
+      const body = parent?.querySelector<HTMLElement>('.ce-ucon-body');
+      if (body) body.scrollTop = scroll;
+      if (button.dataset.uconAct) parent?.querySelector<HTMLElement>(`[data-ucon-act="${button.dataset.uconAct}"]`)?.focus?.({preventScroll:true});
+    };
+  };
+  const link=target.closest<HTMLButtonElement>('[data-material-hash]');
+  if(link?.dataset.materialHash && deps.reviewMaterial){
+    const back=backToConsole(link);
+    closeUnifiedConsole();
+    await deps.reviewMaterial(link.dataset.materialHash,back);
+    return;
+  }
   const libBtn = target.closest<HTMLButtonElement>('[data-ucon-lib]');
   if (libBtn && !libBtn.disabled) {
     const libMode = libBtn.dataset.uconLib as 'lib-enable' | 'lib-update' | 'lib-view' | 'lib-del';
     const idx = Number(libBtn.dataset.uconLibIdx);
+    const block = maintenance(deps.engine(), deps.isWriter(), !!deps.host()?.writeConflict?.()).reason(libMode);
+    if (block) { deps.toast('warning', block); return; }
+    const back = backToConsole(libBtn);
     if (libMode === 'lib-enable' || libMode === 'lib-view' || libMode === 'lib-update') {
       closeUnifiedConsole();
     }
-    await deps.runLibraryPackAction(idx, libMode);
+    await deps.runLibraryPackAction(idx, libMode, libBtn.dataset.openingPack||libBtn.dataset.openingOld, back, !!libBtn.dataset.openingOld);
     refreshUnifiedConsoleIfOpen();
     return;
   }
@@ -1335,14 +1513,29 @@ async function handleUnifiedConsoleClick(ev: MouseEvent, deps: UnifiedConsoleDep
   const E = deps.engine();
 
   try {
+    if(act==='tasks'){deps.openTasks?.();return;}
+    const block = maintenance(E, deps.isWriter(), !!deps.host()?.writeConflict?.()).reason(act);
+    if (block) { deps.toast('warning', block); deps.refreshAllUi(); return; }
+    if (act === 'dismiss-opening-tip') {
+      deps.dismissOpeningTip?.();
+      actBtn.closest('[data-first-tip]')?.remove();return;
+    }
     if (act === 'close') {
       closeUnifiedConsole();
+      return;
+    }
+    if (act?.startsWith('local-')) {
+      if(await saveLocalControl(E,deps.getSettings(),actBtn)){
+        deps.toast('info','已保存本局设置并读回核对。');
+        deps.refreshAllUi();
+      }
       return;
     }
     if (act === 'toggle-spoilers') {
       const camp = E.campaign();
       if (camp) {
-        camp.uiPreferences.spoilers = !camp.uiPreferences.spoilers;
+        actBtn.disabled=true;
+        await E.setSpoilers(!camp.uiPreferences.spoilers);
         deps.toast('info', camp.uiPreferences.spoilers ? '已开启剧透显示（世界线与顺位将显示完整未发生事件）' : '已切回盲玩防剧透保护模式');
         deps.refreshAllUi();
       }
@@ -1411,13 +1604,19 @@ async function handleUnifiedConsoleClick(ev: MouseEvent, deps: UnifiedConsoleDep
     if (act === 'leap-loop') { closeUnifiedConsole(); deps.openLeap('loop'); return; }
     if (act === 'original-order') { closeUnifiedConsole(); deps.openOriginalOrder(); return; }
     if (act === 'player-identity') { closeUnifiedConsole(); deps.openPlayerIdentity(); return; }
-    if (act === 'atlas') { closeUnifiedConsole(); deps.openAtlas(); return; }
+    if (act === 'atlas') { closeUnifiedConsole(); deps.openAtlas(actBtn.hasAttribute('data-compare-books')); return; }
     if (act === 'studio') { closeUnifiedConsole(); deps.openStudio(); return; }
     if (act === 'convergence') { closeUnifiedConsole(); deps.openConvergence(); return; }
     if (act === 'lore-manager') { closeUnifiedConsole(); deps.openLoreManager(); return; }
     if (act === 'bridge') { closeUnifiedConsole(); deps.openCardBridge(); return; }
-    if (act === 'world-profiles') { closeUnifiedConsole(); deps.openWorldProfiles(); return; }
-    if (act === 'chat-only-bind') { closeUnifiedConsole(); deps.openChatOnlyBind(); return; }
+    if (act === 'later') { closeUnifiedConsole(); return; }
+    if (act === 'world-profiles' || act === 'chat-only-bind') {
+      const back = backToConsole(actBtn);
+      closeUnifiedConsole();
+      if (act === 'world-profiles') deps.openWorldProfiles(back);
+      else deps.openChatOnlyBind(back);
+      return;
+    }
     if (act === 'guide') { closeUnifiedConsole(); deps.openGuide(); return; }
     if (act === 'checkup') { closeUnifiedConsole(); deps.openCheckup(); return; }
     if (act === 'monitor') { closeUnifiedConsole(); deps.openMonitor(); return; }
@@ -1429,34 +1628,34 @@ async function handleUnifiedConsoleClick(ev: MouseEvent, deps: UnifiedConsoleDep
     if (act === 'open-legacy-settings') { closeUnifiedConsole(); deps.openLegacyFullSettings(); return; }
 
     // Pinned file pickers & save-safety modals: close `#ce-unified-console` before opening confirmation modal
-    if (act === 'enable' || act === 'import' || act === 'update') {
+    if (act === 'enable') {
+      const back = backToConsole(actBtn);
       closeUnifiedConsole();
-      deps.triggerFilePicker(act);
+      deps.triggerFilePicker(act, back);
       return;
     }
-    if (act === 'toggle') {
+    if (act === 'toggle' || act === 'export' || act === 'emergency-export' || act === 'rescue-wizard'
+        || act === 'rollback-upgrade' || act === 'import' || act === 'update') {
+      const tab = activeTab;
+      const parent = document.getElementById('ce-unified-console');
+      const scroll = parent?.querySelector<HTMLElement>('.ce-ucon-body')?.scrollTop ?? 0;
+      const inFold = actBtn.closest<HTMLElement>('[data-ucon-fold]')?.dataset.uconFold;
       closeUnifiedConsole();
-      await deps.runPauseResume();
-      return;
-    }
-    if (act === 'export') {
-      closeUnifiedConsole();
-      deps.openBackupExport();
-      return;
-    }
-    if (act === 'emergency-export') {
-      closeUnifiedConsole();
-      deps.openUnsavedEmergency();
-      return;
-    }
-    if (act === 'rescue-wizard') {
-      closeUnifiedConsole();
-      deps.openRescueWizard();
-      return;
-    }
-    if (act === 'rollback-upgrade') {
-      closeUnifiedConsole();
-      deps.openRollbackModal();
+      const onReturn = () => {
+        if (isUnifiedConsoleOpen()) return;
+        if (inFold) foldOpenState[inFold] = true;
+        const dlg = openUnifiedConsole(tab);
+        const body = dlg?.querySelector<HTMLElement>('.ce-ucon-body');
+        const scope = inFold ? dlg?.querySelector(`[data-ucon-fold="${inFold}"]`) : dlg;
+        scope?.querySelector<HTMLElement>(`[data-ucon-act="${act}"]`)?.focus?.({ preventScroll: true });
+        if (body) body.scrollTop = scroll;
+      };
+      if (act === 'toggle') await deps.runPauseResume(onReturn);
+      else if (act === 'export') deps.openBackupExport(onReturn);
+      else if (act === 'emergency-export') deps.openUnsavedEmergency(onReturn);
+      else if (act === 'rescue-wizard') deps.openRescueWizard(onReturn);
+      else if (act === 'rollback-upgrade') deps.openRollbackModal(onReturn);
+      else deps.triggerFilePicker(act, onReturn);
       return;
     }
     if (act === 'unbind') {
@@ -1467,6 +1666,11 @@ async function handleUnifiedConsoleClick(ev: MouseEvent, deps: UnifiedConsoleDep
     if (act === 'rebuild') {
       closeUnifiedConsole();
       await deps.runManualRebuild();
+      return;
+    }
+    if (act === 'save-only') {
+      if (deps.isWriter() && !offlineNow()) await E.retrySaveOnly();
+      deps.refreshAllUi();
       return;
     }
     if (act === 'retry') {
@@ -1544,6 +1748,10 @@ async function handleUnifiedConsoleChange(ev: Event, deps: UnifiedConsoleDeps): 
     if (!key) return;
     const s = deps.getSettings() as any;
 
+    if (key === 'ignoreFirstMessage' && tgt instanceof HTMLInputElement && !confirmGreetingChange(tgt.checked)) {
+      tgt.checked = !!s[key];
+      return;
+    }
     if (key === 'taskProfileId') {
       if (E.isBusy() || E.status.phase === 'reconciling') {
         deps.toast('warning', '请等待当前轮次结束后再切换分析连接。');
@@ -1564,7 +1772,6 @@ async function handleUnifiedConsoleChange(ev: Event, deps: UnifiedConsoleDeps): 
       s.livingWorldMode = normalizeLivingWorldMode(tgt.value);
     } else if (key === 'hardAnchorPolicy') {
       s.hardAnchorPolicy = normalizeHardAnchorPolicy(tgt.value);
-      if (E.settings) E.settings.hardAnchorPolicy = s.hardAnchorPolicy;
     } else if (key === 'livingMode') {
       s.livingMode = normalizeLivingMode(tgt.value);
     } else if (key === 'mindSource') {
@@ -1581,7 +1788,7 @@ async function handleUnifiedConsoleChange(ev: Event, deps: UnifiedConsoleDeps): 
     deps.saveHostSettings();
     if (key === 'ignoreFirstMessage' && E.campaign()) {
       E.sourceChanged('settings');
-      void E.reconcile('ignore_first_message').catch(() => undefined).finally(() => deps.refreshAllUi());
+      void E.reconcile('ignore_first_message', { allowModel: false }).catch(() => undefined).finally(() => deps.refreshAllUi());
     }
     deps.refreshAllUi();
   } catch (err) {

@@ -110,7 +110,7 @@ describe('scoped asset journal',()=>{
   });
   it('accepts an AI proposal only as a draft and the story sees the selected reply only',async()=>{
     const {engine,host,model}=makeEngine();
-    await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'new'});
+    await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'existing', takeoverScope:'latest'});
     host.addUser('Look around.');model.draft('A boat. [A]');
     expect(await engine.runOperation('normal')).toBe(true);
     const d=library(engine,host.readTranscript()),c=engine.campaign()!;

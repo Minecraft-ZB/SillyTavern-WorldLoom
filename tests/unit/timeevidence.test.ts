@@ -126,7 +126,7 @@ describe('in a turn', () => {
       waitForIdle: async () => true, reanalyze: async () => undefined,
     } as any;
     await x.engine.bind(demo, { startTick: start, originDate: { y: 2020, m: 1, d: 1 }, mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.model.vouchTime = false; // the evidence is the test's
     x.host.addUser('我在通道里等着。');
     x.model.draft(draft);

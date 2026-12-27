@@ -2,14 +2,16 @@
 // The directive is part of the message, so edits, swipes, deletes and regenerations follow it like any other turn.
 // The leap planner decides only what the player's description changes; every other canon event of the span is
 // settled by the ordinary offscreen adjudication (original route when its preconditions hold).
+import { routeNote, routeObstacles } from '../domain/branch-continuity';
 import type { HardAnchorPolicy, Id, Occurrence, StoryTime } from '../domain/types';
 import { effectiveClassification } from '../domain/causal-erosion';
 import type { LoadedPack } from '../domain/pack';
 import { withOutcomes } from '../domain/delta';
 import { evalCondition, triLabel, type WorldState } from '../domain/reducer';
-import { adjudicateDefault, causeOf, effectsToDeltas, occurrenceWindow } from '../domain/schedule';
+import { isReferenceOnly, adjudicateDefault, causeOf, effectsToDeltas, occurrenceWindow } from '../domain/schedule';
 import { DAY, formatTick, parseDateLabel, parseTickLabel } from '../domain/time';
-import { newId, uniq } from '../domain/util';
+import { EngineError, newId, uniq } from '../domain/util';
+import { overridesStory } from './plan-safety';
 import { WorldIndex } from '../domain/world-query';
 import { grudgesNow } from '../hostility';
 import type { OriginalEvent, PlayerProfile, RecordDraft, SideLine } from './types';
@@ -198,7 +200,7 @@ export function leapEvents(pack: LoadedPack, state: WorldState, from: number, to
   const out: LeapEvent[] = [];
   for (const t of pack.timeIndex) {
     if (t.lo > to) break;
-    if (state.dispositions.has(t.id) || t.hi < from) continue;
+    if (isReferenceOnly(pack,t.id) || state.dispositions.has(t.id) || t.hi < from) continue;
     out.push({ id: t.id, lo: t.lo, hi: t.hi, cls: effectiveClassification(pack, state, t.id, policy, from) });
   }
   return out;
@@ -223,7 +225,8 @@ export function leapEventInput(index: WorldIndex, list: LeapEvent[], origin: { y
   const room = detailed.size > 80 ? 160 : 300;
   const crossed = list.filter((x) => detailed.has(x.id)).map((x) => {
     const ev = pack.events.get(x.id)!;
-    const s = causeOf(ev) || ev.summary;
+    const note = routeNote(pack, index.state, routeObstacles(pack, index.state, ev, x.lo, x.hi, index.state.clock.lo), index.state.clock.lo);
+    const s = note || causeOf(ev) || ev.summary;
     const people = ev.entity_ids.filter((id) => index.entityKind(id) === 'person').slice(0, 6).map((id) => index.entityName(id));
     return {
       id: ev.id, title: ev.title, class: x.cls, when: when(x),
@@ -280,6 +283,36 @@ export interface CheckedLeapPlan {
 
 /** Keeps what fits: known crossed events only; a HARD event is never changed (it happens with its required result;
  *  "the player's description makes it impossible" sends the message back). */
+// Validate replies against their own batch before merging. An ID from another
+// batch would otherwise be accepted as a local event. No partial decisions.
+export function verifyLeapBatch(out: LeapPlanOut, batch: LeapEvent[], message: string, until: number) {
+  const crossed = new Map(batch.map(e => [e.id, e]));
+  const seen = new Set<Id>();
+  const fail = (why:string):never => {throw new EngineError('invalid_model_json',`时间跳跃未生效，${why}。请核对本次行动后再试。`);};
+  const claim = (id:Id) => {
+    const event = crossed.get(id);
+    if (!event || seen.has(id)) return fail('回答包含无关或重复的事件');
+    seen.add(id);
+    return event;
+  };
+  for (const i of out.impossible) {
+    if (claim(i.event_id).cls !== 'HARD' || !i.why.trim()) fail('冲突说明和事件不符');
+  }
+  for (const item of out.events) {
+    const e = claim(item.event_id);
+    if (!item.account.trim() || (e.hi > until && item.decision === 'omitted')) fail('事件缺少依据或还没到结束时间');
+    const part = item.player_part.trim();
+    if (part) {
+      const affirmative = message.split(/[。！？!?\n.;；]+/u).some(s => s.includes(part)
+        && !/(?:不想|不能|不要|拒绝|不去|没有|如果|也许|打算|是否|考虑|尝试|计划|并未|\b(?:not|never|if|maybe|might|would|consider|refuse|try|plan to)\b|n['’]t\b)/iu.test(s));
+      if (!affirmative || !/[\p{L}\p{N}]{2}/u.test(part)) fail('玩家的行动没有对应到明确的原话');
+    }
+  }
+  for (const id of out.mention) claim(id);
+  if ([out.landing,...out.life,...out.events.flatMap(e=>[e.account,e.player_part])].some(overridesStory))
+    fail('回答撤销已有经历或替玩家做决定');
+}
+
 export function checkLeapPlan(out: LeapPlanOut, pack: LoadedPack, list: LeapEvent[]): CheckedLeapPlan {
   const crossed = new Map(list.map((x) => [x.id, x]));
   const decisions = new Map<Id, LeapDecision>();
@@ -310,9 +343,9 @@ export function checkLeapPlan(out: LeapPlanOut, pack: LoadedPack, list: LeapEven
 
 /** The record for an event the leap plan decided: the original route's effects when it occurred (and the HARD
  *  event's required outcome), the plan's account with the player's part, the player among its actors. */
-export function leapRecord(pack: LoadedPack, state: WorldState, ev: LeapEvent, d: LeapDecision, playerId: Id | null, policy: HardAnchorPolicy = 'causal'): RecordDraft {
+export function leapRecord(pack: LoadedPack, state: WorldState, ev: LeapEvent, d: LeapDecision, playerId: Id | null, policy: HardAnchorPolicy = 'causal', toInclusive = ev.hi): RecordDraft {
   const event = pack.events.get(ev.id)!;
-  const when: StoryTime = occurrenceWindow({ event, lo: ev.lo, hi: ev.hi }, -Infinity, ev.hi);
+  const when: StoryTime = occurrenceWindow({ event, lo: ev.lo, hi: ev.hi }, -Infinity, toInclusive);
   const base = adjudicateDefault(pack, state, { event, lo: ev.lo, hi: ev.hi }, when, 'offscreen', policy);
   const occurred = d.decision !== 'omitted';
   const deltas = d.decision === 'occurred' ? effectsToDeltas(event.canonical_effects) : [];

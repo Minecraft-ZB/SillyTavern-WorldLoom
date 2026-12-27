@@ -114,6 +114,8 @@ const graph = new GraphPanel(() => timelineData(engine), (v) => { const camp = e
     else if (act === 'set-frame') await engine.setSceneFrame(id);
     else if (act === 'link-occurred' || act === 'link-diverged') await engine.linkEvent(id, ids || [], act === 'link-occurred' ? 'occurred' : 'diverged');
     else if (act === 'conclude') await engine.concludeEvent(id);
+    else if (act === 'reanalyze' && !confirm(lang === 'zh' ? '重新分析这些事件并核对后续消息可能多次调用模型并产生费用。继续吗？'
+      : 'Re-analyse these events and check later messages? This may incur multiple model calls.')) return;
     else if (act === 'reanalyze' && ids?.length) await engine.reanalyzeOccurrences(ids);
     else if (act === 'reanalyze') await engine.reanalyzeEvent(id);
     else await engine.undoForce(id);
@@ -485,7 +487,13 @@ function renderStatus() {
   el.innerHTML = busy ? `<i class="spin"></i>${esc(s.message || s.phase)}`
     : err ? `${esc(rec?.reason || s.message || labelForError(String(rec?.errorKind || 'error')))} ${s.canRetry || rec?.status !== 'ok' ? `<button class="btn" id="retry">${L('retry')}</button>` : ''}`
     : '';
-  $('#retry')?.addEventListener('click', async () => { await engine.retry(); render(); });
+  $('#retry')?.addEventListener('click', async () => {
+    if (rec?.status !== 'unsaved' && (!rec?.op || rec.op === 'rebuild' || rec.errorKind === 'pending_backfill')
+        && !confirm(lang === 'zh' ? '补读当前聊天中缺失或变动的记录可能多次调用模型并产生费用。继续吗？'
+          : 'Review missing or changed messages? This may incur multiple model calls.')) return;
+    await engine.retry();
+    render();
+  });
   const stop = $('#stop'); if (stop) stop.hidden = !busy;
   // while a reply is being made the game is not left and not opened again (both would take it from under the turn)
   for (const id of ['send', 'reroll', 'cont', 'home', 'lang']) { const b = $<HTMLButtonElement>('#' + id); if (b) b.disabled = busy; }

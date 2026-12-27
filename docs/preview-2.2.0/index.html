@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>世界织机 World Loom 2.2.0 · 新版 UI 预览版配套图文操作手册</title>
+<title>世界织机 World Loom 2.3.0 · 四分区图文手册</title>
   <style>
     :root, [data-theme="dark"] {
       --bg-page: #12131a;
@@ -499,7 +499,7 @@
       .wl-outline { display: none; }
     }
     @media (max-width: 820px) {
-      .wl-menu-btn { display: inline-flex; align-items: center; }
+      .wl-menu-btn { display: inline-flex; align-items: center; white-space: nowrap; flex: none; }
       .wl-brand-sub { display: none; }
       .wl-search-wrap { width: 150px; }
       .wl-shell { display: block; }
@@ -520,6 +520,20 @@
       .wl-article h1 { font-size: 1.35rem; }
       .wl-article h2 { font-size: 1.14rem; }
     }
+    .wl-short-title { display: none; }
+    @media (max-width: 600px) {
+      .wl-topbar { gap: 8px; padding: 9px 10px; }
+      .wl-brand { flex: 0 0 auto; gap: 8px; }
+      .wl-brand-title { display: none; }
+      .wl-short-title { display: block; font-size: 14px; font-weight: 700; white-space: nowrap; }
+      .wl-top-controls { min-width: 0; flex: 1; }
+      .wl-menu-btn, .wl-btn, .wl-search-input { min-height: 38px; padding: 6px 8px; white-space: nowrap; }
+      .wl-search-wrap { flex: 1; min-width: 0; }
+      .wl-search-input { font-size: 16px; }
+      .wl-sidebar { top: 57px; }
+      .wl-fig-toolbar { gap: 8px; }
+    }
+    @media (max-width: 365px) { .wl-short-title { display: none; } }
   </style>
 </head>
 <body>
@@ -527,13 +541,14 @@
     <div class="wl-brand">
       <button type="button" class="wl-menu-btn" id="wl-menu-toggle" aria-label="打开章节目录">☰ 目录</button>
       <div>
-        <div class="wl-brand-title">世界织机 World Loom 2.2.0 · 预览版操作手册</div>
-        <span class="wl-brand-sub">新版四分区主控台（preview/m30-ui · 桌面端 + 手机端双端图解 · 离线直开版）</span>
+          <div class="wl-brand-title">世界织机 World Loom 2.3.0 · 四分区图文手册</div>
+          <span class="wl-short-title">织机手册 2.3.0</span>
+          <span class="wl-brand-sub">正式版 main · 桌面与手机图解 · 新功能与存档恢复</span>
       </div>
     </div>
     <div class="wl-top-controls">
       <div class="wl-search-wrap">
-        <input type="search" id="wl-search" class="wl-search-input" placeholder="搜索功能、按钮或报错词…" aria-label="搜索手册内容">
+        <input type="search" id="wl-search" class="wl-search-input" placeholder="搜索手册" aria-label="搜索手册内容">
       </div>
       <button type="button" class="wl-btn" id="wl-theme-toggle" title="切换深色/浅色阅读主题">🌗 主题</button>
     </div>
@@ -541,7 +556,7 @@
 
   <div class="wl-shell">
     <aside class="wl-sidebar" id="wl-sidebar" aria-label="手册篇章列表">
-      <div class="wl-side-heading">手册篇章（共 6 篇）</div>
+      <div class="wl-side-heading">手册篇章<span id="wl-chapter-count"></span></div>
       <div id="wl-chapter-list"></div>
     </aside>
 
@@ -568,6 +583,7 @@
       const DATA = window.__WORLDLOOM_MANUAL_DATA__;
       if (!DATA || !DATA.chapters) return;
 
+      document.getElementById('wl-chapter-count').textContent = '（共 ' + DATA.chapters.length + ' 篇）';
       const IMG_DIMS = DATA.imageDimensions || {};
       const fileToChapId = {};
       DATA.chapters.forEach((c) => { fileToChapId[c.file] = c.id; });
@@ -619,6 +635,12 @@
         s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
         s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
           const [filePart, hashPart] = href.split('#');
+          if (filePart === '../../CHANGELOG.md' && hashPart === 'known-220') {
+            return '<a href="#chap=overview" data-jump-chap="overview">' + label + '</a>';
+          }
+          if (filePart === '../SERVER_SETUP.md') {
+            return '<a href="https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/main/docs/SERVER_SETUP.md" target="_blank" rel="noopener">' + label + '（联网）</a>';
+          }
           if (!filePart && hashPart) {
             return '<a href="#' + hashPart + '" data-jump-anchor="' + hashPart + '">' + label + '</a>';
           }
@@ -635,22 +657,25 @@
       }
 
       function classifyFigureTag(alt, src, captionHtml) {
+        if (src.startsWith('images/development/')) return { text: '2.3.0 · 隔离环境示例', cls: '' };
         if (/(?:^|\/)flow-[^/]+\.png$/i.test(src) || /原理示意图|运作原理示意图/.test(alt)) {
           return { text: '📊 运作原理示意图', cls: ' is-diagram' };
         }
         if (/故障|警告|预检|保护状态/.test(alt + ' ' + (captionHtml || ''))) {
           return { text: '⚠️ 故障急救 / 警告状态演示', cls: ' is-fault' };
         }
-        return { text: '🟢 正常界面实机截图', cls: '' };
+        return { text: '🟢 四分区界面示例', cls: '' };
       }
 
       function renderFigureHtml(alt, src, captionHtml, suppressToggle) {
         const tag = classifyFigureTag(alt, src, captionHtml);
         const pairedMob = !suppressToggle && DATA.pairedScreenshots ? DATA.pairedScreenshots[src] : null;
+        const mobile = pairedMob && matchMedia('(max-width: 820px)').matches;
+        const initial = mobile ? pairedMob : src;
         const switchHtml = pairedMob
           ? '<div class="wl-vp-switch" data-desk="' + escHtml(src) + '" data-mob="' + escHtml(pairedMob) + '">' +
-              '<button type="button" class="wl-vp-btn is-active" data-vp="desk">🖥️ 桌面端画面</button>' +
-              '<button type="button" class="wl-vp-btn" data-vp="mob">📱 切换手机端画面</button>' +
+              '<button type="button" class="wl-vp-btn' + (mobile ? '' : ' is-active') + '" data-vp="desk">桌面端画面</button>' +
+              '<button type="button" class="wl-vp-btn' + (mobile ? ' is-active' : '') + '" data-vp="mob">手机端画面</button>' +
             '</div>'
           : '';
         return '<figure class="wl-figure">' +
@@ -658,7 +683,7 @@
             '<span class="wl-fig-tag' + tag.cls + '">' + tag.text + '</span>' +
             switchHtml +
           '</div>' +
-          '<img src="' + escHtml(src) + '" alt="' + escHtml(alt) + '" loading="lazy" data-zoomable="1"' + buildImgSizeAttrs(src, 540) + '>' +
+          '<img src="' + escHtml(initial) + '" alt="' + escHtml(pairedMob ? alt.replace(/^桌面端/, '') : alt) + '" loading="lazy" data-zoomable="1"' + buildImgSizeAttrs(initial, 540) + '>' +
           '<figcaption class="wl-figcap">' + (captionHtml || escHtml(alt)) + '</figcaption>' +
         '</figure>';
       }

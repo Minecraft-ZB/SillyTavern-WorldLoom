@@ -1,5 +1,8 @@
+import { effectivePanel } from '../../core';
+import { describeTools, pageRecovery } from './page-recovery';
 import {bootSync} from './atlas-sync';
-import { forgetPrompts } from './prompt-samples';
+import { forgetCaptions } from './monitor-model';
+import { guardPromptSamples,forgetPrompts } from './prompt-samples';
 import { inheritCopy, rememberCopy, type NativeCopy, type PromptBook } from './prompt-book';
 // Canon Engine — SillyTavern extension entry point.
 import { CanonEngine, ENGINE_RELEASE, deepClone, storyOnly, subscribeBackfillProgress, type HostPort, type OpType } from '../../core';
@@ -27,7 +30,7 @@ import {
   setLoreVariantSelection as setLoreVariantSelectionOnHost,
 } from './lore-variant-host';
 import { warnIfMain } from './channel';
-import { installCheckpoint, isCollabRecallActive, leaveCheckpoint, matches, monitorCenter, prepareCheckpoint, runCollabRecall, sourceMoved, discoverMemory, memoryBinding, liveBuild, checkpointScope, loadLocalBinding } from './checkpoint';
+import { localMemoryScope, installCheckpoint, isCollabRecallActive, leaveCheckpoint, matches, monitorCenter, prepareCheckpoint, runCollabRecall, sourceMoved, discoverMemory, memoryBinding, liveBuild, checkpointScope, loadLocalBinding } from './checkpoint';
 import { normalizeVectorSettings, readEmbedApiKey } from './vector-config';
 import { abortBackfillIfFenceChanged, cancelVectorRecallActivity, getLastVectorTelemetry, runStandaloneSemanticRecall, schedulePostCommitVectorIndex } from './vector-recall';
 import { loadPersistedMindPlans, savePersistedMindPlans } from './mind-plan-cache';
@@ -88,9 +91,12 @@ export function closeChatDialogs() {
   const atlas = document.querySelector<HTMLDialogElement>('#ce-atlas');
   atlas?.dispatchEvent(new Event('ce-leave'));
   document.getElementById('ce-atlas-resume')?.remove();
+  document.getElementById('ce-studio-resume')?.remove();
+  document.querySelector<HTMLDialogElement>('#ce-tasks')?.close?.();
   atlas?.close?.();
   atlas?.remove();
   const studio = document.querySelector<HTMLDialogElement>('#ce-studio');
+  studio?.dispatchEvent(new Event('ce-leave'));
   studio?.close?.();
   studio?.remove();
   leaveCheckup();
@@ -147,7 +153,7 @@ function scheduleReconcile(reason: string) {
   reconcileTimer = setTimeout(() => {
     reconcileTimer = null;
     if (!engine?.isActive()) { refreshUi(); return; }
-    engine.reconcile(reason).catch((e) => console.warn('[CanonEngine] reconcile failed', e)).finally(() => {
+    engine.reconcile(reason, { allowModel: false }).catch((e) => console.warn('[CanonEngine] reconcile failed', e)).finally(() => {
       abortBackfillIfFenceChanged(host?.chatId() ?? null, engine?.campaign()?.branchId ?? null);
       if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
       refreshUi();
@@ -208,7 +214,7 @@ async function interceptor(chat: any[], _contextSize: number, abort: (immediate:
     abort(true);
     const op: OpType = type === 'regenerate' ? 'regenerate' : type === 'swipe' ? 'swipe' : type === 'continue' ? 'continue' : 'normal';
     const prior = lastGenStart && lastGenStart.type === type ? lastGenStart.prior : undefined;
-    if (lock && !lock.isOwner()) {
+    if (lock && !host?.isWriter()) {
       engine.notice('error', t('notWriter'));
       if (prior) setTimeout(() => host?.restorePrior(op, prior), 0);
       return;
@@ -249,6 +255,7 @@ async function interceptor(chat: any[], _contextSize: number, abort: (immediate:
       });
     }, 0);
   } catch (e) {
+    pageRecovery.record('turnError');
     console.error('[CanonEngine] interceptor error', e);
     reportError('interceptor', e);
   }
@@ -265,7 +272,7 @@ function announceDone(ok: boolean) {
     const secs = tm ? Math.round(tm.totalMs / 1000) : 0;
     const took = secs >= 60 ? `${Math.floor(secs / 60)}m${secs % 60}s` : `${secs}s`;
     const who = String(ctx().name2 || '世界织机');
-    const body = ok
+    const body = !ok&&!e.campaign()?.uiPreferences?.spoilers ? '本轮未完成，请回酒馆查看处理建议。' : ok
       ? t('notifyBodyOk').replace('{name}', who).replace('{n}', String(tm?.reply?.chars ?? '?')).replace('{t}', took)
       : `${who}: ${String(rec?.reason || '').slice(0, 140)}`;
     notifyDone({ ok, title: t(ok ? 'notifyTitleOk' : 'notifyTitleFail'), body }, { sound: !!globalSettings().notifySound, titleMark: t(ok ? 'notifyMarkOk' : 'notifyMarkFail') });
@@ -325,12 +332,17 @@ async function init() {
   await bootSync(memoryBinding());
   const model = new StModel();
   host = new StHost(model);
+  host.localMemoryScope=()=>localMemoryScope(host!);
+  host.memoryEpoch=()=>engine?.getBindingEpoch()??0;
   host.packStore = libraryPackStore;
   host.memo = libraryMemoStore;
   host.settings = () => {
     const defaults=globalSettings();
-    const local=host&&matches(host)?host.getCampaign()?.workshopPanel:undefined;
-    return local?{...defaults,affinityTags:local.affinityTags??defaults.affinityTags,recordPanelTies:local.recordPanelTies??defaults.recordPanelTies}:defaults;
+    const camp=host?.getCampaign(), local=camp?.workshopPanel;
+    if (!local) return defaults;
+    const legacy=!!host&&matches(host);
+    const {affinityTags,recordPanelTies}=effectivePanel(camp,legacy,defaults);
+    return {...defaults,affinityTags,recordPanelTies};
   };
   model.horaePresent = !!HoraeAdapter.detect();
   model.taskProfileId = () => { const id = String(globalSettings().taskProfileId || ''); return id === CHAT_PROFILE ? '' : id; };
@@ -340,16 +352,33 @@ async function init() {
   model.gearProfileId = () => { const id = String(globalSettings().gearProfileId || ''); return id === CHAT_PROFILE ? '' : id; };
   model.gearExtraBody = () => String(globalSettings().gearExtraBody || '');
   model.taskToolSubmit = () => globalSettings().taskToolSubmit !== false;
+  model.taskToolPilot = () => globalSettings().taskToolPilot === true;
+  model.taskToolTurn = () => globalSettings().taskToolTurn === true;
+  model.taskToolPersona = () => globalSettings().taskToolPersona === true;
+  model.taskToolWorld = () => globalSettings().taskToolWorld === true;
+  model.taskToolReactions = () => globalSettings().taskToolReactions === true;
+  model.taskToolImpact = () => globalSettings().taskToolImpact === true;
+  model.taskToolPlan = () => globalSettings().taskToolPlan === true;
+  model.taskToolTimeline = () => globalSettings().taskToolTimeline === true;
+  model.taskToolLiving = () => globalSettings().taskToolLiving === true;
+  model.taskToolCopilot = () => globalSettings().taskToolCopilot === true;
+  model.taskToolCombat = () => globalSettings().taskToolCombat === true;
   model.copilotProfileId = () => { const id = String(globalSettings().copilotProfileId || ''); return id === CHAT_PROFILE ? '' : id; };
   model.taskBackupExtraBody = () => String(globalSettings().taskBackupExtraBody || '');
   model.taskTemperature = () => { const t = Number(globalSettings().taskTemperature); return Number.isFinite(t) ? t : 0.2; };
   model.taskPrePrompt = () => normalizeTaskPrePrompt(globalSettings().taskPrePrompt);
   model.livingMode = () => normalizeLivingMode(globalSettings().livingMode);
-  model.livingOocKeyword = () => String(globalSettings().oocKeyword ?? 'OOC');
+  model.livingOocKeyword = () => String(engine?.settings.oocKeyword ?? globalSettings().oocKeyword ?? 'OOC');
   model.livingRerollSalt = () => activeLivingRerollSalt;
   engine = new CanonEngine(host, globalSettings());
+  host.onCampaignSettings = () => { if (engine && host) applyLocal(engine,host,globalSettings()); };
+  gen.requestScope = () => {
+    const history = engine?.status.phase === 'reconciling' && !engine.isBusy();
+    return history || engine?.isBusy() ? host?.requestScope(history) : undefined;
+  };
   installCheckpoint(host, engine);
   host.recallForTurn = async (input) => {
+    if(host?.getCampaign()?.workshopPanel?.autoRecall===false)return '';
     if (isCollabRecallActive(host!)) {
       return runCollabRecall(host!, engine!, input);
     }
@@ -379,9 +408,18 @@ async function init() {
     }
   };
   (host as HostPort).saveMindPlans = (snapshot) => {
-    savePersistedMindPlans(snapshot);
+    const owner=host?.localMemoryScope?.();
+    if(!owner || (snapshot && (snapshot.chatId!==host?.chatId() || snapshot.branchId!==host?.getCampaign()?.branchId)))return;
+    savePersistedMindPlans(snapshot,owner+'.'+host?.getCampaign()?.packHash);
   };
-  (host as HostPort).loadMindPlans = () => loadPersistedMindPlans();
+  (host as HostPort).loadMindPlans = () => {
+    const owner=host?.localMemoryScope?.(), camp=host?.getCampaign();
+    if(!owner || !camp)return null;
+    const saved=loadPersistedMindPlans(owner+'.'+camp.packHash);
+    // Only a verified stable namespace may follow a file rename. The engine
+    // still checks the branch and complete replay fingerprint.
+    return saved?.branchId===camp.branchId ? {...saved,chatId:camp.chatId} : null;
+  };
   (host as HostPort).onTurnCommitted = (ev) => {
     try {
       if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
@@ -390,7 +428,7 @@ async function init() {
     }
     try {
       const vecCfg = normalizeVectorSettings(globalSettings().vectorRecall);
-      if (!vecCfg.enabled) return;
+      if (!vecCfg.enabled||host?.getCampaign()?.workshopPanel?.autoRecall===false) return;
       void schedulePostCommitVectorIndex({
         engine: engine!,
         host: host!,
@@ -408,7 +446,24 @@ async function init() {
     }
   };
   lock = new WriterLock(engine.instanceId);
-  host.writerCheck = () => lock!.isOwner();
+  host.writerCheck = () => lock!.owns(host!.writerKey());
+  // Observation only. No lock acquisition, persistence, network check or
+  // reconciliation is triggered when a background page becomes visible.
+  pageRecovery.attach(() => {
+    const scope = host?.writerKey() ?? null;
+    const camp = host?.getCampaign();
+    const state = camp?.recoveryState;
+    const context = ctx();
+    return { scope, lock: lock?.observe(scope) ?? 'unknown', conflict: !!host?.writeConflict(),
+      phase: engine?.status.phase, failedPhase: state?.diagnostic?.phase,
+      recovery: state?.status, pending: !!camp?.pendingTransaction,
+      ready: !!context?.eventSource && Array.isArray(context?.chat), online: navigator.onLine };
+  }, window, document);
+  model.onReplyReview = summary => {
+    pageRecovery.record('tools',summary);
+    if (summary.conflicts || summary.unidentified > 1 || summary.incomplete > 1)
+      engine?.notice('warn',describeTools(summary));
+  };
   (globalThis as any).canonEngineGenerateInterceptor = interceptor;
   (globalThis as any).CanonEngine = { engine, host, gen, lock, livingImpulseDebug: () => getLastLivingImpulseDebug(), diagnoseHorae: () => HoraeAdapter.diagnose(), previewLore: async () => { const lib = engine!.campaign() ? [] : listLibrary(); return engine!.previewProfileLore(lib.length ? await loadFromLibrary(lib[0]) : undefined); }, version: ENGINE_RELEASE, api: { getClock: () => publicClock(engine!) } };
   installClockEvents(engine);
@@ -498,45 +553,65 @@ async function init() {
   };
   const loadChat=async () => {
     const ticket=++loading;
-    if (decorationTimer) { clearTimeout(decorationTimer); decorationTimer = null; }
-    clearLoreVariantCache();
-    leaveGuide();
-    swipeHandoff=undefined;
-    lastGenStart=null;
-    lastGenDryRun=false;
-    activeLivingRerollSalt=0;
-    regenSaltTracker=null;
-    void clearLivingPrompt();
-    if(reconcileTimer)clearTimeout(reconcileTimer);
-    reconcileTimer=null;
-    forgetPrompts();
-    gen.lastDraftPrompt=null;
-    closeChatDialogs();
-    if (!engine) return;
-    document.getElementById('canon-report')?.remove();
-    engine.sourceChanged('chat_changed');
-    host!.sceneTracker = HoraeAdapter.detect();
-    model.horaePresent = !!host!.sceneTracker;
-    const key=prepareCheckpoint(host!);
-    applyLocal(engine,host!,globalSettings());
-    if(key)await lock?.acquire(key);
-    else lock?.setCampaign(null);
-    if(ticket!==loading)return;
-    try { await engine.onChatLoaded(); } catch (e) { console.warn('[CanonEngine] chat load reconcile failed', e); }
-    if(ticket!==loading)return;
-    if (host) restoreReplyView(host);
-    abortBackfillIfFenceChanged(host?.chatId() ?? null, engine.campaign()?.branchId ?? null);
-    if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
-    if (host && engine.campaign()?.enabled) {
-      void getLoreVariantGroupsForHost(host).catch(() => undefined);
+    let failure: 'prepareError' | 'lockError' | 'checkError' | 'viewError' = 'prepareError';
+    try {
+      pageRecovery.record('prepare');
+      if (decorationTimer) { clearTimeout(decorationTimer); decorationTimer = null; }
+      clearLoreVariantCache();
+      leaveGuide();
+      swipeHandoff=undefined;
+      lastGenStart=null;
+      lastGenDryRun=false;
+      activeLivingRerollSalt=0;
+      regenSaltTracker=null;
+      void clearLivingPrompt();
+      if(reconcileTimer)clearTimeout(reconcileTimer);
+      reconcileTimer=null;
+      forgetPrompts();
+      forgetCaptions();
+      gen.lastDraftPrompt=null;
+      closeChatDialogs();
+      if (!engine) return;
+      document.getElementById('canon-report')?.remove();
+      engine.sourceChanged('chat_changed');
+      host!.sceneTracker = HoraeAdapter.detect();
+      model.horaePresent = !!host!.sceneTracker;
+      const key=prepareCheckpoint(host!);
+      host!.trackChatVersion(key);
+      applyLocal(engine,host!,globalSettings());
+      failure = 'lockError';
+      if(key)await lock?.acquire(key);
+      else lock?.setCampaign(null);
+      if(ticket!==loading)return;
+      pageRecovery.record('lock');
+      failure = 'checkError';
+      try {
+        await engine.onChatLoaded();
+        if (ticket === loading) pageRecovery.record('checked');
+      } catch (e) {
+        if (ticket === loading) pageRecovery.record('checkError');
+        console.warn('[CanonEngine] chat load reconcile failed', e);
+      }
+      if(ticket!==loading)return;
+      failure = 'viewError';
+      if (host) restoreReplyView(host);
+      abortBackfillIfFenceChanged(host?.chatId() ?? null, engine.campaign()?.branchId ?? null);
+      if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
+      if (host && engine.campaign()?.enabled) {
+        void getLoreVariantGroupsForHost(host).catch(() => undefined);
+      }
+      refreshUi();
+      suggestGuide();
+      pageRecovery.record('view');
+    } catch (e) {
+      if (ticket === loading) pageRecovery.record(failure);
+      throw e;
     }
-    refreshUi();
-    suggestGuide();
   };
   es.on(et.CHAT_CHANGED,loadChat);
   if(et.CHAT_RENAMED)es.on(et.CHAT_RENAMED,async({newFileName}: {newFileName?:string}={})=>{
     const name=host?.chatId();
-    if(name&&host&&matches(host)&&host.getCampaign()?.chatId!==name&&
+    if(name&&host&&
       name.replace(/\.jsonl$/i,'')===newFileName?.replace(/\.jsonl$/i,''))await loadChat();
   });
   for (const ev of [et.MESSAGE_EDITED, et.MESSAGE_DELETED, et.MESSAGE_SWIPED, et.MESSAGE_SWIPE_DELETED, et.MESSAGE_UPDATED]) {
@@ -557,7 +632,29 @@ async function init() {
       scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors, { allowWhileBusy: true });
     }
   });
+  guardPromptSamples(()=>engine?.campaign()?.uiPreferences?.spoilers===true);
+  let previousView='';
   engine.onChange(() => {
+    const c=engine?.campaign();
+    const view=JSON.stringify([c?.sessionId,c?.branchId,c?.packHash,c?.worldProfileId,!!c?.uiPreferences?.spoilers]);
+    if (view!==previousView) {
+      if (previousView) {
+        cancelVectorRecallActivity();
+        leaveWorkshop();
+        leaveCheckpoint();
+        leaveCheckup();
+        for(const id of ['ce-monitor','ce-recall','canon-report','ce-prompts','ce-update-pack','ce-original-order','ce-player-identity',
+          'ce-import-preview','ce-import-rejected','ce-import-emergency-view','ce-rescue-wizard','ce-export-backup','ce-rollback-upgrade',
+          'ce-resume-preview','canon-copilot'])
+          document.getElementById(id)?.remove();
+      }
+      clearLoreVariantCache();
+      previousView=view;
+      forgetCaptions();
+      forgetPrompts();
+      gen.lastDraftPrompt=null;
+    }
+    if (engine?.status.phase === 'error' || engine?.status.phase === 'conflict') pageRecovery.record('stateError');
     abortBackfillIfFenceChanged(host?.chatId() ?? null, engine?.campaign()?.branchId ?? null);
     refreshUi();
   });
@@ -575,6 +672,7 @@ async function init() {
     const c = ctx();
     if (c?.eventSource) await init();
   } catch (e) {
+    pageRecovery.record('initError');
     console.error('[CanonEngine] failed to initialize', e);
     reportError('initialize', e);
   }

@@ -61,6 +61,9 @@ export function sceneSuperseded(
       if (wasBound && released.test(text)) return true;
       if (wasOpen && (dressed.test(text) || (other === 'outfit' && upperGarment.test(text) && !/脱下|脱掉/.test(text) && !unfastened.test(text) && !stripped.test(text)))) return true;
       if (wasDressed && stripped.test(text)) return true;
+      // A timed replacement expiring is not evidence of putting the old clothes back on.
+      if (field === 'outfit' && other === field && clothingOnly(text)?.trim() &&
+          !/(?:并未|没有|尚未|不曾|还没|打算|准备|想要|可能|如果).{0,5}(?:换|穿|脱)/.test(text)) return true;
       if (wasPose && (other === field || posture.test(text) || momentary.test(text))) return true;
     }
   }

@@ -1,4 +1,9 @@
+import {classifyFileList, type MoveKind} from './campaign-scope';
+import { beginRequest, requestScopeId, requestSummary, type RequestScope } from './request-log';
 import { observePrompt } from './prompt-samples';
+import {decodePilot,pilotFailure,replyStop} from './task-pilot';
+import {singlePreparation} from './request-once';
+import {untilAbort} from './atlas-transport';
 import { hasPromptEvidence } from './prompt-evidence';
 // SillyTavern adapter (verified against ST 1.19.0 @ 06bde939, see COMPATIBILITY.md).
 // - managed generation: native Generate is intercepted for bound chats and aborted; the engine
@@ -36,7 +41,7 @@ import {
   type SaveVerifiedResult,
 } from '../../core';
 import { HoraeAdapter } from './horae';
-import { acknowledgedIntegrity, chatWritePath } from './chat-write';
+import { acknowledgedIntegrity, chatWriteKey, chatWritePath } from './chat-write';
 import { narrativeIdentity, storyForRetainedReview, storyForReview } from './story';
 import { parseAffinity } from './affinity';
 import {
@@ -45,7 +50,7 @@ import {
   parseResponsePayload,
   sseToCompletion,
   stripInlineThinking,
-  toolCallReply,
+  type ReplyCallReview,
   unpackDraftReply,
   unpackJsonTaskReply,
 } from './protocol-unpack';
@@ -58,6 +63,10 @@ import {
   isObjectObjectCorrupted,
   isToolParamUnsupportedError,
   isToolSubmitTask,
+  isPilotTask,
+  TOOL_SUBMIT_NAMES,
+  PILOT_TASKS,
+  type PilotTask,
   profileSupportsNativeTools,
   unpackTaskToolResponse,
 } from './task-tool-channel';
@@ -175,11 +184,12 @@ export async function clearLivingPrompt(): Promise<void> {
 
 /** Operation-scoped flags read by the interceptor and the prompt hooks. */
 export const gen = {
-  observeRetry: undefined as undefined | ((task:string,backup:boolean,detail:string)=>void),
+  requestScope: undefined as undefined | (() => RequestScope | undefined),
+  observeRetry: undefined as undefined | ((task:string,backup:boolean,detail:string,kind?:'tool_fallback')=>void),
   observeCall: undefined as undefined | ((key:string,model?:string)=>((usage:import('./monitor-model').Usage)=>void)|undefined),
   checkRecall: undefined as undefined | ((messages: {content: unknown}[]) => void),
-  draft: null as null | { preview?: (messages:any[])=>void; token: string; excludeLastAssistant: boolean; captured: any[] | null; capturedHasCanon: boolean; before: Set<any> | null; beforeChatRef: any[] | null; injectedRemoved: number },
-  raw: null as null | { token: string; messages: ChatMsg[] },
+  draft: null as null | { scope?: RequestScope; signal?: AbortSignal; preview?: (messages:any[])=>void; token: string; excludeLastAssistant: boolean; captured: any[] | null; capturedHasCanon: boolean; before: Set<any> | null; beforeChatRef: any[] | null; injectedRemoved: number },
+  raw: null as null | { task?: TaskName; scope?: RequestScope; token: string; messages: ChatMsg[]; signal?: AbortSignal; claimExtra?: () => void; backup?: boolean; pilot?:{task:PilotTask; available:boolean} },
   lastDraftPrompt: null as null | any[],
   /** Reasoning of the most recent private draft. ST's quiet generation drops it, so it is captured here
    * and attached when that draft is published (the accepted draft is always the latest one). */
@@ -208,8 +218,35 @@ export function isGenuineSystem(m: any): boolean {
   if (x.type || x.tool_invocations || x.isSmallSys) return true;
   if (m.name === 'SillyTavern System') return true;
   // a message Canon Engine already registered or auto-hid as a story floor stays one when hidden
+  if (x[NS]?.systemOrigin) return true;
   if (x[NS]?.mid || x[NS]?.autoHidden) return false;
+  // Hidden greetings can lack both swipe metadata and a provider name.
+  if (m.name && typeof SillyTavern !== 'undefined') {
+    const c = ctx();
+    if (m.name === c?.name2 || m.name === c?.characters?.[c?.characterId]?.name) return false;
+  }
   return !x.api && !x.model && !Array.isArray(m.swipes);
+}
+
+export function greetingIndex(chat: any[]): number {
+  const first = chat.findIndex(m => m && !isGenuineSystem(m));
+  return first >= 0 && !chat[first].is_user ? first : -1;
+}
+
+export function storyMessages(c = ctx(), ignore = !!c.extensionSettings?.[NS]?.ignoreFirstMessage): any[] {
+  const chat = c.chat || [];
+  const greeting = ignore ? greetingIndex(chat) : -1;
+  return chat.filter((m: any, i: number) => m && i !== greeting && !isGenuineSystem(m));
+}
+
+export function confirmGreetingChange(ignore: boolean): boolean {
+  const c = ctx();
+  const index = greetingIndex(c.chat || []);
+  if (index === -1) return true;
+  const before = storyMessages(c, !ignore).length;
+  const after = storyMessages(c, ignore).length;
+  return typeof globalThis.confirm === 'function' && globalThis.confirm(
+    `第 ${index + 1} 楼的角色开场白将${ignore ? '不再参与' : '重新参与'}分析。有效剧情消息从 ${before} 条变为 ${after} 条。只在本地核对，不调用模型。已有进度可能需要重新确认。继续吗？`);
 }
 
 export function contentHashOf(role: string, name: string, text: string, attach: string): string {
@@ -279,6 +316,27 @@ export class PersistenceVerificationError extends Error {
   }
 }
 
+// Immutable identity of the last loaded or positively verified server version.
+// Never derive the expected version from the campaign we are about to write.
+function chatVersion(c: CampaignData | null | undefined) {
+  return c ? JSON.stringify([c.sessionId, c.branchId, c.saveToken, c.revision]) : null;
+}
+
+interface RecoveryCopyCheck {
+  serverDigest: string;
+  current: (beforeDispatch?: boolean) => boolean;
+  onDispatch: (name: string) => void;
+}
+
+// randomUUID is not exposed on some mobile LAN origins. Never use a timestamp or Math.random for file identity.
+function recoveryUuid(): string {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  const b = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64;
+  b[8] = (b[8] & 63) | 128;
+  return Array.from(b, (v, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + v.toString(16).padStart(2, '0')).join('');
+}
+
 export class StHost implements HostPort {
   promptPolicy?: HostPort['promptPolicy'];
   cardBridge?: HostPort['cardBridge'];
@@ -327,7 +385,75 @@ export class StHost implements HostPort {
   pendingStamp: null | { messageId: string; variantId: string; commitId: string; current: () => boolean } = null;
   writerCheck: (() => boolean) | null = null;
 
-  isWriter(): boolean { return this.writerCheck ? this.writerCheck() : true; }
+  private writeScope?: { key: string | null; version: string | null; conflict?: string };
+
+  writerKey() {
+    return this.isGroup() ? null : chatWriteKey(this.captureTarget());
+  }
+
+  async classifyCampaignMove(from:string,to:string):Promise<MoveKind> {
+    const pin=this.captureTarget(), scope=this.writeScope;
+    if (!pin.avatar || !scope || pin.chatId!==to) return 'unknown';
+    let kind: MoveKind='unknown';
+    try {
+      const res=await fetch('/api/characters/chats',{
+        method:'POST',headers:{...ctx().getRequestHeaders(),'Content-Type':'application/json'},
+        body:JSON.stringify({avatar_url:pin.avatar,simple:true}),signal:AbortSignal.timeout(8000),
+      });
+      if(res.ok)kind=classifyFileList(await res.json(),from,to);
+    } catch { /* A failed listing is not evidence of a rename. */ }
+    if (scope!==this.writeScope || !this.matchesTarget(pin)) return 'unknown';
+    if (kind==='unknown') scope.conflict='不能确认原聊天是否还在。本页暂时只读，请恢复连接后重新打开该存档。';
+    return kind;
+  }
+
+  trackChatVersion(key: string | null): void {
+    this.writeScope = { key, version: chatVersion(this.getCampaign()) };
+  }
+
+  requestScope(history: boolean): RequestScope | undefined {
+    const c = this.getCampaign(), file = this.writerKey(), scope = this.writeScope;
+    if (!file || !c || !scope) return;
+    const id = requestScopeId(file, c.sessionId, c.branchId);
+    return { id, history, current: () => this.writeScope === scope && this.getCampaign() === c &&
+      this.writerKey() === file && requestScopeId(file, c.sessionId, c.branchId) === id && this.isWriter() };
+  }
+
+  async recentRequests() {
+    const scope = this.requestScope(false);
+    return scope ? requestSummary(scope.id) : '当前聊天尚未绑定';
+  }
+
+  writeConflict(): string | undefined { return this.writeScope?.conflict; }
+
+  isWriter(): boolean {
+    return !this.writeConflict() && (!this.writerCheck || this.writerCheck());
+  }
+
+  async readServerHead(target: PinnedSaveTarget, forRecovery = false) {
+    const file = target.fileName?.replace(/\.jsonl$/i, '');
+    if (!file || !target.avatar || !this.matchesTarget(target)) throw Error('聊天已切换，不能核对旧存档。');
+    const response = await fetch('/api/chats/get', {
+      method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(15000),
+      headers: ctx().getRequestHeaders?.() || { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ch_name: target.chName, avatar_url: target.avatar, file_name: file }),
+    });
+    if (!response.ok) throw Error('读取存档失败 HTTP ' + response.status);
+    const data = await response.json();
+    const header = Array.isArray(data) ? data[0] : null;
+    const md = header?.chat_metadata;
+    if (!md || typeof md !== 'object' || Array.isArray(md) || !this.matchesTarget(target))
+      throw Error('无法确认服务器存档或当前聊天已变化。');
+    const saved = md[NS];
+    if (saved != null && (typeof saved !== 'object' || Array.isArray(saved) || !saved.sessionId))
+      throw Error('服务器存档标识不完整。');
+    if (forRecovery && (data.length < 2 || data.slice(1).some((m: any) => typeof m?.mes !== 'string') ||
+        (saved && (typeof saved.sessionId !== 'string' || !saved.branchId || !Number.isSafeInteger(saved.revision)))))
+      throw Error('无法核实服务器消息，已停止恢复。');
+    return { integrity: md.integrity || null, version: chatVersion(saved), revision: saved?.revision, messages: data.length - 1,
+      ...(forRecovery ? { digest: sha256(JSON.stringify(data)) } : {}) };
+
+  }
 
   constructor(model: ModelPort) {
     this.model = model;
@@ -350,11 +476,11 @@ export class StHost implements HostPort {
     const saved = this.getCampaign();
     const previous = new Map(saved?.manifest?.map((m) => [m.messageId, m]));
     const seen = new Set<string>();
-    const skipGreeting = !!c?.extensionSettings?.[NS]?.ignoreFirstMessage;
+    const greeting = c?.extensionSettings?.[NS]?.ignoreFirstMessage ? greetingIndex(chat) : -1;
     chat.forEach((m, index) => {
       if (!m) return;
       const kind: SourceEntry['role'] = isGenuineSystem(m) ? 'system' : m.is_user ? 'user' : 'gm';
-      const role: SourceEntry['role'] = skipGreeting && index === 0 && kind === 'gm' ? 'system' : kind;
+      const role: SourceEntry['role'] = index === greeting ? 'system' : kind;
       const rawExtra = m.extra && typeof m.extra === 'object' ? m.extra : undefined;
       const rawId = rawExtra && rawExtra[NS] && typeof rawExtra[NS] === 'object' ? rawExtra[NS] : undefined;
       const hasMid = typeof rawId?.mid === 'string' && rawId.mid.length > 0;
@@ -396,21 +522,21 @@ export class StHost implements HostPort {
     const previous=new Map(saved?.manifest?.map(m=>[m.messageId,m]));
     const seen = new Set<string>();
     // setting: the first message, when it is the character's (a greeting), is not story for Canon
-    const skipGreeting = !!c.extensionSettings?.[NS]?.ignoreFirstMessage;
+    const greeting = c.extensionSettings?.[NS]?.ignoreFirstMessage ? greetingIndex(chat) : -1;
     chat.forEach((m, index) => {
       if (!m) return;
       const kind: SourceEntry['role'] = isGenuineSystem(m) ? 'system' : m.is_user ? 'user' : 'gm';
-      const role: SourceEntry['role'] = skipGreeting && index === 0 && kind === 'gm' ? 'system' : kind;
+      const role: SourceEntry['role'] = index === greeting ? 'system' : kind;
       if (!m.extra || typeof m.extra !== 'object') m.extra = {};
       let id = m.extra[NS];
       if (!id || typeof id !== 'object' || !id.mid) {
-        id = { mid: newId('msg'), vid: kind === 'gm' ? newId('var') : 'v0' };
+        id = { mid: newId('msg'), vid: kind === 'gm' ? newId('var') : 'v0', ...(kind === 'system' ? {systemOrigin:true} : {}) };
         m.extra[NS] = id;
         this.syncSwipeExtra(m);
       }
       if (seen.has(id.mid)) {
         // a native copy duplicated our identity: the later message gets a fresh identity
-        id = { mid: newId('msg'), vid: kind === 'gm' ? newId('var') : 'v0' };
+        id = { mid: newId('msg'), vid: kind === 'gm' ? newId('var') : 'v0', ...(kind === 'system' ? {systemOrigin:true} : {}) };
         m.extra[NS] = id;
         this.syncSwipeExtra(m);
       }
@@ -446,10 +572,14 @@ export class StHost implements HostPort {
     const md = ctx().chatMetadata;
     return (md && md[NS]) || null;
   }
+  localMemoryScope?: () => string;
+  memoryEpoch?: () => number;
+  onCampaignSettings?: () => void;
   setCampaign(data: CampaignData | null): void {
     const md = ctx().chatMetadata;
     if (!md || (data && !this.chatId())) return;
     if (data) md[NS] = data; else delete md[NS];
+    this.onCampaignSettings?.();
   }
 
   /** Synchronously capture the active character + chat file identity BEFORE any async boundary or queue entry. */
@@ -488,8 +618,7 @@ export class StHost implements HostPort {
    * the atomic rename) and then VERIFIES the result by reading the pinned chat file back, because
    * that path swallows errors. Throws when the save cannot be verified.
    */
-  async save(): Promise<void> {
-    const pinned = this.captureTarget();
+  async save(pinned: PinnedSaveTarget = this.captureTarget()): Promise<void> {
     const campAtQueue = this.getCampaign();
     await this.saveVerified({
       mode: campAtQueue ? 'campaign' : 'unbind',
@@ -513,6 +642,7 @@ export class StHost implements HostPort {
     const pinned = expectation.pinnedTarget ?? this.captureTarget();
     const isUnbind = expectation.mode === 'unbind';
     const campAtCall = isUnbind ? null : this.getCampaign();
+    const scope = this.writeScope;
     const queued = { target: pinned, campaign: campAtCall };
     this.pendingSaves.add(queued);
     const run = async (): Promise<SaveVerifiedResult> => {
@@ -571,7 +701,6 @@ export class StHost implements HostPort {
       if (priorSaveToken) priorTokens.add(priorSaveToken);
       const token = isUnbind ? undefined : newId('sv');
       if (campAtCall && token) {
-        campAtCall.saveToken = token;
         priorTokens.add(token);
       }
       const fullExpectation: SaveExpectation = {
@@ -579,13 +708,14 @@ export class StHost implements HostPort {
         ...(campAtCall && !isUnbind
           ? {
               expectedCampaignDigest:
-                expectation.expectedCampaignDigest ?? canonicalCampaignSaveDigest(campAtCall),
+                expectation.expectedCampaignDigest ?? canonicalCampaignSaveDigest({ ...campAtCall, saveToken: token }),
             }
           : {}),
       };
       // Keep the caller's original fence intact until both host and read-back confirm this write.
       let readTarget = pinned;
       const confirm = () => {
+        if (scope) scope.version = chatVersion(campAtCall);
         if (readTarget === pinned) return;
         const previous = pinned.integrity;
         pinned.integrity = readTarget.integrity;
@@ -609,7 +739,11 @@ export class StHost implements HostPort {
           });
         }
         if (
-          !this.matchesTarget(readTarget)
+          scope !== this.writeScope
+          || (scope && (!scope.key || scope.key !== chatWriteKey(readTarget)
+            || (pinned.chatArrayRef !== undefined && ctx().chat !== pinned.chatArrayRef)
+            || (pinned.chatMetadataRef !== undefined && ctx().chatMetadata !== pinned.chatMetadataRef)))
+          || !this.matchesTarget(readTarget)
           || (readTarget !== pinned && (
             (pinned.chatArrayRef !== undefined && ctx().chat !== pinned.chatArrayRef)
             || (pinned.chatMetadataRef !== undefined && ctx().chatMetadata !== pinned.chatMetadataRef)
@@ -694,6 +828,27 @@ export class StHost implements HostPort {
 
         // Re-verify target, epoch & writer lock immediately before `c.saveChat()`!
         assertStillOnTarget();
+        // The browser lock cannot see other devices. Check again before EACH
+        // actual write (including retries), then keep the host CAS + read-back.
+        if (scope) {
+          let head;
+          try {
+            head = await this.readServerHead(readTarget);
+          } catch {
+            assertStillOnTarget();
+            throw new PersistenceVerificationError('未能核对服务器版本，已停止写入。请先保住本地正文，连接恢复后再补存。', {
+              outcome: dispatchedSaves ? lastOutcome : 'not_sent', attempts: dispatchedSaves, targetChatId: pinned.chatId,
+            });
+          }
+          assertStillOnTarget();
+          if (head.integrity !== (readTarget.integrity || null) || head.version !== scope.version) {
+            scope.conflict = '服务器存档已变化，本页已停止写入。请先保住本地正文，再核对服务器进度。';
+            throw new PersistenceVerificationError(scope.conflict, {
+              outcome: dispatchedSaves ? 'readback_mismatch' : 'not_sent', attempts: dispatchedSaves, targetChatId: pinned.chatId,
+            });
+          }
+        }
+        if (campAtCall && token) campAtCall.saveToken = token;
         const observed = this.observeSave?.(attempt);
         const req = await this.watchSaveRequestDetailed(pinned, () => c.saveChat());
         if (req.kind !== 'not_sent') {
@@ -710,6 +865,7 @@ export class StHost implements HostPort {
         }
         assertStillOnTarget();
         if (req.invalidAck || req.httpStatus === 409 || req.httpStatus === 412) {
+          if (scope) scope.conflict = '服务器版本冲突或回执不一致，已停止写入。请先保住本地正文。';
           lastOutcome = 'readback_mismatch';
           observed?.('failed', req.summary);
           seen.push(req.summary);
@@ -851,6 +1007,8 @@ export class StHost implements HostPort {
         }, () => { /* ignore */ });
       }
     });
+    const guard = { target, refused: false, current: () => this.matchesTarget(target) && this.isWriter() };
+    guardedWrites.add(guard);
     try {
       await run();
     } catch (err) {
@@ -859,6 +1017,7 @@ export class StHost implements HostPort {
         summary = `save request failed: ${(err as Error)?.message ?? String(err)}`;
       }
     } finally {
+      guardedWrites.delete(guard);
       stop();
     }
     await pending;
@@ -881,6 +1040,7 @@ export class StHost implements HostPort {
     token: string | undefined,
     expectation: SaveExpectation,
     requireIntegrity = false,
+    rawDigest?: string,
   ): Promise<{
     ok: boolean;
     detail: string;
@@ -922,6 +1082,7 @@ export class StHost implements HostPort {
         method: 'POST',
         headers: c?.getRequestHeaders?.() || { 'Content-Type': 'application/json' },
         cache: 'no-cache',
+        ...(rawDigest ? { signal: AbortSignal.timeout(20000) } : {}),
         body: JSON.stringify({ ch_name: chName, file_name: fileName, avatar_url: avatar }),
       });
       if (!resp.ok) {
@@ -982,6 +1143,8 @@ export class StHost implements HostPort {
           foreignSaveToken: typeof saved.saveToken === 'string' ? saved.saveToken : undefined,
         };
       }
+      if (rawDigest && sha256(JSON.stringify(data.slice(1))) !== rawDigest)
+        return { ok: false, detail: '副本的完整聊天内容与本页不一致' };
       if (expectation.expectedRawFloors) {
         const rawExpected = expectation.expectedRawFloors;
         if (
@@ -1114,8 +1277,38 @@ export class StHost implements HostPort {
    * `/api/chats/get` read-back before returning (and optionally switching to it).
    */
   async createIndependentChatCopy(req: IndependentChatCopyRequest): Promise<IndependentChatCopyResult> {
+    return this.writeDetachedChat(req);
+  }
+
+  private recoveryCopyPending = false;
+
+  // A stale server version blocks all source writes, but the local lock still controls new-file creation.
+  canCreateRecoveryCopy(pin: PinnedSaveTarget): boolean {
+    const now = this.captureTarget();
+    return !!this.writerCheck?.() && !!this.getCampaign() && this.pendingSaves.size === 0 &&
+      !!chatWriteKey(pin) && this.matchesTarget(pin) && pin.chatArrayRef === now.chatArrayRef &&
+      pin.chatMetadataRef === now.chatMetadataRef && now.integrity === pin.integrity;
+  }
+
+  async createRecoveryCopy(pin: PinnedSaveTarget, campaign: CampaignData, check: RecoveryCopyCheck): Promise<IndependentChatCopyResult> {
+    const source = this.getCampaign();
+    if (this.recoveryCopyPending || !source || !check.serverDigest || !check.current() ||
+        !this.canCreateRecoveryCopy(pin) || source.sessionId === campaign.sessionId || source.branchId === campaign.branchId)
+      return { ok: false, detail: '当前无法另存，请保留本机文件，待本页获得写入权后重新核对。' };
+    this.recoveryCopyPending = true;
+    try {
+      const scope = this.writeScope;
+      return await this.writeDetachedChat({ pinnedSourceTarget: pin, campaign, switchToCopy: false }, {
+        ...check, current: commit => scope === this.writeScope && this.getCampaign() === source && check.current(commit),
+      });
+    } finally { this.recoveryCopyPending = false; }
+  }
+
+  private async writeDetachedChat(req: IndependentChatCopyRequest, recovery?: RecoveryCopyCheck): Promise<IndependentChatCopyResult> {
     const pinned = req.pinnedSourceTarget ?? this.captureTarget();
-    if (this.isGroup() || !pinned.chatId || !this.isWriter() || !this.matchesTarget(pinned)) {
+    const allowed = (beforeDispatch = false) => recovery ? this.canCreateRecoveryCopy(pinned) && recovery.current(beforeDispatch)
+      : this.isWriter() && this.matchesTarget(pinned);
+    if (this.isGroup() || !pinned.chatId || !allowed()) {
       return { ok: false, detail: '当前聊天状态或写入权限已变化，或不支持群聊，已取消创建独立副本。' };
     }
     const c = ctx();
@@ -1141,28 +1334,34 @@ export class StHost implements HostPort {
     const baseName = (pinned.fileName || String(ch?.chat || 'chat')).replace(/\.jsonl$/i, '').replace(/\s*-\s*WL Copy #\d+$/i, '');
 
     const existingNames = new Set<string>();
+    const listFailure = { ok: false, detail: '读不到聊天列表，未另存。请保留本页，稍后重新核对。' };
     try {
       const listResp = await fetch('/api/characters/chats', {
         method: 'POST',
         headers: reqHeaders,
+        ...(recovery ? { signal: AbortSignal.timeout(15000), cache: 'no-store' as const } : {}),
         body: JSON.stringify({ avatar_url: avatar, simple: true }),
       });
+      if (!listResp.ok && recovery) return listFailure;
       if (listResp.ok) {
         const listData = await listResp.json();
+        if (recovery && (!listData || typeof listData !== 'object' || listData.error)) return listFailure;
         for (const item of Object.values<any>(listData || {})) {
           const fn = String(item?.file_name || '').replace(/\.jsonl$/i, '');
+          if (!fn && recovery) return listFailure;
           if (fn) existingNames.add(fn);
         }
       }
     } catch {
+      if (recovery) return listFailure;
       /* fallback timestamp suffix avoids collisions even if listing fails */
     }
     // Re-check target & writer lock AFTER awaiting chat list and BEFORE sending `/api/chats/save`!
-    if (!this.isWriter() || !this.matchesTarget(pinned)) {
+    if (!allowed()) {
       return { ok: false, detail: '读取聊天列表期间已切换对话或失去写入锁，已自动取消创建独立副本（未写入任何文件）。' };
     }
 
-    existingNames.add(pinned.fileName || '');
+    if (!recovery) existingNames.add(pinned.fileName || '');
     let copyIndex = 1;
     let newChatName = `${baseName} - ${req.suggestedSuffix || 'WL Copy'} #${copyIndex}`;
     while (existingNames.has(newChatName) && copyIndex < 999) {
@@ -1173,7 +1372,13 @@ export class StHost implements HostPort {
       newChatName = `${baseName} - WL Copy ${Date.now()}`;
     }
 
-    const freshIntegrity = typeof globalThis.crypto?.randomUUID === 'function'
+    if (recovery) {
+      newChatName = '世界织机副本 - ' + recoveryUuid();
+      if (!clonedMessages.length || !existingNames.has(pinned.fileName || '') ||
+          [...existingNames].some(n => n.toLowerCase() === newChatName.toLowerCase()))
+        return { ok: false, detail: '原聊天不存在或副本重名，已停止另存。' };
+    }
+    const freshIntegrity = recovery ? recoveryUuid() : typeof globalThis.crypto?.randomUUID === 'function'
       ? globalThis.crypto.randomUUID()
       : newId('int');
     const saveToken = newId('sv');
@@ -1194,8 +1399,16 @@ export class StHost implements HostPort {
       character_name: 'unused',
     };
 
+    if (recovery) {
+      const latest = await this.readServerHead(pinned, true);
+      if (latest.digest !== recovery.serverDigest || !allowed(true) || freshIntegrity === latest.integrity ||
+          freshIntegrity === pinned.integrity)
+        return { ok: false, detail: '服务器或本页内容有变化，未另存。请重新核对。' };
+    }
     try {
+      recovery?.onDispatch(newChatName);
       const saveResp = await fetch('/api/chats/save', {
+        ...(recovery ? { signal: AbortSignal.timeout(30000) } : {}),
         method: 'POST',
         cache: 'no-cache',
         headers: reqHeaders,
@@ -1234,12 +1447,12 @@ export class StHost implements HostPort {
           packVersion: forkedCamp.packVersion,
           revision: forkedCamp.revision,
         },
-      }, Boolean(copyIntegrity));
+      }, Boolean(copyIntegrity) || !!recovery, recovery ? sha256(JSON.stringify(clonedMessages)) : undefined);
       if (!check.ok) {
         return { ok: false, detail: `独立副本创建后读回校验未通过（${check.detail}），原当前存档未受影响。` };
       }
       // Only auto-open the new copy if the user is STILL on the pinned source chat!
-      if (req.switchToCopy && this.isWriter() && this.matchesTarget(pinned)) {
+      if (!recovery && req.switchToCopy && this.isWriter() && this.matchesTarget(pinned)) {
         await this.openChat(newChatName);
       }
       return { ok: true, newChatId: newChatName, detail: 'ok' };
@@ -1443,6 +1656,10 @@ const usage: import('../../core').TokenUsage = { input: 0, output: 0, calls: 0, 
 let usageTapped = false;
 type FetchObserver = (url: string, init: RequestInit | undefined, res?: Response, err?: unknown) => void;
 const fetchObservers = new Set<FetchObserver>();
+// Luker normally handles a 409 by consuming a fresh integrity and reissuing the
+// write. During a plugin-owned save that would authorize stale campaign data.
+// This guard lives only for the awaited save of this exact file.
+const guardedWrites = new Set<{ target: PinnedSaveTarget; refused: boolean; current: () => boolean }>();
 function notifyFetch(url: string, init: RequestInit | undefined, res?: Response, err?: unknown) {
   for (const obs of [...fetchObservers]) {
     try { obs(url, init, res, err); } catch { /* observer errors must never break fetch */ }
@@ -1556,22 +1773,56 @@ function tapUsage() {
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     let res: Response | null = null;
     const url0 = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const guarded = guardedWrites.size
+      ? [...guardedWrites].find(g => chatWritePath(url0, init, g.target)) : undefined;
+    if (guarded && (guarded.refused || !guarded.current())) throw Error('保存目标或写入权限已变化，禁止再次提交。');
     const body0 = typeof init?.body === 'string' ? init.body : '';
     const tracked = /\/api\/backends\/(chat|text)-completions\/generate/.test(url0) && (body0.includes('[CANON ENGINE CONTEXT') || body0.includes('[CANON_ENGINE_TASK:'));
+    // A duration follow-up contains two task tags. The active dispatch owns the
+    // request budget, retry guard, usage and diagnostics, not its parent analysis.
+    const active = gen.raw?.task;
+    const task = active && body0.includes('[CANON_ENGINE_TASK:' + active + ']') ? active
+      : /\[CANON_ENGINE_TASK:([A-Za-z_]+)\]/.exec(body0)?.[1] || 'draft';
+    const owner = tracked ? task === 'draft' ? gen.draft : gen.raw : null;
+    const scope = owner?.scope;
+    const signal = owner?.signal;
+    const backup = task !== 'draft' && !!gen.raw?.backup;
+    const pilot = tracked && task === gen.raw?.pilot?.task ? gen.raw.pilot : undefined;
+    if (pilot) {
+      // Some host profiles have their own retry loop. Spend the permit before
+      // any asynchronous work, and rearm only after a proven tool rejection.
+      if (!pilot.available) throw Object.assign(Error('已阻止重复发送，请先核对服务商用量。'),{skipRetry:true});
+      pilot.available = false;
+    }
+    if (signal) {
+      const other = init?.signal;
+      const merged = other && other !== signal && typeof AbortSignal.any === 'function'
+        ? AbortSignal.any([signal, other]) : signal;
+      init = { ...init, signal: merged };
+    }
+    let receipt: Awaited<ReturnType<typeof beginRequest>> | undefined;
+    const before = async () => {
+      if (init?.signal?.aborted || (scope && !scope.current())) throw Error('请求已取消或聊天变化，未发送。');
+      if (scope) receipt = await beginRequest(scope, task, backup);
+      if (init?.signal?.aborted || (scope && !scope.current())) {
+        receipt?.('stopped');
+        throw Error('请求已取消或聊天变化，未发送。');
+      }
+    };
     const observe = () => {
       if (!tracked || !gen.observeCall) return;
       try {
-        const task = /\[CANON_ENGINE_TASK:([A-Za-z_]+)\]/.exec(body0)?.[1] || 'draft';
         const model = JSON.parse(body0)?.model;
         return gen.observeCall(task,typeof model==='string'?model:undefined);
       } catch { return; }
     };
+    if (tracked) await before();
     let complete = observe();
     // Canon's requests are not streamed to ST (drafts are private), but a long non-streamed request
     // sits silent until the whole reply exists, and provider gateways close it (live finding: a
     // reasoning model behind a custom endpoint answered "504 Gateway Timeout" after ~90s). Stream it
     // to the provider so tokens keep the connection alive, then hand ST one ordinary completion.
-    const sb = url0.includes('/api/backends/chat-completions/generate') && (body0.includes('[CANON ENGINE CONTEXT') || body0.includes('[CANON_ENGINE_TASK:')) ? streamedBody(body0) : null;
+    const sb = !pilot && url0.includes('/api/backends/chat-completions/generate') && (body0.includes('[CANON ENGINE CONTEXT') || body0.includes('[CANON_ENGINE_TASK:')) ? streamedBody(body0) : null;
     if (sb) {
       // A stream that goes silent without closing would otherwise be waited on until the reply timeout
       // (live: 33 minutes with no reply and no error). Thinking models keep sending tokens, so total
@@ -1585,37 +1836,53 @@ function tapUsage() {
         if (r.ok) {
           const text = await readStream(r, ctrl, stallMs);
           const done = sseToCompletion(text);
+          // A clean EOF can still be a broken stream. Never turn partial chat
+          // deltas into a second, billable format-repair request.
+          if (/^data:\s*.*"delta"\s*:/m.test(text) && !/^data:\s*\[DONE\]/m.test(text)
+            && !done?.choices?.[0]?.finish_reason && !/"type"\s*:\s*"(?:message_stop|response\.completed)"/.test(text)) {
+            throw new StreamStall('流式响应提前中断，结果未知，可能已计费。已停止自动重发。');
+          }
           res = done ? new Response(JSON.stringify(done), { status: 200, headers: { 'Content-Type': 'application/json' } }) : new Response(text, { status: r.status, statusText: r.statusText, headers: r.headers });
         } else if (r.status === 400) {
           // Only fall back to non-streamed when the provider explicitly rejects streaming parameters before readStream.
           const errText = await r.clone().text().catch(() => '');
-          if (isStreamUnsupported(errText)) complete?.({error:'HTTP 400 · 转普通请求'});
+          if (isStreamUnsupported(errText)) {
+            receipt?.('rejected');
+            complete?.({error:'HTTP 400 · 转普通请求'});
+          }
           else res = r;
         } else {
           res = r;
         }
       } catch (e) {
+        receipt?.(signal?.aborted ? 'aborted' : 'unknown');
         complete?.({error:e instanceof StreamStall?'流式响应超时':ctrl.signal.aborted?'请求中止':'流式请求失败'});
         if (e instanceof StreamStall && body0.includes('[CANON ENGINE CONTEXT') && !body0.includes('[CANON_ENGINE_TASK:')) lastDraftStall = e.message;
         notifyFetch(url0, init, undefined, e);
         throw e;
       }
-      if (!res) complete = observe();
+      if (!res) {
+        if (task !== 'draft') gen.raw?.claimExtra?.();
+        await before();
+        complete = observe();
+      }
     }
     const startedAt = new Date();
     if (!res) {
       try { res = await orig(input, init); }
-      catch (err) { complete?.({error:init?.signal?.aborted?'请求中止':'网络请求失败'}); notifyFetch(url0, init, undefined, err); throw err; }
+      catch (err) { receipt?.(signal?.aborted ? 'aborted' : 'unknown'); complete?.({error:init?.signal?.aborted?'请求中止':'网络请求失败'}); notifyFetch(url0, init, undefined, err); throw err; }
     }
     try {
       const body = body0;
       if (tracked) {
         usage.calls++;
         const resp = res;
+        if (!resp.ok) receipt?.(([400,401,403,429].includes(resp.status) || (pilot && resp.status===422)) ? 'rejected' : 'unknown');
         const ct = resp.headers?.get?.('content-type') || '';
         resp.clone().text().then((raw) => {
           const d = parseResponsePayload(raw, ct);
           if (!d || typeof d !== 'object') throw new Error('unparseable');
+          receipt?.(signal?.aborted ? 'aborted' : d.error ? 'unknown' : 'returned');
           const u = d.usage;
           const nu = extractUsage(d);
           const inp = nu.input, out = nu.output;
@@ -1632,17 +1899,20 @@ function tapUsage() {
           if (c.usd !== null) { usage.costUsd! += c.usd; if (story) usage.storyCostUsd! += c.usd; } else usage.costUnreported!++;
           usage.diem! += c.diem;
           // per task, with the part of the input the provider's prompt cache served (OpenAI, DeepSeek, Claude, Gemini, Responses)
-          const task = story ? 'draft' : (/\[CANON_ENGINE_TASK:([A-Za-z_]+)\]/.exec(body)?.[1] || 'task');
           const tu = (usage.byTask![task] ||= { calls: 0, input: 0, cached: 0, output: 0, usd: 0 });
           tu.calls++; tu.input += i; tu.output += o; tu.usd += c.usd ?? 0;
           const cached = nu.cached;
           tu.cached += cached ?? 0;
           complete?.({model:nu.model,input:inp,output:out,cached,usd:c.usd??undefined,estimated,
             error:!resp?.ok?'HTTP '+resp?.status:d?.error?'服务商返回错误':undefined});
-        }).catch(() => { usage.unreported++; usage.costUnreported!++; complete?.({error:resp?.ok?'响应无法解析':'HTTP '+resp?.status}); });
+        }).catch(() => { receipt?.('unknown'); usage.unreported++; usage.costUnreported!++; complete?.({error:resp?.ok?'响应无法解析':'HTTP '+resp?.status}); });
       }
-    } catch { complete?.({error:'无法读取响应统计'}); }
+    } catch { receipt?.('unknown'); complete?.({error:'无法读取响应统计'}); }
     notifyFetch(url0, init, res);
+    if (guarded && (res.status === 409 || res.status === 412)) {
+      guarded.refused = true;
+      throw Error('本次保存发生版本冲突，已停止宿主自动重试。');
+    }
     return res;
   }) as typeof fetch;
 }
@@ -1651,6 +1921,7 @@ function tapUsage() {
 export const looksRefused = (out: string) => !/[{[]/.test(out);
 
 export class StModel implements ModelPort {
+  onReplyReview?: (summary: ReplyCallReview) => void;
   constructor() { tapUsage(); }
   lastDraftInfo() { return gen.lastDraftInfo; }
   lastDraftVoiceCandidates() { return [...gen.lastDraftVoiceCandidates]; }
@@ -1672,8 +1943,19 @@ export class StModel implements ModelPort {
   /** Connection profile for 装束与随身物追踪 (the gear task; '' = the analysis connection), plus optional extra body. */
   gearProfileId: () => string = () => '';
   gearExtraBody: () => string = () => '';
-  /** Enable one-shot structured submission tool calling for sensitive background tasks (`gear`, `mind`). */
+  /** Master switch for gear, mind and all opt-in result tools. */
   taskToolSubmit: () => boolean = () => true;
+  taskToolPilot: () => boolean = () => false;
+  taskToolTurn: () => boolean = () => false;
+  taskToolPersona: () => boolean = () => false;
+  taskToolWorld: () => boolean = () => false;
+  taskToolReactions: () => boolean = () => false;
+  taskToolImpact: () => boolean = () => false;
+  taskToolPlan: () => boolean = () => false;
+  taskToolTimeline: () => boolean = () => false;
+  taskToolLiving: () => boolean = () => false;
+  taskToolCopilot: () => boolean = () => false;
+  taskToolCombat: () => boolean = () => false;
   copilotProfileId: () => string = () => '';
   /** Optional custom pre-prompt injected into background tasks (never applied to story drafts). */
   taskPrePrompt?: () => TaskPrePromptSettings | null | undefined;
@@ -1699,7 +1981,103 @@ export class StModel implements ModelPort {
     try { const p = (ctx() as any).ConnectionManagerRequestService.getProfile(id); return `${what} "${p.name}" (${p.model || 'model not set'})`; } catch { return `a missing ${what}`; }
   }
 
-  /** One internal-task completion, through the task profile when one is configured. */
+  private pilotEnabled(task:PilotTask) {
+    return this.taskToolSubmit()!==false && this[PILOT_TASKS[task].setting]()===true;
+  }
+
+  // Pin the relevant settings across a multi-call operation. Keep each public
+  // callback so offline adapters and the core do not depend on host settings.
+  private capturePilot(task:PilotTask,message:string) {
+    if(!this.pilotEnabled(task))return;
+    const config=this.pilotConfig(task);
+    return ()=>{ if(config!==this.pilotConfig(task))throw Error(message); };
+  }
+  capturePersonaRead(){ return this.capturePilot('profile','分析设置已改变，已停止读取人设。请核对设置后再试。'); }
+  captureWorldRead(){ return this.capturePilot('world_check','人设或分析设置已改变，本次世界资料核对已停止。'); }
+  captureReactionRead(){ return this.capturePilot('integrate','人设或分析设置已改变，已停止本次反应和期限分析。'); }
+  captureImpactRead(){ return this.capturePilot('impact','人设或分析连接设置已改变，本次影响评估未生效。'); }
+  capturePlanRead(){ return this.capturePilot('plan','人设或分析连接设置已改变，本次计划生成未生效。'); }
+  captureTimelineRead(){ return this.capturePilot('adjudicate','人设或分析设置已改变，本次幕后事件与时间跳跃未生效。'); }
+  captureLivingRead(){ return this.capturePilot('living_world','人设或分析设置已改变，本次场外人物与世界动态未生效。'); }
+  captureCopilotRead(){ return this.capturePilot('copilot','人设或分析设置已改变，本次协助更正未生效。'); }
+  captureCombatRead(){ return this.capturePilot('combat','人设或分析设置已改变，本次战斗识别与裁定未生效。'); }
+
+  // Compare locally only. Neither preset text nor connection details are recorded.
+  private pilotProfile(task:PilotTask) {
+    return (task==='copilot' && this.copilotProfileId()) || this.taskProfileId();
+  }
+
+  private pilotUsesPersona(task:PilotTask) {
+    const setting=PILOT_TASKS[task].setting;
+    return setting!=='taskToolPilot' && setting!=='taskToolTurn';
+  }
+
+  private pilotConfig(task:PilotTask){
+    const c=ctx(),id=this.pilotProfile(task),cs=c.chatCompletionSettings;
+    let profile;
+    if(id){
+      try { profile=c.ConnectionManagerRequestService?.getProfile?.(id); } catch { /* handled below */ }
+      if(!profile)throw Error('连接配置已变，请重新选择分析连接。');
+    }
+    return JSON.stringify([id,profile?.mode,profile?.model,profile?.api,profile?.preset,
+      c.mainApi,cs?.chat_completion_source,cs?.custom_model,cs?.openai_model,cs?.preset_settings_openai,
+      c.extensionSettings?.connectionManager?.selectedProfile, cs?.custom_url, profile?.['api-url'],
+      this.pilotUsesPersona(task) ? [c.name1, c.powerUserSettings?.persona_description] : null,
+      this.taskPrePrompt?.(),this.taskExtraBody(),this.taskTemperature(),this.taskToolSubmit(),this[PILOT_TASKS[task].setting]()]);
+  }
+
+  private async pilot(task:PilotTask,msgs:ChatMsg[],budget:number,signal:AbortSignal|undefined,
+    current:()=>void,claimExtra:()=>void){
+    const c=ctx(),id=this.pilotProfile(task),extra=this.taskExtraBody(),original=gen.raw?.messages;
+    const plain=async()=>{
+      current();
+      if(gen.raw&&original)gen.raw.messages=original;
+      const out=await this.complete(msgs,budget,signal,id,extra,task,()=>{throw Error('已停止重复请求。');});
+      current();
+      return decodePilot(out,task);
+    };
+    if(!profileSupportsNativeTools(c,id))return plain();
+    const guided=applyTaskToolGuidance(task,msgs);
+    if(gen.raw)gen.raw.messages=guided.map(m=>({...m}));
+    // Some hosts throw away the HTTP status when they rethrow a model error.
+    // Observe only this submission's response, never a concurrent or unrelated call.
+    let rejected:Promise<ReturnType<typeof pilotFailure>>|undefined;
+    const stop=observeFetch((url,init,res)=>{
+      if(!res||res.ok||!url.includes('/api/backends/chat-completions/generate')||
+        typeof init?.body!=='string'||!init.body.includes('[CANON_ENGINE_TASK:'+task+']')||
+        !init.body.includes('[TOOL SUBMISSION]'))return;
+      rejected=res.clone().text().then(body=>{
+        let value:unknown;
+        try{value=JSON.parse(body);}catch{value=body;}
+        return pilotFailure(value,res.status);
+      }).catch(()=>pilotFailure('',res.status));
+    });
+    let raw:unknown,problem:ReturnType<typeof pilotFailure>|undefined;
+    try{
+      current();
+      try{
+        const request=id?c.ConnectionManagerRequestService.sendRequest(id,guided,budget,
+          {stream:false,signal:signal??null,extractData:false,includePreset:true},
+          buildTaskToolOverrides(task,{temperature:this.taskTemperature(),extraBody:extra})):
+          c.generateTaskSenders.sendOpenAIRequest('quiet',guided,signal,{
+            responseLength:budget,requestScope:'extension_internal',replaceTools:true,
+            tools:[buildTaskSubmitTool(task)],allowStreamingForQuiet:false,functionCallMode:'native',
+            onPreparedRequest:singlePreparation(signal,TOOL_SUBMIT_NAMES[task]),
+          });
+        raw=signal?await untilAbort(signal,request):await request;
+        if(extractProviderErrorMessage(raw))problem=pilotFailure(raw);
+      }catch(e){problem=pilotFailure(e);}
+      if(rejected&&!signal?.aborted)problem=signal?await untilAbort(signal,rejected):await rejected;
+    }finally{stop();}
+    current();
+    if(!problem)return decodePilot(raw,task);
+    if(!problem.reject)throw problem.error;
+    claimExtra();
+    if(gen.raw?.pilot)gen.raw.pilot.available=true;
+    gen.observeRetry?.(task,false,'服务商明确拒绝工具参数，改用普通文字一次。','tool_fallback');
+    return plain();
+  }
+
   private async complete(
     msgs: ChatMsg[],
     budget: number,
@@ -1707,9 +2085,10 @@ export class StModel implements ModelPort {
     profileId = this.taskProfileId(),
     extraBody = this.taskExtraBody(),
     task?: TaskName,
+    claimExtra?: () => void,
   ): Promise<string> {
     const c = ctx();
-    const taskTag = /\[CANON_ENGINE_TASK:[A-Za-z_]+\]/.exec(String(msgs[0]?.content ?? ''))?.[0] || '';
+    const taskTag = task === 'ends' ? '[CANON_ENGINE_TASK:ends]' : /\[CANON_ENGINE_TASK:[A-Za-z_]+\]/.exec(String(msgs[0]?.content ?? ''))?.[0] || '';
     const lastContent = String(msgs[msgs.length - 1]?.content ?? '').trim();
     const anchorHead = lastContent.slice(0, 80).trim();
     const anchorTail = lastContent.slice(-80).trim();
@@ -1739,13 +2118,37 @@ export class StModel implements ModelPort {
           .catch(() => null);
       } catch { /* ignore clone failures */ }
     });
+    // A host may return valid-looking text even when the original response was
+    // flagged as incomplete. Keep that check on the plain fallback as well.
+    const checkPlain = async (value?:unknown) => {
+      if(!gen.raw?.pilot)return;
+      if(extractProviderErrorMessage(value))throw pilotFailure(value).error;
+      const payload=capturedPayload?(signal?await untilAbort(signal,capturedPayload):await capturedPayload):value;
+      const stop=replyStop(payload);
+      if(stop)throw Error(stop+'，可能已计费。已停止重发。');
+      if(extractProviderErrorMessage(payload))throw pilotFailure(payload).error;
+    };
     let attemptedRecovery = false;
     const recoverFromCaptured = async (): Promise<string | null> => {
       if (attemptedRecovery || !capturedPayload || signal?.aborted) return null;
       attemptedRecovery = true;
       const payload = await capturedPayload;
       if (!payload) return null;
+      await checkPlain(payload);
       return unpackJsonTaskReply(payload, keepKeys ? { keepKeys } : undefined);
+    };
+    let sent = false;
+    const beforeSend = () => {
+      if (signal?.aborted) throw new Error('aborted');
+      if (sent) claimExtra?.();
+      sent = true;
+      capturedPayload = null;
+      attemptedRecovery = false;
+    };
+    const unsupportedTool = (e: unknown) => {
+      const msg = typeof e === 'string' ? e : (e as Error)?.message ?? '';
+      return !isTransient(msg) && !/\b(?:401|403|408)\b|timed? ?out|aborted|disconnected/i.test(msg)
+        && isToolParamUnsupportedError(e);
     };
     const canToolSubmit = this.taskToolSubmit() !== false && isToolSubmitTask(task);
     const prevRawMsgs = gen.raw ? gen.raw.messages : null;
@@ -1758,7 +2161,10 @@ export class StModel implements ModelPort {
         const extra = extraBody.trim();
         const sendPlainProfile = async (): Promise<string> => {
           if (gen.raw && prevRawMsgs) gen.raw.messages = prevRawMsgs;
-          const res = await svc.sendRequest(profileId, msgs, budget, { stream: false, signal: signal || null, extractData: true, includePreset: true }, { temperature: this.taskTemperature(), ...(extra ? { custom_include_body: extra } : {}) });
+          beforeSend();
+          const request = svc.sendRequest(profileId, msgs, budget, { stream: false, signal: signal || null, extractData: true, includePreset: true }, { temperature: this.taskTemperature(), ...(extra ? { custom_include_body: extra } : {}) });
+          const res = signal&&gen.raw?.pilot?await untilAbort(signal,request):await request;
+          if(gen.raw?.pilot)await checkPlain(res);
           const out = String((res as { content?: string })?.content ?? '').trim();
           if (stripInlineThinking(out).text.trim()) return out;
           const recovered = await recoverFromCaptured();
@@ -1770,37 +2176,38 @@ export class StModel implements ModelPort {
           // SillyTavern builds profile requests from the ACTIVE chat settings overlaid with the profile's
           // preset, so "Include Body Parameters" (e.g. Venice's disable_thinking) would otherwise come
           // from the story connection. taskExtraBody pins them for analysis requests.
-          if (canToolSubmit && isToolSubmitTask(task) && profileSupportsNativeTools(c, profileId)) {
+          if (canToolSubmit && profileSupportsNativeTools(c, profileId)) {
             const toolMsgs = applyTaskToolGuidance(task, msgs);
             if (gen.raw) gen.raw.messages = toolMsgs.map((m) => ({ ...m }));
             const overrides = buildTaskToolOverrides(task, { temperature: this.taskTemperature(), extraBody: extra });
             try {
+              beforeSend();
               const rawRes = await svc.sendRequest(profileId, toolMsgs, budget, { stream: false, signal: signal || null, extractData: false, includePreset: true }, overrides);
               const payloadErr = extractProviderErrorMessage(rawRes);
               if (payloadErr) {
-                if (!signal?.aborted && isToolParamUnsupportedError(payloadErr)) {
-                  return await sendPlainProfile();
+                if (!signal?.aborted && unsupportedTool(payloadErr)) {
+                  return sendPlainProfile();
                 }
                 throw new Error(payloadErr);
               }
               const unpacked = unpackTaskToolResponse(rawRes, task);
               if (unpacked.text) {
                 if (!signal?.aborted && isObjectObjectCorrupted(unpacked.text)) {
-                  return await sendPlainProfile();
+                  return sendPlainProfile();
                 }
                 return unpacked.text;
               }
               const recovered = await recoverFromCaptured();
               if (recovered !== null) {
                 if (!signal?.aborted && isObjectObjectCorrupted(recovered)) {
-                  return await sendPlainProfile();
+                  return sendPlainProfile();
                 }
                 return recovered;
               }
               throw new Error('No message generated');
             } catch (toolErr) {
-              if (!signal?.aborted && isToolParamUnsupportedError(toolErr)) {
-                return await sendPlainProfile();
+              if (!signal?.aborted && unsupportedTool(toolErr)) {
+                return sendPlainProfile();
               }
               throw toolErr;
             }
@@ -1817,10 +2224,11 @@ export class StModel implements ModelPort {
         }
       }
       // Same connection as the chat: prefer native tool-submit sender for sensitive tasks when available, else generateRaw.
-      if (canToolSubmit && isToolSubmitTask(task) && profileSupportsNativeTools(c, '')) {
+      if (canToolSubmit && profileSupportsNativeTools(c, '')) {
         const toolMsgs = applyTaskToolGuidance(task, msgs);
         if (gen.raw) gen.raw.messages = toolMsgs.map((m) => ({ ...m }));
         try {
+          beforeSend();
           const rawRes = await c.generateTaskSenders.sendOpenAIRequest('quiet', toolMsgs, signal, {
             responseLength: budget,
             requestScope: 'extension_internal',
@@ -1831,7 +2239,7 @@ export class StModel implements ModelPort {
           });
           const payloadErr = extractProviderErrorMessage(rawRes);
           if (payloadErr) {
-            if (!signal?.aborted && isToolParamUnsupportedError(payloadErr)) {
+            if (!signal?.aborted && unsupportedTool(payloadErr)) {
               // Seamless plain-JSON fallback below
             } else {
               throw new Error(payloadErr);
@@ -1851,7 +2259,7 @@ export class StModel implements ModelPort {
             }
           }
         } catch (toolErr) {
-          if (signal?.aborted || !isToolParamUnsupportedError(toolErr)) {
+          if (signal?.aborted || !unsupportedTool(toolErr)) {
             if (!signal?.aborted && isEmptyContentError(toolErr) && capturedPayload) {
               const recovered = await recoverFromCaptured();
               if (recovered !== null) return recovered;
@@ -1865,7 +2273,10 @@ export class StModel implements ModelPort {
       const savedTemp = cs?.temp_openai;
       if (cs && savedTemp !== undefined) cs.temp_openai = Math.min(Number(savedTemp), this.taskTemperature());
       try {
-        const out = String((await c.generateRaw({ prompt: msgs, responseLength: budget, trimNames: false })) ?? '');
+        beforeSend();
+        const request = c.generateRaw({ prompt: msgs, responseLength: budget, trimNames: false, ...(gen.raw?.pilot?{signal}:{}) });
+        const out = String((signal&&gen.raw?.pilot?await untilAbort(signal,request):await request) ?? '');
+        if(gen.raw?.pilot)await checkPlain();
         if (stripInlineThinking(out).text.trim()) return out;
         const recovered = await recoverFromCaptured();
         if (recovered !== null) return recovered;
@@ -1893,8 +2304,13 @@ export class StModel implements ModelPort {
 
   /** Calls go out one at a time (serialize): a call's time limit counts from when it is sent (onStart). */
   readonly reportsStart = true;
-  runTask(task: TaskName, messages: ChatMsg[], opts: { signal?: AbortSignal; maxTokens?: number; onStart?: () => void }): Promise<string> {
+  runTask(task: TaskName, messages: ChatMsg[], opts: { signal?: AbortSignal; maxTokens?: number; onStart?: () => void; claimExtra?: () => void; onSingleReply?:()=>void }): Promise<string> {
+    const scope = gen.requestScope?.();
+    const pilot = isPilotTask(task) && this.pilotEnabled(task) ? task : undefined;
+    if (pilot) opts.onSingleReply?.();
+    const config = pilot ? this.pilotConfig(pilot) : '';
     return this.serialize(async () => {
+      if (scope && !scope.current()) throw Error('聊天或写入权已变化，未发送分析请求。');
       if (opts.signal?.aborted) throw new Error('aborted');
       opts.onStart?.();
       const c = ctx();
@@ -1904,14 +2320,25 @@ export class StModel implements ModelPort {
       // Horae fork convention: skip its context injection / vector recall for this internal request.
       if (this.horaePresent && msgs.length) msgs[0].content += `\n[HORAE_INTERNAL:NO_CONTEXT_INJECTION:canon]\n[HORAE_INTERNAL:NO_VECTOR_RECALL:canon]`;
       const token = newId('raw');
-      gen.raw = { token, messages: baseMsgs.map((m) => ({ ...m })) };
+      let remaining = 2;
+      const claimExtra = () => {
+        if (opts.signal?.aborted) throw Error('aborted');
+        if (opts.claimExtra) opts.claimExtra();
+        else if (remaining-- <= 0) throw Error('已达到单任务请求上限，已停止重发。');
+      };
+      gen.raw = { token, task, scope, signal: opts.signal, claimExtra, pilot:pilot?{task:pilot,available:true}:undefined, messages: baseMsgs.map((m) => ({ ...m })) };
       // generateRaw has no signal parameter; ST aborts raw generations on GENERATION_STOPPED.
-      const stopRaw = () => { if (!this.taskProfileId()) try { (c as any).eventSource?.emit((c as any).eventTypes?.GENERATION_STOPPED ?? 'generation_stopped'); } catch { /* ignore */ } };
+      const stopRaw = () => { if (!(pilot?this.pilotProfile(pilot):this.taskProfileId())) try { (c as any).eventSource?.emit((c as any).eventTypes?.GENERATION_STOPPED ?? 'generation_stopped'); } catch { /* ignore */ } };
       opts.signal?.addEventListener('abort', stopRaw, { once: true });
       try {
-        // Empty replies are common with reasoning models (thinking uses up the budget) and with
-        // provider content filters. Retry with a larger budget before giving up.
-        let budget = opts.maxTokens || 4096;
+        const budget = opts.maxTokens || 4096;
+        if (pilot) {
+          const current=()=>{
+            if(opts.signal?.aborted||gen.raw?.token!==token||scope&&!scope.current())throw Error('请求已取消或聊天变化。');
+            if(this.pilotConfig(pilot)!==config)throw Error('连接配置已变或预设已切换，已停止处理。');
+          };
+          return await this.pilot(pilot,msgs,budget,opts.signal,current,claimExtra);
+        }
         const own = task === 'mind' ? this.mindProfileId() : task === 'gear' ? this.gearProfileId() : task === 'copilot' ? this.copilotProfileId() : '';
         const ownExtra = task === 'gear' ? this.gearExtraBody() : '';
         const effectiveMainId = own || this.taskProfileId();
@@ -1920,36 +2347,31 @@ export class StModel implements ModelPort {
         // Internal analysis runs near-deterministically (taskTemperature): at a story temperature
         // such as 1.0, models drift and emit broken or truncated JSON.
         let why: string;
-        for (let attempt = 1; ; attempt++) {
-          try {
-            const out = own
-              ? await this.complete(msgs, budget, opts.signal, own, ownExtra, task)
-              : await this.complete(msgs, budget, opts.signal, undefined, undefined, task);
-            if (!hasBackup || !looksRefused(out)) return out;
-            why = `refused: "${out.replace(/\s+/g, ' ').slice(0, 120)}"`;
-            break;
-          } catch (e) {
-            const msg = (e as Error).message;
-            if (opts.signal?.aborted) throw e;
-            const empty = /No message generated/i.test(msg);
-            // Temporary trouble (busy, rate limit, gateway) is retried on the same connection by the caller.
-            if (hasBackup && !empty && !isTransient(msg)) { why = `error: ${msg.slice(0, 200)}`; break; }
-            if (!empty) throw e;
-            // A content filter often answers with nothing: with a backup, one larger try is enough.
-            if (hasBackup && attempt >= 2) { why = `empty reply ${attempt} times`; break; }
-            if (attempt >= 3) throw new Error(`the model returned an empty reply ${attempt} times (last budget ${budget} tokens). Usual causes: a reasoning/thinking model spending the whole budget on reasoning (lower its reasoning effort, or choose a fast non-reasoning model as the analysis connection in the 世界织机 settings), a provider content filter blocking the request, or a very small max response length.`);
-            budget = Math.min(budget * 2, 16384);
-            gen.observeRetry?.(task,false,'服务商返回空内容，调整输出上限为 '+budget+' Token');
-          }
-        }
-        if (opts.signal?.aborted) throw new Error('aborted');
         try {
-          gen.observeRetry?.(task,true,why);
-          const out = await this.complete(msgs, opts.maxTokens || 4096, opts.signal, backupId, this.taskBackupExtraBody(), task);
-          this.backupUses.push(`${task}: ${why}`);
+          const out = await this.complete(msgs, budget, opts.signal, own || undefined, own ? ownExtra : undefined, task, claimExtra);
+          if (opts.signal?.aborted) throw Error('aborted');
+          if (!stripInlineThinking(out).text.trim()) throw Error('No message generated');
+          if (!hasBackup || !looksRefused(out) || !/(?:I (?:can(?:not|'t)|am unable)|抱歉|无法(?:帮助|处理)|不能提供)/i.test(out)) return out;
+          why = '模型明确拒答';
+        } catch (e) {
+          const msg = (e as Error).message;
+          if (isEmptyContentError(e)) throw Error('No message generated · 分析结果为空，可能已计费，未自动重发。');
+          // Do not replay arbitrary errors on another provider. Only use an
+          // explicitly configured fallback for a definite refusal, never HTTP failures.
+          if (!hasBackup || opts.signal?.aborted || !/Content Exists Risk/i.test(msg)
+            || isTransient(msg) || /\b[45]\d\d\b|timed? ?out|abort|disconnect/i.test(msg)) throw e;
+          why = '模型明确拒答';
+        }
+        claimExtra();
+        if (gen.raw) gen.raw.backup = true;
+        gen.observeRetry?.(task,true,why);
+        this.backupUses.push(task + ': ' + why);
+        try {
+          const out = await this.complete(msgs, budget, opts.signal, backupId, this.taskBackupExtraBody(), task, claimExtra);
+          if (opts.signal?.aborted) throw Error('aborted');
           return out;
         } catch (e) {
-          throw new Error(`main analysis connection failed (${why}); the backup failed too: ${(e as Error).message}`);
+          throw new Error('主连接拒答，备用连接失败：' + (e as Error).message);
         }
       } finally {
         opts.signal?.removeEventListener('abort', stopRaw);
@@ -1959,13 +2381,16 @@ export class StModel implements ModelPort {
   }
 
   generateDraft(req: DraftRequest): Promise<string> {
+    const scope = gen.requestScope?.();
     return this.serialize(async () => {
+      if (scope && !scope.current()) throw Error('聊天或写入权已变化，未发送正文请求。');
       if (req.signal?.aborted) throw new Error('aborted');
       const c = ctx();
       const mod = await loadStModule();
       const token = newId('draft');
-      gen.draft = { token, preview:messages=>{if(!req.signal?.aborted)observePrompt(req.instruction?'repair':'story',messages);}, excludeLastAssistant: req.excludeLastAssistant, captured: null, capturedHasCanon: false, before: null, beforeChatRef: null, injectedRemoved: 0 };
+      gen.draft = { token, scope, signal: req.signal, preview:messages=>{if(!req.signal?.aborted)observePrompt(req.instruction?'repair':'story',messages);}, excludeLastAssistant: req.excludeLastAssistant, captured: null, capturedHasCanon: false, before: null, beforeChatRef: null, injectedRemoved: 0 };
       const rmod = await loadReasoningModule();
+      if (req.signal?.aborted) { gen.draft = null; throw Error("aborted"); }
       gen.lastDraftReasoning = '';
       gen.lastDraftInfo = null;
       gen.lastDraftVoiceCandidates = [];
@@ -2073,7 +2498,10 @@ export class StModel implements ModelPort {
             : (stReason || inline.reasoning);
           return { text: inline.text, reasoning };
         };
-        const unpacked = unpackDraftReply(draftPayload, String(out ?? ''), stripFn);
+        const unpacked = unpackDraftReply(draftPayload, String(out ?? ''), stripFn, summary => {
+          if (req.signal?.aborted || gen.draft?.token !== token || (scope && gen.requestScope?.()?.id !== scope.id)) return;
+          this.onReplyReview?.(summary);
+        });
         const unpackedReasoning = unpacked.reasoning.trim();
         if (!hostReasoning) {
           gen.lastDraftReasoning = unpackedReasoning;
@@ -2196,8 +2624,7 @@ export function isTaskPrompt(messages: ChatMsg[]): boolean {
 function saveHint(seen: string[]): string {
   const all = seen.join(' ');
   if (/HTTP 413/.test(all)) return 'The request was too large for something between the browser and SillyTavern (usually a reverse proxy such as nginx: raise client_max_body_size, e.g. to 50m).';
-  if (/HTTP 400/.test(all) && /integrity/i.test(all)) return 'SillyTavern refused the save because the chat file changed elsewhere (another browser/device has this chat open). Close other tabs/devices and reload.';
-  if (/HTTP 403|HTTP 401/.test(all)) return 'SillyTavern refused the save (session/CSRF expired). Reload the page.';
-  if (/no save request/.test(all)) return 'SillyTavern skipped the save. Wait a moment and press Retry.';
-  return 'Press Retry; if it keeps failing, reload the page and send these details.';
+  if (/HTTP (409|412)/.test(all) || (/HTTP 400/.test(all) && /integrity/i.test(all))) return '存档版本冲突，已停止写入。请先抢救本地正文，再核对服务器进度。';
+  if (/HTTP 403|HTTP 401/.test(all)) return '登录已失效。请先抢救本地正文，再重新登录。';
+  return '请先保住正文，确认连接恢复后可选择只补存。';
 }

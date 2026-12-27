@@ -42,7 +42,7 @@ async function setup(profile: any = PROFILE) {
   (x.host as any).persona = () => PERSONA;
   x.model.on('profile', null, profile);
   await x.engine.bind(membersPack(), { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: X, user: string, draft: string, extract: any = {}, evalPatch: any = {}) {

@@ -1,11 +1,13 @@
+import {auxiliaryMessages,presetIdentity} from './auxiliary-preset';
 import { observePrompt } from './prompt-samples';
 import { applyPrompt, assetState, authority, guardLedger } from '../../core';
-import { deepClone, newId, sha256, type CanonEngine, type CampaignData, type EngineSettings, type SourceEntry, type ModelPort, type LoreEntry } from '../../core';
+import { DEFAULT_SETTINGS, deepClone, newId, sha256, type CanonEngine, type CampaignData, type EngineSettings, type SourceEntry, type ModelPort, type LoreEntry } from '../../core';
 import { ctx,type StHost } from './st';
-import { checkpointScope,matches,monitorCenter,syncSavedIndex } from './checkpoint';
+import { localMemoryScope,matches,monitorCenter,syncSavedIndex } from './checkpoint';
 import { defaults,openAI,type ModelChoice } from './workshop-model';
+import {WorkshopIssue} from './workshop-reply';
 import { clean, report, type Recording } from './monitor-model';
-import { library, applyDraft, localOptions, type Edit, type Draft, type PromptPatch } from './workshop-data';
+import { blindLibrary,library, applyDraft, localOptions, type Edit, type Draft, type PromptPatch } from './workshop-data';
 import { consult } from './workshop-ai';
 import {assetInquiry,checkAssetProposal,proposedReceipts} from './workshop-assets';
 import {
@@ -96,7 +98,8 @@ export function archive(scope:string):Archive{
             }
             return legacy;
           }
-          const rows=sanitizeUndoRows(raw);
+          if(raw && !Array.isArray(raw) && raw.scope!==undefined && raw.scope!==scope)return [];
+          const rows=sanitizeUndoRows(raw).filter(r=>r.scope===scope);
           if(hasIndexedDb())await idbAccess(rows).catch(()=>undefined);
           return rows;
         });
@@ -132,8 +135,13 @@ export function archive(scope:string):Archive{
 }
 
 // Ignore rotating save tokens and presentation state. All edited source data and selected variants participate.
+export function workshopHistoryScope(owner:string,c:CampaignData){
+  return owner ? sha256(JSON.stringify(['threads-v2',owner,c.uiPreferences?.spoilers===true?'full':'blind'])) : '';
+}
 export function stamp(c:CampaignData,entries:SourceEntry[]){
-  const {saveToken,integrity,uiPreferences,ledgerRecords,integrationCache,...source}=c;
+  const {saveToken,integrity,uiPreferences,ledgerRecords,integrationCache,chatId,configRevisions,...rest}=c;
+  const source={...rest,spoilers:uiPreferences?.spoilers===true,
+    configRevisions:configRevisions?.filter(v=>!v.summary?.startsWith('chat renamed/moved from '))};
   return sha256(JSON.stringify([source,entries.map(e=>[e.messageId,e.variantId,e.contentHash])]));
 }
 export function changedMessages(before:SourceEntry[],after:SourceEntry[]){
@@ -157,7 +165,11 @@ export function replaceSelected(chat:any[],entries:SourceEntry[],next:SourceEntr
   }
 }
 export function applyLocal(engine:CanonEngine,host:StHost,global:Partial<EngineSettings>){
-  Object.assign(engine.settings,global,matches(host)?localOptions(host.getCampaign()):{});
+  const camp=host.getCampaign();
+  engine.legacyWorkshopActive=!!camp && matches(host);
+  // Read global defaults before updating the effective settings. Some hosts share this object.
+  const base={...DEFAULT_SETTINGS,...global};
+  Object.assign(engine.settings,base,localOptions(camp,engine.legacyWorkshopActive));
 }
 function impact(before:CampaignData,after:CampaignData,entries:SourceEntry[],next:SourceEntry[],name:(id:string)=>string){
   const changed=changedMessages(entries,next);
@@ -193,22 +205,29 @@ export class Session{
   readonly source:CampaignData;
   readonly entries:SourceEntry[];
   readonly draft:Draft;
+  readonly blind:boolean;
   readonly scope:string;
+  readonly historyScope:string;
+  private readonly openedAt:number;
   private readonly bridgeStamp?:string;
   private active?:{d:Draft;key:string};
-  constructor(readonly engine:CanonEngine,readonly host:StHost,readonly lore:LoreEntry[],readonly store:Archive=archive(checkpointScope(host))){
-    if(!matches(host)||!engine.current||engine.isBusy()||engine.status.phase==='reconciling')throw Error('请等本局就绪，再打开工作台');
+  constructor(readonly engine:CanonEngine,readonly host:StHost,readonly lore:LoreEntry[],readonly store:Archive=archive(localMemoryScope(host))){
+    if(!localMemoryScope(host)||!engine.current||engine.isBusy()||engine.status.phase==='reconciling')throw Error('请等本局就绪，再打开工作台');
     this.source=host.getCampaign()!;
-    this.scope=checkpointScope(host);
+    this.openedAt=engine.getBindingEpoch();
+    this.scope=localMemoryScope(host);
+    this.historyScope=workshopHistoryScope(this.scope,this.source);
     this.entries=host.readTranscript();
     this.id=stamp(this.source,this.entries);
-    this.draft=library(engine,this.entries,lore,host.cardBridge?.(this.entries));
+    this.blind=this.source.uiPreferences?.spoilers!==true;
+    const bridge=host.cardBridge?.(this.entries);
+    this.draft=this.blind?blindLibrary(engine,this.entries,bridge):library(engine,this.entries,lore,bridge);
     this.bridgeStamp=this.draft.bridge?.stamp;
-    const last=monitorCenter(host)?.latest;
+    const last=this.blind?undefined:monitorCenter(host)?.latest;
     if(last)this.draft.sheets.set('monitor',{id:'monitor',group:'运行监控',title:'最近一次运行诊断',edit:new Map(),values:{报告:report(last)}});
   }
   same(){
-    return checkpointScope(this.host)===this.scope&&this.source===this.host.getCampaign()&&!this.source.pendingTransaction;
+    return this.openedAt===this.engine.getBindingEpoch()&&localMemoryScope(this.host)===this.scope&&workshopHistoryScope(this.scope,this.source)===this.historyScope&&this.source===this.host.getCampaign()&&!this.source.pendingTransaction;
   }
   verify(write=false){
     if(!this.same()||this.id!==stamp(this.source,this.host.readTranscript()))throw Error('本局或消息版本已变，旧提案已失效，请刷新资料。');
@@ -243,26 +262,38 @@ export class Session{
   }
   async ask(wish:string,selected:string[],history:string[],signal:AbortSignal,progress:(s:string)=>void){
     return this.watch('work_query',signal,async rec=>{
-      const info=assetInquiry(this.draft,wish,selected,this.host.promptPolicy?.().status);
+      const info=this.blind?undefined:assetInquiry(this.draft,wish,selected,this.host.promptPolicy?.().status);
       if(info){progress(info.detail);rec?.add('work_evidence','ok',info.detail);}
-      const init=info?.task==='init'&&this.choice.mode!=='native'&&this.choice.mode!=='read';
-      const send=await openAI(signal,rec,this.choice,init);
+      const choice={...this.choice};
+      const settings=()=>ctx()?.extensionSettings?.canonEngine;
+      const preset=presetIdentity(settings(),'Workshop',this.blind);
+      const init=info?.task==='init'&&choice.mode!=='native'&&choice.mode!=='read';
+      const check=()=>{
+        signal.throwIfAborted();
+        if(preset!==presetIdentity(settings(),'Workshop',this.blind)||choice.mode!==this.choice.mode||choice.model!==this.choice.model||this.engine.isBusy()||
+          this.engine.status.phase==='reconciling'||!this.same())throw new WorkshopIssue('stale');
+      };
+      const send=await openAI(signal,rec,choice,init);
       const answer=await consult(this.draft.sheets,wish,selected,history,async(system,user)=>{
-        if(!this.same()||this.engine.isBusy())throw Error('对话状态已改变，查询中止');
-        const messages=[{role:'system' as const,content:applyPrompt(this.host.promptPolicy?.(),'workshop',system)},{role:'user' as const,content:user}];
+        check();
+        const messages=auxiliaryMessages(settings(),'Workshop',[{role:'system' as const,content:this.blind?system+'\n盲玩模式。仅依据本次提供的已读正文和玩家资料回答，未知的事请说不知道。不得猜测未来、原作或隐藏信息。':applyPrompt(this.host.promptPolicy?.(),'workshop',system)},{role:'user' as const,content:user}],this.blind);
         observePrompt('workshop',messages);
-        return send('work_ai',messages,4096);
+        const result=await send('work_ai',messages,4096);
+        check();
+        // A swipe or bridge edit can change the source without replacing the campaign.
+        this.verify();
+        return result;
       },s=>{progress(s);rec?.add('work_read','ok',s);},info,init).catch(e=>{
         if(!signal.aborted&&!rec?.entry.steps.some(s=>s.state==='failed'))rec?.add('work_result','failed',String(e.message));
         throw e;
       });
-      signal.throwIfAborted();
+      check();
       const checked=rec?.begin('work_result');
       try{
-        if(this.choice.mode==='read'&&answer.edits.length)throw Error('当前为只读模式，已拦截修改提案。');
+        if(choice.mode==='read'&&answer.edits.length)throw new WorkshopIssue('readonly');
         checkAssetProposal(info,answer.edits);
         if(answer.edits[0]?.id==='assets')proposedReceipts(this.draft,answer.edits[0].after);
-        this.verify();
+        check();
         checked?.('ok',answer.edits.length?'改动已校验':'答复未附带提案，本局未改动');
       }catch(e){
         checked?.('failed',(e as Error).message);throw e;
@@ -272,6 +303,7 @@ export class Session{
     });
   }
   async available(){
+    if(this.blind)return undefined;
     const rows=await this.store.load();
     return rows.find(r=>r.scope===this.scope&&r.after===this.id);
   }
@@ -285,12 +317,15 @@ export class Session{
         const entries=deepClone(this.entries);
         for(const e of undo.texts)entries[e.index]=deepClone(e);
         d={...this.draft,data:deepClone(undo.before),entries,changed:new Set()};
-        if(d.data.branchId!==this.source.branchId||d.data.sessionId!==this.source.sessionId||d.data.packHash!==this.source.packHash||d.data.chatId!==this.source.chatId)
+        if(d.data.branchId!==this.source.branchId||d.data.sessionId!==this.source.sessionId||d.data.packHash!==this.source.packHash||(d.data.worldProfileId||'default')!==(this.source.worldProfileId||'default'))
           throw Error('撤销副本与本局不匹配');
+        if(this.blind)throw Error('撤销可能显示未公开内容，请先开启剧透再核对。');
+        d.data.chatId=this.source.chatId;
+        d.data.integrity=this.source.integrity;
         changedMessages(this.entries,d.entries);
       }else if(paid&&this.active?.key===key)d=this.active.d;
       else{
-        d=library(this.engine,this.entries,this.lore,this.draft.bridge);
+        d=this.blind?blindLibrary(this.engine,this.entries,this.draft.bridge):library(this.engine,this.entries,this.lore,this.draft.bridge);
         applyDraft(d,edits,(e,text)=>this.host.workshopHash(e,text));
         this.active={d,key};
       }
@@ -312,7 +347,7 @@ export class Session{
         };
       }
       progress('正在内存副本中重建世界线…');
-      const world=await this.engine.previewWorkshop(c,d.entries,model,signal);
+      const world=await this.engine.previewWorkshop(c,d.entries,model,signal,localOptions(c,this.engine.legacyWorkshopActive));
       this.verify(true);
       this.guardAssets(c);
       const issue=world.replay.issue;
@@ -325,7 +360,7 @@ export class Session{
       c.integrity=this.source.integrity;c.uiPreferences=deepClone(this.source.uiPreferences);
       c.configRevisions.push({at:Date.now(),summary:(undo?'撤销工作台改动':'工作台写入')+' · '+edits.length+' 项'});
       this.active=undefined;
-      return {data:c,entries:d.entries,world,...impact(this.source,c,this.entries,d.entries,id=>world.index.entityName(id)||id),edits:deepClone(edits),undo:!!undo,...(d.promptPatch?{promptPatch:deepClone(d.promptPatch)}:{})};
+      return {data:c,entries:d.entries,world,...(this.blind?{summary:'仅更改本局玩法设置。',changes:[]}:impact(this.source,c,this.entries,d.entries,id=>world.index.entityName(id)||id)),edits:deepClone(edits),undo:!!undo,...(d.promptPatch?{promptPatch:deepClone(d.promptPatch)}:{})};
     });
   }
   async commit(plan:Preview,signal:AbortSignal,global:Partial<EngineSettings>,saved?:()=>void,applyPromptPatch?:(patch:PromptPatch)=>void){
@@ -337,7 +372,7 @@ export class Session{
       const texts=changed.map(e=>this.entries[e.index]);
       const data=plan.data;
       this.guardAssets(data);
-      if(!source.saveToken||!matches(host)||source.revision+1!==data.revision)throw Error('当前存档尚未确认或版本不符');
+      if(!source.saveToken||localMemoryScope(host)!==this.scope||source.revision+1!==data.revision)throw Error('当前存档尚未确认或版本不符');
       const before=source.saveToken;
       const expected=stamp(data,plan.entries);
       await engine.installWorkshop(data,plan.world,async()=>{
@@ -360,11 +395,11 @@ export class Session{
         try{
           if(host.getCampaign()!==data||stamp(data,host.readTranscript())!==expected)throw Error('写入前确认未通过');
           await host.save();
-          if(!matches(host)||host.getCampaign()!==data)throw Error('保存期间切换对话，请返回原局核对');
+          if(localMemoryScope(host)!==this.scope||host.getCampaign()!==data)throw Error('保存期间切换对话，请返回原局核对');
           if(!data.saveToken||!(await host.verifySaved(data.saveToken,plan.entries)).ok)throw Error('服务器读回不一致');
           rec?.add('verify_save','ok','已读回本局版本与改动的楼层');
         }catch(e){
-          if(host.getCampaign()===data&&ctx().chat===chat&&matches(host)&&host.isWriter()&&stamp(data,host.readTranscript())===expected){
+          if(host.getCampaign()===data&&ctx().chat===chat&&localMemoryScope(host)===this.scope&&host.isWriter()&&stamp(data,host.readTranscript())===expected){
             replaceSelected(chat,plan.entries,this.entries);
             host.setCampaign(source);
             if((await host.verifySaved(before,this.entries)).ok)throw e;
@@ -381,7 +416,7 @@ export class Session{
         try{ctx().updateMessageBlock?.(e.index,ctx().chat[e.index]);}catch{/* refresh can restore the view */}
       }
       saved?.();
-      return syncSavedIndex(host,data,rec);
+      return matches(host)?syncSavedIndex(host,data,rec):'';
     });
   }
 }

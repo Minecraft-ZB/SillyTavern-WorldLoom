@@ -633,7 +633,7 @@ describe('v2.1.0 Causal Erosion UI: Blind-Play 0-Spoiler Matrix & Spoiler Data F
   async function setupErodedCampaign() {
     const x = makeEngine();
     await x.engine.bind(DEMO_PACK, { startTick: tick(1, 13), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
     x.host.addUser('I destroy the planet.');
     x.model.draft('The planet shatters into dust. [E1]');
     x.model.on('evaluate', (i) => String(i.candidate).includes('[E1]'), {

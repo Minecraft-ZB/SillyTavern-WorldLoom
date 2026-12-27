@@ -14,7 +14,7 @@ const st = (x: X) => x.engine.current!.replay.state;
 async function setup(start = tick(1, 9, 30)) {
   const x = makeEngine();
   await x.engine.bind(demo, { startTick: start, mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   return x;
 }
 async function turn(x: X, user: string, draft: string, evalPatch: any = {}) {
@@ -58,7 +58,7 @@ describe('audit: cancel', () => {
     gate.resolve();
     expect(await p).toBe(false);
     await new Promise((r) => setTimeout(r, 20));
-    await x.engine.reconcile('settle', { allowModel: false }).catch(() => undefined);
+    await x.engine.reconcile('post_operation', { allowModel: false }).catch(() => undefined);
     // a cancelled turn that failed later (draft, review) leaves recoveryState ok; the same must hold here
     expect(x.engine.campaign()!.recoveryState.errorKind).not.toBe('cancelled');
     expect(x.engine.campaign()!.recoveryState.status).not.toBe('error');
@@ -218,7 +218,7 @@ describe('audit: changes from outside a turn', () => {
     let asked = 0;
     x.model.taskGate.evaluate = () => { asked++; return asked === 1 ? gate.promise : Promise.resolve(); };
     x.engine.sourceChanged('edit');
-    const running = x.engine.reconcile('edit');
+    const running = x.engine.reconcile('edit', { allowModel: true });
     await new Promise((r) => setTimeout(r, 20));
     expect(asked).toBe(1);
     const order: string[] = [];

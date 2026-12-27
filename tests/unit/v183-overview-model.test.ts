@@ -146,7 +146,7 @@ describe('全线总览', () => {
 
   it('ties a completed step only to its selected direct occurrence, even when grouped, and removes the link after a swipe', async () => {
     const { engine, host, model } = makeEngine();
-    await engine.bind(chatOnlyWorld(), { startTick: tick(12, 9), mode: 'new' });
+    await engine.bind(chatOnlyWorld(), { startTick: tick(12, 9), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('ready', { allowModel: false });
     const first = row('钟楼开门', { summary: '旧钟楼的铜门开启，暗道显露。' });
     const next = row('送信');

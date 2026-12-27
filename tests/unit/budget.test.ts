@@ -58,7 +58,7 @@ describe('repair context budget', () => {
     const demo = readFileSync(join(ROOT, 'examples', 'demo', 'demo.canon.json'), 'utf8');
     const x = makeEngine({ budgetChars });
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('Everyone is here. [B1]', 'Gulls circle. [B2]');
     const ids = [...x.engine.current!.index.pack.entities.keys()];
@@ -91,7 +91,7 @@ describe('scene entities do not snowball', () => {
     const demo = readFileSync(join(ROOT, 'examples', 'demo', 'demo.canon.json'), 'utf8');
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     for (let i = 0; i < 3; i++) {
       x.host.addUser(`I wait at the harbor. (${i})`);
       x.model.draft(`Waves. [S${i}]`);
@@ -113,7 +113,7 @@ describe('analysis inputs stay small', () => {
     const demo = readFileSync(join(ROOT, 'examples', 'demo', 'demo.canon.json'), 'utf8');
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look for Mira.');
     x.model.draft('Mira waves from the pier. [R1]');
     expect(await x.engine.runOperation('normal')).toBe(true);

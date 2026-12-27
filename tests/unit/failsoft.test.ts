@@ -43,7 +43,7 @@ describe('fail-soft analysis', () => {
   it('F04 unusable discovery falls back to built-in name matching; the turn still completes', async () => {
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look at the harbor.');
     x.model.draft('Mira waves from the harbor. [D1]');
     (x.model as any).rules.unshift({ task: 'discover', raw: 'not json', once: false });
@@ -56,7 +56,7 @@ describe('fail-soft analysis', () => {
   it('F05 a malformed recorded item is dropped and reported; the rest of the review is kept', async () => {
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I walk the docks.');
     x.model.draft('You walk the docks at dawn. [E1]');
     x.model.on('evaluate', (i) => String(i.candidate).includes('[E1]'), { scene_end: at(1, 9, 45), occurrences: [occ('o1', 'Dock walk', 'walk the docks', { origin: 'player' }), { ref: 'o2', account: 'no title' }] });
@@ -77,19 +77,15 @@ describe('fail-soft analysis', () => {
     expect(out.violations).toEqual(full.violations);
   });
 
-  it('F06 an empty draft is asked for once more; two empty drafts fail with the provider\'s reason (live: DeepSeek, no text)', async () => {
+  it('F06 an empty draft stops immediately with the provider reason (live: DeepSeek, no text)', async () => {
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look at the harbor.');
-    x.model.draft('', 'Mira waves from the harbor. [G1]');
-    expect(await x.engine.runOperation('normal')).toBe(true);
-    expect(x.model.tasks('draft')).toHaveLength(2);
-    expect(x.engine.lastTimings!.rejects!.join(' ')).toMatch(/draft: empty reply resent once/);
-    x.host.addUser('I wait.');
     (x.model as any).lastDraftInfo = () => ({ finish: 'length', outputTokens: 4000, reasoningTokens: 3990, maxTokens: 4000 });
-    x.model.draft('', '   ');
+    x.model.draft('', 'unused');
     expect(await x.engine.runOperation('normal')).toBe(false);
-    expect(x.engine.campaign()!.recoveryState.reason).toMatch(/empty reply twice \(last: finish reason length, 4000 output tokens of which 3990 reasoning, limit 4000\)\. The model spent its output on reasoning/);
+    expect(x.model.tasks('draft')).toHaveLength(1);
+    expect(x.engine.campaign()!.recoveryState.reason).toMatch(/empty reply \(last: finish reason length, 4000 output tokens of which 3990 reasoning, limit 4000\)\. The model spent its output on reasoning/);
   });
 });

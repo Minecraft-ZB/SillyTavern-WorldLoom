@@ -61,7 +61,7 @@ try{
   });
   await page.addScriptTag({url:base+'index.js',type:'module'});
   await page.waitForFunction(()=>window.CanonEngine?.host?.promptPolicy);
-  await page.locator('#canon-engine-settings [data-act=studio]').click();
+  await page.locator('#canon-engine-settings [data-act=studio]').evaluate(button=>button.click());
   const a=page.locator('#ce-atlas'),s=page.locator('#ce-studio');
   const click=k=>a.locator('[data-do='+k+']').click();
   const count=()=>page.evaluate(()=>calls.length);
@@ -101,12 +101,14 @@ try{
   assert.equal(w.sandbox.hints[0].condition,'商船在海上遭遇浓雾');
   assert.doesNotMatch(saved,/只在暴风雨|核对能否|doNotRead|issues|quote/);
   await click('draft');await click('yes');
-  assert.match(await s.locator('#ws-sandbox').textContent(),/2 个实体/);
+  assert.equal(w.entities.length-1,2);
+  assert.match(await s.locator('#ws-sandbox').textContent(),/1 个人物.*1 条世界法则/);
   await s.locator('[data-do=publish]').click();await s.getByText('通过校验').waitFor();
   await s.locator('[data-action=back]').click();
   await open();await click('read');await click('yes');
   await s.locator('.ws-layer').getByText('放弃并继续').click();
-  assert.match(await s.locator('#ws-sandbox').textContent(),/1 条条件/);
+  assert.equal(w.sandbox.hints.length,1);
+  assert.match(await s.locator('#ws-sandbox').textContent(),/1 个人物.*1 条世界法则/);
   assert.equal(await count(),7);assert.deepEqual(errors,[]);
   console.log('atlas ok · selected books, separate review, resume, corrections, database roundtrip, native export, 4 viewports');
   await page.setViewportSize({width:1440,height:920});

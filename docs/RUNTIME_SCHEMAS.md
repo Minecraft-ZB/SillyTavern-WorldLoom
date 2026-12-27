@@ -112,7 +112,7 @@ Every model call belongs to an operation with fences `{ sessionId, branchId, rev
 
 ## 9. Internal model task contracts (`schemas/runtime/*.schema.json`)
 
-All tasks: one JSON object, `additionalProperties: false` everywhere (extra mutation fields are rejected), at most 3 attempts with the validation error fed back, then an actionable `invalid_model_json` error. Inputs are JSON data marked as untrusted fiction; prompts are in `src/runtime/prompts.ts`. Fixtures: `tests/fixtures/model/`.
+Each runtime task has one result object. Check `src/core/runtime/model.ts` for the task names, request budget and validation path, and `src/core/runtime/prompts.ts` for prompts. See `tests/fixtures/model/` for examples. The ordinary structured path can use up to three attempts within a shared budget. Individual tasks can allow fewer. A validated tool call and an ordinary JSON response are alternative ways to return the same typed result. A reply, usage record or uncertain receipt does not authorize a new billable fallback. The time-review action in the book workshop allows one request per confirmation. See [model trial details](M31_MODEL_TRIAL_ZH.md).
 
 | Task | Output (summary) |
 | --- | --- |
@@ -129,5 +129,16 @@ All tasks: one JSON object, `additionalProperties: false` everywhere (extra muta
 | `ends` | a follow-up asked in the conversation of `evaluate`, `adjudicate` or `extract_user` (its messages and its own answer), only for the facts it set without a readable `until`: `ends[]` `{ n, until, why }`. Up to 3 rounds (each with a retry of an unreadable reply); answers are kept round by round and only what is still missing is asked again; a model that still cannot say fails the turn (`invalid_model_json`, Retry) |
 | `affiliations` | after `profile`: input `persona` and `organizations[]` (the candidates the code collects: the world's organizations the Persona names, those 本局设定 renamed, those the read gave — `ref`, name, aliases, about, members, `read` status/role or null); output `organizations[]` `{ ref, status: member/joining/former/none, role, leads, secrecy, why }`, which replaces the read's affiliations |
 | `integrate` | input: the player context, `candidate_events` (near, in window, under way, 关注, the player's connections; with people/cast, status, original conditions now and the player's decision on it), engagement lines, recent contacts, 关注; output: `assessments[]` (direct_impact/opportunity/no_connection with reason) and up to 4 `opportunities[]` (scope, kind, direct_impact, actors, motivation, knowledge, contact, establishes, earliest/latest, priority, basis_refs) |
-
-Retrieval, coverage and commit decisions are controller-owned; no task depends on provider function calling.
+| `combat_who` | Match the submitted people and things to the fight. Uncertain references remain unresolved. |
+| `copilot` | Diagnosis, proposed statement and corrections, or acceptance as written. A proposal alone cannot edit history. |
+| `digest` | Group referenced events into summaries without changing the ledger. |
+| `foreknow` | Per-pair judgements about prior knowledge. |
+| `gear` | Proposed equipment and possession updates. A pending transfer does not establish ownership. |
+| `leap` | Events, mentions, impossible outcomes, intervening life and landing within the requested interval. |
+| `living_world` | Proposed pulses, agendas and cross-relations for offscreen activity. |
+| `mind` | Proposed character thoughts and next actions, separate from established facts. |
+| `relate` | Relationship judgements for supplied pairs. |
+| `world_changes` | Candidate changes to this campaign from the player's description. |
+| `world_check` | Per-item review and proposed additions against the current world. |
+| `world_confirm` | Independent confirmation of one proposed change, with the statement and reason. |
+Retrieval, coverage and commit decisions belong to the controller. Tool submission is optional. The M31 pilot groups are off by default. See `src/hosts/sillytavern/task-tool-channel.ts` for the mapping.

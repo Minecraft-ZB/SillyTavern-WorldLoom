@@ -12,7 +12,7 @@ async function setup(raw: unknown = demoRaw()) {
   (x.host as any).persona = () => ({ name: 'Ash', description: PERSONA });
   x.model.on('profile', null, PROFILE);
   await x.engine.bind(JSON.stringify(raw), { startTick: tick(1, 6, 0), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   x.host.addUser('I look around the harbor.');
   x.model.draft('The harbor at dawn. [F0]');
   await x.engine.runOperation('normal');

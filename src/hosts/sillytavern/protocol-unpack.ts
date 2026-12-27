@@ -44,6 +44,10 @@ const WRAPPER_FIELDS = new Set([
   'message',
 ]);
 
+// Synthetic ids keep compatibility with the OpenAI-shaped envelope. They are
+// never evidence that two distinct provider records describe the same call.
+const localCallIds = new WeakSet<object>();
+
 interface FoldedToolCall {
   id?: string;
   type: 'function';
@@ -182,7 +186,9 @@ function foldGeminiFrames(frames: readonly Record<string, any>[]): any {
         const name = typeof fc.name === 'string' ? fc.name : '';
         const argsStr = typeof fc.args === 'string' ? fc.args : JSON.stringify(fc.args ?? {});
         const callId = typeof fc.id === 'string' && fc.id ? fc.id : `gemini_call_${calls.length}`;
-        calls.push({ id: callId, type: 'function', function: { name, arguments: argsStr } });
+        const call: FoldedToolCall = { id: callId, type: 'function', function: { name, arguments: argsStr } };
+        if (typeof fc.id !== 'string' || !fc.id) localCallIds.add(call);
+        calls.push(call);
       }
     }
   }
@@ -318,6 +324,7 @@ export function sseToCompletion(text: string): any {
 
   // OpenAI Chat / legacy state
   const openaiCalls: FoldedToolCall[] = [];
+  const priorCalls = new Map<number, FoldedToolCall[]>();
   let legacyFnCall: { name: string; arguments: string } | null = null;
 
   // OpenAI Responses state
@@ -341,11 +348,16 @@ export function sseToCompletion(text: string): any {
     const sid = typeof itemId === 'string' && itemId ? itemId : undefined;
     const scid = typeof callId === 'string' && callId ? callId : undefined;
     const oidx = Number.isInteger(outputIndex) ? (outputIndex as number) : undefined;
-    return respCalls.find((c) =>
-      (sid && (c.itemId === sid || c.id === sid))
-      || (scid && (c.id === scid || c.itemId === scid))
-      || (oidx !== undefined && c.outputIndex === oidx),
-    );
+    // A complete output array may contain several records with the same
+    // call_id. Keep separate slots until the reply formatter can see the args.
+    return respCalls.find(c => {
+      if (oidx !== undefined && c.outputIndex !== undefined && oidx !== c.outputIndex) return false;
+      if (sid && c.itemId && c.itemId !== sid) return false;
+      if (scid && c.id && c.id !== c.itemId && c.id !== scid) return false;
+      return !!((sid && (c.itemId === sid || c.id === sid)) ||
+        (scid && (c.id === scid || c.itemId === scid)) ||
+        (oidx !== undefined && c.outputIndex === oidx));
+    });
   };
 
   const textKeysFor = (o: Record<string, any>, prefix = ''): string[] => {
@@ -682,6 +694,15 @@ export function sseToCompletion(text: string): any {
           } else {
             idx = openaiCalls.length > 0 ? openaiCalls.length - 1 : 0;
           }
+          // A fresh, named call after a complete argument object starts a new
+          // record, even if a relay reuses its slot. Never trim repeated deltas.
+          const prior = openaiCalls[idx];
+          if (prior && tc.function?.name && completeArguments(prior.function.arguments)) {
+            const history = priorCalls.get(idx) ?? [];
+            history.push(prior);
+            priorCalls.set(idx, history);
+            openaiCalls[idx] = { type: 'function', function: { name: '', arguments: '' } };
+          }
           const c = (openaiCalls[idx] ??= { type: 'function', function: { name: '', arguments: '' } });
           if (typeof tc.id === 'string' && tc.id) c.id = tc.id;
           if (typeof tc.function?.name === 'string' && tc.function.name) c.function.name += tc.function.name;
@@ -768,7 +789,7 @@ export function sseToCompletion(text: string): any {
   // OpenAI Chat / Legacy
   const message: Record<string, any> = { role: 'assistant', content };
   if (reasoning) message.reasoning_content = reasoning;
-  const filteredCalls = openaiCalls.filter(Boolean);
+  const filteredCalls = openaiCalls.flatMap((call, i) => [...(priorCalls.get(i) ?? []), call]);
   if (filteredCalls.length) message.tool_calls = filteredCalls;
   else if (legacyFnCall) message.function_call = legacyFnCall;
   return {
@@ -1011,7 +1032,7 @@ export function extractProtocolReasoning(data: any): string {
  * Supports OpenAI `tool_calls[]`, OpenAI legacy `function_call`, OpenAI Responses `output[].function_call`,
  * Google Gemini `parts[].functionCall`, and Anthropic Claude `content[].tool_use`.
  */
-export function extractProtocolCalls(dataOrMessage: any): NormalizedToolCall[] {
+export function extractProtocolCalls(dataOrMessage: any, requireProviderId = false): NormalizedToolCall[] {
   if (!isPlainObject(dataOrMessage)) return [];
   const out: NormalizedToolCall[] = [];
 
@@ -1038,7 +1059,7 @@ export function extractProtocolCalls(dataOrMessage: any): NormalizedToolCall[] {
       const rawArgs = fn.arguments !== undefined
         ? fn.arguments
         : (tc.input !== undefined ? tc.input : tc.args);
-      push(tc.id ?? tc.call_id, fn.name, rawArgs);
+      push(requireProviderId && localCallIds.has(tc) ? undefined : (tc.id ?? tc.call_id), fn.name, rawArgs);
     }
   }
 
@@ -1151,13 +1172,54 @@ function recoverTruncatedStringFields(raw: string): Record<string, string> {
   return args;
 }
 
+export interface ReplyCallReview {
+  duplicates: number;
+  conflicts: number;
+  unidentified: number;
+  incomplete: number;
+}
+
+function completeArguments(raw: unknown): string | undefined {
+  if (raw == null) return;
+  try {
+    // Keep the entire wire representation, including field order, non-story
+    // fields, whitespace inside strings and numbers outside JS precision.
+    if (typeof raw !== 'string') return JSON.stringify(raw);
+    JSON.parse(raw);
+    return raw;
+  } catch { return; }
+}
+
+// Scoped to one GM answer only. Never deduplicate a prose string, a partial
+// recovery, independent calls, JSON analysis jobs or requests to the model.
+function replyCalls(data: unknown, report?: (summary: ReplyCallReview) => void) {
+  const all = extractProtocolCalls(data, true);
+  const summary: ReplyCallReview = { duplicates: 0, conflicts: 0, unidentified: 0, incomplete: 0 };
+  const seen = new Map<string, Set<string>>();
+  const selected = all.filter(c => {
+    if (!c.id?.trim() || !c.name.trim()) { summary.unidentified++; return true; }
+    const full = completeArguments(c.rawArguments);
+    if (full === undefined) { summary.incomplete++; return true; }
+    const signature = JSON.stringify([c.name, full]);
+    const previous = seen.get(c.id);
+    if (previous?.has(signature)) { summary.duplicates++; return false; }
+    if (previous) { previous.add(signature); summary.conflicts++; }
+    else seen.set(c.id, new Set([signature]));
+    return true;
+  });
+  if (report && (summary.duplicates || summary.conflicts || summary.unidentified || summary.incomplete)) {
+    try { report(summary); } catch { /* A diagnostic must not cost the player a reply. */ }
+  }
+  return selected;
+}
+
 /**
  * Extracts a story reply emitted via tool/function calls across all supported protocols.
  * Preserves field ordering, tag wrapping for multi-field replies, thinking separation,
  * single-field unwrapping, and truncated JSON recovery. Returns `null` if no non-thinking text exists.
  */
-export function toolCallReply(dataOrMessage: any): { text: string; reasoning: string } | null {
-  const calls = extractProtocolCalls(dataOrMessage);
+export function toolCallReply(dataOrMessage: any, report?: (summary: ReplyCallReview) => void): { text: string; reasoning: string } | null {
+  const calls = replyCalls(dataOrMessage, report);
   const text: [string, string][] = [];
   const think: string[] = [];
 
@@ -1223,6 +1285,7 @@ export function unpackDraftReply(
   data: any,
   hostText: string,
   stripReasoning?: (s: string) => { text: string; reasoning: string },
+  report?: (summary: ReplyCallReview) => void,
 ): { text: string; reasoning: string; fromTool: boolean } {
   const strip = stripReasoning ?? stripInlineThinking;
   const protoReasoning = extractProtocolReasoning(data);
@@ -1246,7 +1309,7 @@ export function unpackDraftReply(
     };
   }
 
-  const viaTool = toolCallReply(data);
+  const viaTool = toolCallReply(data, report);
   if (viaTool) {
     const toolStripped = strip(viaTool.text);
     if (toolStripped.text.trim()) {

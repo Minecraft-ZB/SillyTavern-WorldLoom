@@ -603,6 +603,8 @@ describe('M16 Chrome UI: Floating Overview HUD holds & debts', () => {
     const engine: any = {
       current: {
         index: {
+          state: { occurrences:new Map(), runtimeEntities:new Map(), recordById:new Map() },
+          pack: { pack:{sources:[]}, entities:new Map(Object.keys(names).map(id=>[id, { id, kind:'person', source_refs:[] }])) },
           playerId: 'p',
           entityName: (id: string) => names[id] || id,
           entityKind: () => 'person',

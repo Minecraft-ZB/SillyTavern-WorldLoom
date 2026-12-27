@@ -15,7 +15,7 @@ async function setup() {
   (x.host as any).persona = () => ({ name: 'Vera Lantern', description: 'Vera owns a tea house.' });
   x.model.on('profile', null, { player: { name: 'Vera Lantern', aliases: [], summary: 'tea house owner' }, affiliations: [], relationships: [], knowers: [] });
   await x.engine.bind(demo, { startTick: tick(1, 7, 0), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 const complaint = (quote: string) => ({ violations: [{ code: 'player_agency', quote, detail: '玩家角色既未答应也未拒绝，回复却替玩家做出了决定', blocking: true }] });

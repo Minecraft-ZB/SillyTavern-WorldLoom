@@ -5,6 +5,7 @@ import {
   deleteUserFile,
   isUserFileStoreAvailable,
   readUserJsonFile,
+  readUserTextFile,
   withUserFileLock,
   writeUserJsonFile,
 } from './user-file-store';
@@ -23,7 +24,7 @@ export function worldStudioDraftFileName(): string {
   return 'canon-world-studio-draft-v1.json';
 }
 
-function hasIndexedDb(): boolean {
+export function hasIndexedDb(): boolean {
   return typeof indexedDB !== 'undefined' && typeof indexedDB.open === 'function';
 }
 
@@ -65,7 +66,7 @@ export function account(){
   return c.currentUser?.handle?sha256(c.currentUser.handle):c.accountsEnabled===false?'single':'';
 }
 // This is a private, opt-in authoring draft. It never participates in campaign retrieval.
-export function localRecord<T>(owner:string,key:string,action:'read'|'write'|'delete',value?:T):Promise<T|undefined>{
+export function localRecord<T>(owner:string,key:string,action:'read'|'write'|'delete',value?:T,accept?:(old?:T)=>boolean):Promise<T|undefined>{
   if(!owner||owner!==account())throw Error('无法确认当前酒馆账户，请导出历史包到文件。');
   return new Promise((resolve,reject)=>{
     const req=indexedDB.open('canon-world-studio-v1',1);
@@ -75,13 +76,68 @@ export function localRecord<T>(owner:string,key:string,action:'read'|'write'|'de
       const db=req.result;
       try{
         const tx=db.transaction('drafts',action==='read'?'readonly':'readwrite'),store=tx.objectStore('drafts');
-        const op=action==='read'?store.get(key):action==='write'?store.put(value,key):store.delete(key);
+        const op=action==='read'||accept?store.get(key):action==='write'?store.put(value,key):store.delete(key);
+        if(accept)op.onsuccess=()=>{
+          try{
+            if(action!=='write'||!accept(op.result)||owner!==account()){tx.abort();return;}
+            store.put(value,key);
+          }catch{tx.abort();}
+        };
         tx.oncomplete=()=>resolve(action==='read'?op.result:undefined);
         tx.onabort=()=>reject(Error('未能读写草稿，请检查浏览器存储空间。'));
       }catch(e){reject(e);}finally{db.close();}
     };
   });
 }
+// The new workbench only reads legacy records. Unlike the old migration API,
+// inspection must never upload a local copy or replace a different local draft.
+export async function localMaterialKeys(owner:string,prefix:string):Promise<string[]> {
+  if(!owner || owner!==account() || !hasIndexedDb())return [];
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open('canon-world-studio-v1',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('drafts');
+    req.onerror=()=>reject(Error('本机记录不可用。'));
+    req.onsuccess=()=>{
+      const db=req.result;
+      try {
+        const query=db.transaction('drafts','readonly').objectStore('drafts')
+          .getAllKeys(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+        query.onsuccess=()=>resolve(owner===account()?query.result.map(String):[]);
+        query.onerror=()=>reject(Error('未能检查本机记录。'));
+      } finally {db.close();}
+    };
+  });
+}
+
+export async function legacyDrafts(owner:string) {
+  if(!owner || owner!==account())throw Error('无法确认当前账号。');
+  const items:{label:string; draft:Draft}[]=[];
+  const issues:string[]=[];
+  const add=(label:string,raw:unknown)=>{
+    if(!raw)return;
+    const value=raw as ServerWorldDraftFile;
+    if (value.owner && value.owner!==owner) return;
+    const draft=(value.draft ?? raw) as Draft;
+    if (draft.world?.title && Array.isArray(draft.world.events) && Array.isArray(draft.passages))
+      items.push({label,draft});
+    else issues.push(label+'格式异常');
+  };
+  if(isUserFileStoreAvailable()){
+    try {
+      const raw=await readUserTextFile(worldStudioDraftFileName());
+      if (raw!==null) add('旧版账号草稿',JSON.parse(raw));
+    } catch { issues.push('旧版账号草稿读取失败'); }
+  }
+  if(hasIndexedDb()){
+    for (const [key,label] of [[owner,'旧版本机草稿'],['rescue:'+owner,'旧版应急草稿']]){
+      try { add(label,await localRecord(owner,key,'read')); } catch { issues.push(label+'读取失败'); }
+    }
+  }
+  if(owner!==account())throw Error('账号已切换，已停止读取。');
+  return {items,issues};
+}
+
+/** @deprecated Pre-M30.3 compatibility only. Do not use from editor or checkpoint code. */
 export async function draftFile(owner:string,action:'read'|'write'|'delete',draft?:Draft):Promise<Draft|undefined>{
   if(!owner||owner!==account())throw Error('无法确认当前酒馆账户，请导出历史包到文件。');
   if(!isUserFileStoreAvailable()){
@@ -118,24 +174,28 @@ export async function draftFile(owner:string,action:'read'|'write'|'delete',draf
       }
     }
     if(action==='write'){
-      let serverOk=false;
-      let idbOk=false;
+      if(!draft)throw Error('找不到要保存的草稿。');
+      const snapshot=structuredClone(draft);
+      if(owner!==account())throw Error('账号已切换，未写入。');
       try{
-        await writeUserJsonFile(fileName,{version:1,owner,updatedAt:Date.now(),draft});
-        serverOk=true;
-      }catch{serverOk=false;}
-      if(hasIndexedDb()){
-        try{
-          await localRecord<Draft>(owner,owner,'write',draft);
-          idbOk=true;
-        }catch{idbOk=false;}
+        const receipt={version:1,owner,updatedAt:Date.now(),draft:snapshot};
+        await writeUserJsonFile(fileName,receipt);
+        const back=await readUserJsonFile<ServerWorldDraftFile>(fileName);
+        if(owner!==account()||back?.owner!==owner||back.updatedAt!==receipt.updatedAt||
+          JSON.stringify(back.draft)!==JSON.stringify(snapshot))throw Error('账号草稿读回不一致。');
+      }catch{
+        const kept=hasIndexedDb()&&await localRecord(owner,'rescue:'+owner,'write',snapshot).then(()=>true,()=>false);
+        throw Error(kept?'账号保存未确认，已另存本机应急草稿。请先补存，可在「打开」中找回。':'草稿未能确认保存。请保留页面，先补存或导出。');
       }
-      if(!serverOk&&!idbOk){
-        throw Error('未能保存草稿，请检查服务器连接或浏览器存储空间。');
+      if(hasIndexedDb()){
+        await localRecord(owner,owner,'write',snapshot).catch(()=>undefined);
+        const rescue=await localRecord<Draft>(owner,'rescue:'+owner,'read').catch(()=>undefined);
+        if(rescue && JSON.stringify(rescue)===JSON.stringify(snapshot))
+          await localRecord(owner,'rescue:'+owner,'delete').catch(()=>undefined);
       }
       return undefined;
     }
-    // action === 'delete': delete server draft AND clear local IDB cache so stale local cache never resurrects it.
+
     let serverErr:unknown=null;
     try{
       await deleteUserFile(fileName);
@@ -161,9 +221,9 @@ export async function timeIndex(owner:string,text:string,checks?:Draft['checks']
   }
   return localRecord<Record<string,TimeCheck>>(owner,key,'read');
 }
-export function downloadPack(title:string,text:string){
+export function downloadPack(title:string,text:string,suffix='.canon.json'){
   const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
   const a=document.createElement('a');
-  a.download=(title.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,80)||'world')+'.canon.json';
+  a.download=(title.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,80)||'world')+suffix;
   a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }

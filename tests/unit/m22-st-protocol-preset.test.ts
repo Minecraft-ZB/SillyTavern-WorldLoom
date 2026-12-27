@@ -215,7 +215,7 @@ describe('M22 StModel task pre-prompt wiring & isolation', () => {
     expect(sentByTask.mind[0].content).toBe('[CANON_ENGINE_TASK:mind]\nYou output exactly ONE JSON object.');
   });
 
-  it('never double-injects taskPrePrompt across empty-reply retries or repeated runTask calls', async () => {
+  it('never double-injects taskPrePrompt across explicit retries or repeated runTask calls', async () => {
     const m = makeModel('p1');
     m.taskPrePrompt = () => ({
       enabled: true,
@@ -229,11 +229,13 @@ describe('M22 StModel task pre-prompt wiring & isolation', () => {
     stState.sendRequest = async (_id, msgs) => {
       seenSystems.push(msgs[0].content);
       attempt++;
-      if (attempt === 1) return { content: '' }; // triggers budget-doubling retry inside runTask
+      if (attempt === 1) return { content: '' };
       return { content: '{"ok":true}' };
     };
 
     const msgs = makeTaskMsgs('evaluate', '{"candidate":"storm"}');
+    await expect(m.runTask('evaluate', msgs, { maxTokens: 1000 })).rejects.toThrow(/No message generated/);
+    expect(seenSystems).toHaveLength(1);
     expect(await m.runTask('evaluate', msgs, { maxTokens: 1000 })).toBe('{"ok":true}');
     // Call again with the same msgs array (simulating core runStructured schema-repair retry)
     expect(await m.runTask('evaluate', msgs, { maxTokens: 1000 })).toBe('{"ok":true}');
@@ -628,10 +630,10 @@ describe('M22 StModel.complete dual-path tool-call JSON fallback', () => {
       return { content: '' };
     };
 
-    // Since evaluate truly returned empty and live-recall did NOT leak, runTask retries 3 times and fails with empty reply
+    // Since evaluate truly returned empty and live-recall did NOT leak, runTask stops at the empty reply
     await expect(
       m.runTask('evaluate', makeTaskMsgs('evaluate', '{"candidate":"quiet dock"}'), { maxTokens: 512 }),
-    ).rejects.toThrow(/empty reply 3 times/);
+    ).rejects.toThrow(/No message generated/);
   });
 
   it('correlates accurately when custom taskPrePrompt is ON and includePreset wraps messages with array content parts', async () => {

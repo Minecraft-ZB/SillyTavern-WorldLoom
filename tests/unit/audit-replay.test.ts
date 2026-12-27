@@ -13,7 +13,7 @@ type X = ReturnType<typeof makeEngine>;
 async function setup(start = tick(1, 9, 30)) {
   const x = makeEngine();
   await x.engine.bind(demo, { startTick: start, mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   return x;
 }
 async function turn(x: X, user: string, draft: string, evalPatch: any = {}) {
@@ -46,7 +46,7 @@ describe('audit: retained replies after an earlier edit', () => {
     x.model.on('evaluate', (i) => String(i.candidate).includes('[G1x]'), { scene_end: at(1, 9, 35), scene_entities: ['mira'], occurrences: [] });
     x.host.edit(G1, 'Mira refuses to hand over the key and walks away. [G1x]');
     x.engine.sourceChanged('message_edited');
-    await x.engine.reconcile('message_edited');
+    await x.engine.reconcile('message_edited', { allowModel: true });
     expect(evals(x, '[G2]')).toBe(2);
   });
 
@@ -57,7 +57,7 @@ describe('audit: retained replies after an earlier edit', () => {
     });
     x.host.edit(G1, 'Mira refuses to hand over the key and walks away. [G1x]');
     x.engine.sourceChanged('message_edited');
-    await x.engine.reconcile('message_edited');
+    await x.engine.reconcile('message_edited', { allowModel: true });
     // same edit as B0 for the story; only the count of occurrences differs
     expect(evals(x, '[G2]')).toBe(2);
   });
@@ -71,7 +71,7 @@ describe('audit: retained replies after an earlier edit', () => {
     x.engine.sourceChanged('message_edited');
     // the provider fails while the edited reply is examined; the engine then rebuilds without models (post_operation)
     x.model.failTask.evaluate = 1;
-    await x.engine.reconcile('message_edited').catch(() => undefined);
+    await x.engine.reconcile('message_edited', { allowModel: true }).catch(() => undefined);
     await x.engine.reconcile('post_operation', { allowModel: false });
     await x.engine.retry();
     await new Promise((r) => setTimeout(r, 20));
@@ -84,7 +84,7 @@ describe('audit: retained replies after an earlier edit', () => {
     x.model.on('evaluate', (i) => String(i.candidate).includes('[G1x]'), { scene_end: at(1, 9, 35), scene_entities: [], occurrences: [] });
     x.host.edit(G1, 'Nothing happens on the pier this morning. [G1x]');
     x.engine.sourceChanged('message_edited');
-    await x.engine.reconcile('message_edited');
+    await x.engine.reconcile('message_edited', { allowModel: true });
     expect(evals(x, '[G2]')).toBe(2);
   });
 
@@ -94,7 +94,7 @@ describe('audit: retained replies after an earlier edit', () => {
     x.host.edit(G1, 'Nothing happens on the pier this morning. [G1x]');
     x.engine.sourceChanged('message_edited');
     x.model.failTask.evaluate = 1;
-    await x.engine.reconcile('message_edited').catch(() => undefined);
+    await x.engine.reconcile('message_edited', { allowModel: true }).catch(() => undefined);
     await x.engine.retry();
     await new Promise((r) => setTimeout(r, 20));
     expect(evals(x, '[G2]')).toBe(2);
@@ -107,11 +107,11 @@ describe('audit: retained replies after an earlier edit', () => {
     const gate = deferred();
     x.model.taskGate.extract_user = () => gate.promise;
     x.engine.sourceChanged('message_sent');
-    const first = x.engine.reconcile('message_sent').catch(() => undefined);
+    const first = x.engine.reconcile('message_sent', { allowModel: true }).catch(() => undefined);
     await new Promise((r) => setTimeout(r, 20));
     x.host.edit(G1, 'Nothing happens on the pier this morning. [G1x]');
     x.engine.sourceChanged('message_edited');
-    const second = x.engine.reconcile('message_edited').catch(() => undefined); // queued behind the first, as the host does
+    const second = x.engine.reconcile('message_edited', { allowModel: true }).catch(() => undefined); // queued behind the first, as the host does
     delete x.model.taskGate.extract_user;
     gate.resolve();
     await first; await second;
@@ -143,7 +143,7 @@ describe('audit: an older reply examined again (S7)', () => {
     x.model.on('evaluate', (i) => String(i.candidate).includes('[P2b]'), { scene_end: at(1, 11, 0) });
     x.host.edit(i2, 'It is 11:00 when the tide turns, slowly. [P2b]');
     x.engine.sourceChanged('edit');
-    await x.engine.reconcile('edit');
+    await x.engine.reconcile('edit', { allowModel: true });
     expect(stepsGiven().length).toBeGreaterThan(before);
     expect(stepsGiven().at(-1)).toEqual(p1.steps.map((s) => s.step_id));
   });

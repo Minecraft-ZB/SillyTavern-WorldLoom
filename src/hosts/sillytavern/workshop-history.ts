@@ -9,8 +9,9 @@ import {
 } from './user-file-store';
 import type {Edit,Library} from './workshop-data';
 
-export type Line={who:string;body:string;sources?:string[];status?:string};
-export type Thread={id:string;updated:number;lines:Line[];pending?:{base:string;edits:Edit[]}};
+export type Visibility='blind'|'spoiler';
+export type Line={visibility?:Visibility;who:string;body:string;sources?:string[];status?:string};
+export type Thread={visibility?:Visibility;id:string;updated:number;lines:Line[];pending?:{visibility?:Visibility;base:string;edits:Edit[]}};
 export type Notebook={active:string;threads:Thread[];serial:number};
 
 interface ServerNotebookFile {
@@ -34,8 +35,8 @@ export function workshopThreadsFileName(scope: string): string {
   return assertSafeUserFileName('canon-workshop-threads-' + sha256(String(scope ?? '')).slice(0, 12) + '.json');
 }
 
-export function addThread(book:Notebook){
-  const thread:Thread={id:newId('thread'),updated:Date.now(),lines:[]};
+export function addThread(book:Notebook,visibility?:Visibility){
+  const thread:Thread={...(visibility?{visibility}:{}),id:newId('thread'),updated:Date.now(),lines:[]};
   book.threads.unshift(thread);
   book.active=thread.id;
   return thread;
@@ -79,6 +80,7 @@ function sanitizeNotebook(raw: unknown): Notebook | null {
   for (const t of candidate.threads) {
     if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !Array.isArray(t.lines)) continue;
     threads.push({
+      ...(t.visibility==='blind'||t.visibility==='spoiler'?{visibility:t.visibility}:{}),
       id: t.id,
       updated: typeof t.updated === 'number' && Number.isFinite(t.updated) ? t.updated : 0,
       lines: t.lines,
@@ -164,6 +166,18 @@ function mirrorNotebookToIdb(scope: string, book: Notebook): Promise<void> {
 // Keep dialogue off the shared game save and out of diagnostic exports.
 // Server-First (`user/files/`) when SillyTavern user file store is available, with serial CAS conflict
 // protection and automatic one-time migration from legacy IndexedDB; falls back to IndexedDB offline.
+/** Explicit read-only inspection. Never mirror, restore proposals, or supply this text to a prompt. */
+export async function readLegacyThreadText(scope:string):Promise<string> {
+  if (!scope) return '';
+  const remote=isUserFileStoreAvailable()
+    ? await readUserJsonFile<ServerNotebookFile>(workshopThreadsFileName(scope)) : null;
+  if (remote!==null && remote.scope!==scope) throw new NotebookConflictError('旧记录无法核实归属，已保留原件。');
+  const book=sanitizeNotebook(remote??(hasIndexedDb()?await idbNotebook(scope):null));
+  if(!book)return '';
+  return book.threads.map(t=>t.lines.filter(l=>typeof l?.body==='string'&&typeof l?.who==='string')
+    .map(l=>clean(l.who)+'  '+clean(l.body)).join('\n')).filter(Boolean).join('\n\n————\n\n');
+}
+
 export async function notebook(scope:string,write?:Notebook):Promise<Notebook>{
   if(!scope)throw Error('无法识别当前聊天，未读写历史。');
   if(!isUserFileStoreAvailable()){
@@ -173,6 +187,8 @@ export async function notebook(scope:string,write?:Notebook):Promise<Notebook>{
   try{
     return await withUserFileLock(fileName,async()=>{
       const remoteRaw=await readUserJsonFile<ServerNotebookFile|Notebook>(fileName);
+      if(remoteRaw && 'scope' in remoteRaw && remoteRaw.scope!==scope)
+        throw new NotebookConflictError('会话历史的归属不一致，已停止读写。');
       const remoteBook=remoteRaw!==null?sanitizeNotebook(remoteRaw):null;
       let legacyBook:Notebook|null=null;
       if(remoteRaw===null&&hasIndexedDb()){
@@ -205,5 +221,33 @@ export async function notebook(scope:string,write?:Notebook):Promise<Notebook>{
 }
 export function remember(thread:Thread,line:Line){
   thread.updated=Date.now();
-  thread.lines.push({...line,body:clean(line.body)});
+  thread.lines.push({...line,...(thread.visibility?{visibility:thread.visibility}:{}),body:clean(line.body)});
+}
+
+// Mixed and pre-tag histories stay intact. Only the separated view is interactive.
+export function verifiedThread(t:Thread,v:Visibility) {
+  return t.visibility===v && (!t.pending||t.pending.visibility===v) &&
+    t.lines.every(l=>l?.visibility===v&&typeof l.who==='string'&&typeof l.body==='string');
+}
+export function splitNotebook(book:Notebook,v:Visibility) {
+  const threads=book.threads.filter(t=>verifiedThread(t,v));
+  const hidden=book.threads.filter(t=>!verifiedThread(t,v)&&(t.lines.length||t.pending));
+  const visible={...book,threads};
+  if(!threads.length)addThread(visible,v);
+  if(!threads.some(t=>t.id===visible.active))visible.active=threads[0].id;
+  return {visible,hidden};
+}
+export function recentHistory(t:Thread,v:Visibility){
+  return verifiedThread(t,v)?t.lines.filter(l=>l.who==='你'||l.who==='本局助手').slice(-6).map(l=>l.who+' '+l.body):[];
+}
+export function historicalText(threads:Thread[]){
+  return threads.map(t=>t.lines.filter(l=>typeof l?.body==='string'&&typeof l?.who==='string')
+    .map(l=>clean(l.who)+'  '+clean(l.body)).join('\n')).filter(Boolean).join('\n\n————\n\n');
+}
+export async function readUnverified(scope:string,v:Visibility){
+  if(!scope)return '';
+  const raw=isUserFileStoreAvailable()?await readUserJsonFile<ServerNotebookFile>(workshopThreadsFileName(scope)):null;
+  if(raw&&raw.scope!==scope)throw new NotebookConflictError('无法确认记录归属。');
+  const book=sanitizeNotebook(raw??(hasIndexedDb()?await idbNotebook(scope):null));
+  return book?historicalText(splitNotebook(book,v).hidden):'';
 }

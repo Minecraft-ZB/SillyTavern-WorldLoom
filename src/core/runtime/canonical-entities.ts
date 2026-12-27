@@ -318,7 +318,16 @@ export function projectCanonicalEntities(index: WorldIndex, opts: CanonicalProje
     ...(base.playerId ? [base.playerId] : []),
   ];
   const remap = buildCanonicalEntityMap(base.pack, base.state, { protectedIds });
-  if (!remap.size) return base;
+  if (!remap.size) {
+    const raw = base.state.schedules;
+    if (!raw || raw.length < 2 || !raw.some(s => s.status === 'ended')) return base;
+    const schedules = projectSchedules(base.state, id => id);
+    if (schedules.length === raw.length && schedules.some((s,i) =>
+      s.status !== raw[i].status || s.endedAt !== raw[i].endedAt)) {
+      return new CanonicalIndex(base, remap, { ...base.state, schedules });
+    }
+    return base;
+  }
 
   const pack = base.pack;
   const state = base.state;

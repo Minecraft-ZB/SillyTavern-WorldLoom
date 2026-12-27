@@ -14,6 +14,7 @@ import { callStructured, type ModelPort } from './model';
 import { PROMPTS } from './prompts';
 import { afterNote } from './context';
 import type { PlanRevision, PlanStep } from './types';
+import { planContinuity, mergeRoutes, revisionScope, validateFuture } from './plan-safety';
 
 export interface PlanOutput {
   rationale: string;
@@ -226,7 +227,7 @@ export interface PlanningResult { plan: PlanRevision | null; forced: boolean; at
 export async function runPlanning(args: {
   port: ModelPort; pack: LoadedPack; index: WorldIndex; state: WorldState; clockTick: number; worldRevision: number; prefixHash: string;
   affected: Id[]; maxOrdinary: number; allowForcedAttempt: boolean; signal?: AbortSignal; operationId: string; readyWindow: number;
-  facts: string; log?: (l: unknown) => void; impactForced?: boolean;
+  facts: string; log?: (l: unknown) => void;
   /** The player character as the world knows them now (P0): identity, organizations, places, who knows what, lasting
    *  state, recent history and their decisions — or, without narrative integration, the Persona's name and text. */
   player: unknown;
@@ -237,10 +238,16 @@ export async function runPlanning(args: {
   policy?: HardAnchorPolicy;
   /** M28: relax ESCAPE_RE for legitimate temporal rewind/loop timelines without feeding meta-terms to the planner. */
   allowTemporalTimeline?: boolean;
+  previous?: PlanRevision | null;
+  retainIndependent?: boolean;
+  verify?: () => void;
+  trial?: boolean;
 }): Promise<PlanningResult> {
   const { pack, index, state, clockTick } = args;
   const policy: HardAnchorPolicy = args.policy ?? 'causal';
-  const scope = planScope(pack, state, args.affected, policy);
+  const full=planScope(pack,state,args.affected,policy);
+  const {scope,retained}=revisionScope(full,args.retainIndependent ? args.previous : null,args.affected,state,clockTick);
+  const continuity=planContinuity(index,clockTick);
   if (!scope.detailed.length) return { plan: null, forced: false, attempts: 0, errors: [], inadequacy: '' };
   const hardInput = (ids: Id[]) => ids.map((id) => {
     const e = pack.events.get(id)!;
@@ -263,8 +270,9 @@ export async function runPlanning(args: {
   const entityLine = (e: { id: Id; name: string; kind: string }) => ({ id: e.id, name: e.name, kind: e.kind, ...(noted.has(e.id) && index.entityNote(e.id) ? { about: index.entityNote(e.id) } : {}) });
   const errors: string[] = [];
   const diagnosis = diagnoseForced(pack, state, scope, clockTick);
-  let attempts = 0;
+  let attempts = 0, unsafe=false;
   const tryOnce = async (mode: 'NORMAL' | 'FORCED_CONVERGENCE', why: string) => {
+    args.verify?.();
     attempts++;
     const input = {
       now: { tick: clockTick, label: formatTick(clockTick), ...fromTick(clockTick) },
@@ -272,6 +280,7 @@ export async function runPlanning(args: {
       forced_reason: why,
       protected_hard_detailed: hardInput(scope.detailed),
       hard_register: scope.register.map((id) => ({ id, deadline: pack.events.get(id)!.when.latest, required: pack.events.get(id)!.required_description })),
+      continuity: {...continuity.input, retained_steps:retained, requested:scope.detailed},
       actual_world: args.facts,
       recent_situation: args.situation || '',
       player_interests: args.interests || [],
@@ -283,21 +292,31 @@ export async function runPlanning(args: {
       player: args.player,
     };
     const out = await callStructured<PlanOutput>(args.port, 'plan', PROMPTS.plan, input, { signal: args.signal, operationId: args.operationId, log: args.log });
-    const fixed = [...dropImpossibleSteps(out, pack, clockTick, state, policy), ...normalizePlanEffects(out, pack, scope)];
+    args.verify?.();
+    // Reject contradictory evidence before any compensating retry. In the optional
+    // channel, never repair missing coverage by copying an original outcome.
+    if(!args.trial)out.protected_anchor_ids=out.protected_anchor_ids.filter(id=>!state.dispositions.has(id));
+    const fixed = args.trial ? [] : [...dropImpossibleSteps(out, pack, clockTick, state, policy), ...normalizePlanEffects(out, pack, scope)];
     if (fixed.length) args.log?.({ kind: 'plan_effects_normalized', notes: fixed });
     const errs = validatePlan(out, pack, index, scope, clockTick, mode === 'FORCED_CONVERGENCE', policy, !!args.allowTemporalTimeline);
+    const conflicts=validateFuture(out,index,scope,clockTick,args.player,continuity,!!args.trial,args.interests?.length||0,args.previous);
+    if(conflicts.length) {
+      errors.push(...conflicts);
+      unsafe=true;
+      return null;
+    }
     if (errs.length) { errors.push(...errs); return null; }
-    return toPlanRevision(out, args.worldRevision, args.prefixHash, clockTick, args.readyWindow);
+    return mergeRoutes(toPlanRevision(out, args.worldRevision, args.prefixHash, clockTick, args.readyWindow),retained,state,args.previous);
   };
-  if (diagnosis || args.impactForced) {
-    const p = await tryOnce('FORCED_CONVERGENCE', diagnosis || 'impact assessment diagnosed a global, major change');
-    if (p) return { plan: p, forced: true, attempts, errors, inadequacy: diagnosis || 'major global change' };
+  if (diagnosis) {
+    const p = await tryOnce('FORCED_CONVERGENCE', diagnosis);
+    if (p) return { plan: p, forced: true, attempts, errors, inadequacy: diagnosis };
   }
-  for (let i = 0; i < args.maxOrdinary && !(diagnosis && attempts); i++) {
+  for (let i = 0; i < (args.trial ? 1 : args.maxOrdinary) && !unsafe && !(diagnosis && attempts); i++) {
     const p = await tryOnce('NORMAL', '');
     if (p) return { plan: p, forced: false, attempts, errors, inadequacy: '' };
   }
-  if (args.allowForcedAttempt && !diagnosis) {
+  if (args.allowForcedAttempt && !args.trial && !unsafe && !diagnosis) {
     const p = await tryOnce('FORCED_CONVERGENCE', `validated ordinary proposals failed: ${errors.slice(-3).join(' | ')}`);
     if (p) return { plan: p, forced: true, attempts, errors, inadequacy: 'ordinary proposals failed validation' };
   }

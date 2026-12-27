@@ -152,6 +152,7 @@ export interface IndependentChatCopyResult {
 }
 
 export interface HostPort {
+  onCampaignSettings?():void;
   monitor?(event:import('./diagnostics').MonitorStart):import('./diagnostics').MonitorSink|undefined;
   historyPlan?(operationId:string):import('./context').HistoryPlan | undefined;
   /** Optional branch-scoped rankers. They may select evidence, never publish or commit it. */
@@ -200,7 +201,8 @@ export interface HostPort {
   getCampaign(): CampaignData | null;
   setCampaign(data: CampaignData | null): void;
   /** Persist chat + metadata; must throw on failure. */
-  save(): Promise<void>;
+  /** When provided, carry the same verified target through consecutive writes (Luker rotates integrity). */
+  save(target?: PinnedSaveTarget): Promise<void>;
   /** Capture a synchronous target handle before the first await of a scoped write operation. */
   captureTarget?(): PinnedSaveTarget;
   /** Check whether the host is still positioned on the exact pinned target chat/character. */
@@ -247,6 +249,8 @@ export interface HostPort {
   promptPolicy?: () => import('./prompt-policy').PromptPolicy;
   cardBridge?: (entries?:SourceEntry[]) => import('./card-bridge').CardBridge|undefined;
   /** Retain the account's prompt choices on a new branch, before its first replay. */
+  /** Only classify when the current file and former name can be checked together. */
+  classifyCampaignMove?(from: string, to: string): Promise<'copy'|'rename'|'unknown'>;
   inheritPrompts?: (source: CampaignData, chatId: string, branchId: string) => void;
   /** Optional host navigation helper to switch to a newly created independent chat file AFTER engine mutexes are released. */
   openChat?: (chatId: string) => Promise<void>;

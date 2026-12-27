@@ -202,7 +202,7 @@ describe('M30.1a Blocks 4 & 5 + Acceptance T & W: 10-State Pack Faults, Anti-Evi
     };
 
     await engine.bind(demoText, { startTick: T(0, 8), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.draft('Mira hands you the brass key at 09:20.');
     model.on(
       'evaluate',
@@ -343,7 +343,7 @@ describe('M30.1a Blocks 4 & 5 + Acceptance T & W: 10-State Pack Faults, Anti-Evi
     };
 
     await engine.bind(demoText, { startTick: T(0, 8), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.draft('Dockside lantern glows at 09:45.');
     model.on('evaluate', null, { scene_end: at(0, 9, 45), occurrences: [occ('ow1', 'Lantern lit', 'Dockside lantern')] }, true);
     host.addUser('Light the lantern');
@@ -426,7 +426,7 @@ describe('M30.1a Blocks 4 & 5 + Acceptance T & W: 10-State Pack Faults, Anti-Evi
     });
     await engine.onChatLoaded();
     await engine.bind(JSON.stringify(unrelatedRaw()), { startTick: T(0, 12), mode: 'new' });
-    await engine.reconcile('bind_space');
+    await engine.reconcile('bind_space', { allowModel: true });
     const spaceSessionB = engine.campaign()!.sessionId;
 
     const previewCross = engine.previewImportBackupReadOnly(backupFromA);

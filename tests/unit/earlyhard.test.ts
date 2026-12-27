@@ -12,7 +12,7 @@ const demo = readFileSync(join(ROOT, 'examples', 'demo', 'demo.canon.json'), 'ut
 async function setup() {
   const x = makeEngine();
   await x.engine.bind(demo, { startTick: tick(2, 7, 0), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 const begins = (sceneEnd: any) => ({

@@ -14,7 +14,7 @@ async function setup() {
   const x = makeEngine();
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
   legacyCampaign(x);
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 

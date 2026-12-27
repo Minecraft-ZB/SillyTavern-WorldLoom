@@ -22,7 +22,7 @@ const st = (x: X) => x.engine.current!.replay.state;
 async function setup(start = tick(1, 7, 0)) {
   const x = makeEngine();
   await x.engine.bind(demo, { startTick: start, mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   return x;
 }
 async function turn(x: X, user: string, draft: string, evalPatch: any) {

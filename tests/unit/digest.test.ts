@@ -11,7 +11,7 @@ const demo = readFileSync(join(ROOT, 'examples', 'demo', 'demo.canon.json'), 'ut
 async function play(n: number) {
   const x = makeEngine();
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   for (let i = 0; i < n; i++) {
     x.host.addUser(`I do thing ${i}.`);
     x.model.draft(`Thing ${i} happens. [D${i}]`);

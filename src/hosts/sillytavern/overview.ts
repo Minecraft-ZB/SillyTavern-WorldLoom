@@ -1,4 +1,5 @@
-import { DEFAULT_LIVING_WORLD_MODE, DEFAULT_NARRATIVE_PACING, normalizeLivingWorldMode, normalizePacing, playerIdentitySource, amountText, assetState, debtParties, formatTick, visibleLedger, type CardBridge, type CanonEngine, type Hold, type Holding, type LoreVariantGroup, type NarrativePacing } from '../../core';
+import { actorMemory, memoryChoices, memoryActions, memoryLabel, memoryProof, type MemoryCommand } from '../../core/index';
+import { entityDirectory, factAt, DEFAULT_LIVING_WORLD_MODE, DEFAULT_NARRATIVE_PACING, normalizeLivingWorldMode, normalizePacing, playerIdentitySource, amountText, assetState, debtParties, formatTick, visibleLedger, type CardBridge, type CanonEngine, type Hold, type Holding, type LoreVariantGroup, type NarrativePacing } from '../../core';
 import type { MonitorCenter } from './monitor-ui';
 import { label, opName, outcome, stopped } from './monitor-model';
 import { symbol } from './symbol';
@@ -34,6 +35,100 @@ export function carried(items:Holding[],player:string){
   }).sort((a,b)=>Number(!!b.slot)-Number(!!a.slot));
 }
 
+
+// This panel is deliberately lazy. Opening a character in blind mode never
+// materialises a private title, and a scroll or a repaint never writes a record.
+function mountMemoryPanel(box: HTMLDetailsElement, engine: CanonEngine, person:string, refresh:()=>void) {
+  const current = engine.current, c = engine.campaign(), epoch = engine.getBindingEpoch();
+  if (!current || !c?.uiPreferences?.spoilers || current.index.playerId === person) return;
+  const {index, replay} = current;
+  const same = () => box.isConnected && engine.current?.replay === replay && c === engine.campaign()
+    && c.uiPreferences?.spoilers && epoch === engine.getBindingEpoch();
+  box.ontoggle = () => {
+    if (!box.open || !same() || box.dataset.ready) return;
+    box.dataset.ready='1';
+    const view = actorMemory(index), p = view.profile(person), latest = view.latest(person);
+    const floors = new Map(c.manifest.map((m,i) => [m.messageId,i]));
+    const floor = (id?:string) => id && floors.has(id) ? '第 '+floors.get(id)+' 楼' : '本局记录';
+    const options = memoryChoices.map(({label},i) =>
+      `<option value="${i}" ${label === memoryLabel(p) ? 'selected' : ''}>${esc(label)}</option>`).join('');
+    const profileSource = p.source ? floor(index.state.recordById.get(p.source)?.sourceRefs[0]?.messageId) : p.fromLabel;
+    box.insertAdjacentHTML('beforeend',`<div style="overflow-wrap:anywhere;padding:6px 0">
+      <div>当前记性 · ${esc(memoryLabel(p))}（${esc(profileSource)}）</div>
+      <select aria-label="本局记性" data-memory-ability>${options}</select>
+      <button type="button" class="co-peek-mini-btn" data-memory-action="ability">从现在起调整</button>
+      <p>只影响这个人在本局的回想。调整记性不会补回已忘的细节。封存可解除，保护只会暂停遗忘。</p>
+      ${latest ? `<div>${esc(floor(latest.messageId))} · ${esc(latest.summary)}
+        <button type="button" class="co-peek-mini-btn" data-memory-action="undo">撤销这次调整</button></div>` : ''}
+      <input type="search" aria-label="按往事标题或楼层搜索" class="text_pole" placeholder="搜往事或楼层" data-memory-search>
+      <div data-memory-hits></div><div role="status" data-memory-status></div></div>`);
+    const hits = box.querySelector<HTMLElement>('[data-memory-hits]')!;
+    const status = box.querySelector<HTMLElement>('[data-memory-status]')!;
+    const search = box.querySelector<HTMLInputElement>('[data-memory-search]')!;
+    const rows = [...index.state.occurrences.values()].reverse().flatMap(e => {
+      const state = view.read(person,e);
+      return state ? [{event:e,state,source:floor(e.sourceMessageIds?.[0])}] : [];
+    });
+    let limit = 8;
+    function draw() {
+      const q = search.value.trim().toLowerCase();
+      const selected = rows.map((r,i)=>({...r,i})).filter(r=>!q || (r.event.title+' '+r.source).toLowerCase().includes(q));
+      hits.innerHTML = selected.slice(0,limit).map(({event:e,state:s,source,i})=>{
+        const label = {detail:'记得细节',gist:'只剩大意',none:'暂时想不起',blocked:'已封存'}[s.level];
+        const btn = (k:keyof typeof memoryActions) => `<button type="button" class="co-peek-mini-btn" data-memory-row="${i}" data-memory-action="${k}">${memoryActions[k]}</button>`;
+        return `<div style="padding:7px 0;border-bottom:1px solid #8885"><b>${esc(source)} · ${label}${s.protected?' · 已保护':''}</b>
+          <div>${esc(e.title)}</div>${s.block ? btn('release') : btn('block')+
+          btn(s.protected?'unprotect':'protect')+(s.level==='detail' && !s.protected ? btn('reinforce') : '')}</div>`;
+      }).join('') || '没有可核对的往事';
+      if (selected.length > limit) hits.insertAdjacentHTML('beforeend','<button type="button" class="co-peek-mini-btn" data-memory-more>查看更多</button>');
+    }
+    search.oninput=()=>{limit=8;status.replaceChildren();draw();};
+    box.querySelector<HTMLSelectElement>('[data-memory-ability]')!.onchange=()=>status.replaceChildren();
+    draw();
+    let busy = false;
+    box.onclick = async ev => {
+      const btn = (ev.target as Element).closest<HTMLButtonElement>('button');
+      if (!btn || !same() || busy) return;
+      if (btn.hasAttribute('data-memory-more')) { limit+=12; draw(); return; }
+      const action = btn.dataset.memoryAction;
+      if (!action) return;
+      let cmd:MemoryCommand|undefined;
+      let text='';
+      if (action==='undo' && latest) text = '撤销“'+latest.summary+'”';
+      else if (action==='ability') {
+        const option=memoryChoices[Number(box.querySelector<HTMLSelectElement>('[data-memory-ability]')!.value)];
+        if (!option || option.label===memoryLabel(p)) {status.textContent='请选择不同的记性。'; return;}
+        cmd={person,edit:{kind:'ability',profile:option.value}};
+        text='从现在起改为'+option.label;
+      } else if (Object.hasOwn(memoryActions,action)) {
+        const row=rows[Number(btn.dataset.memoryRow)];
+        if (!row) return;
+        const k=action as keyof typeof memoryActions;
+        cmd={person,edit:{kind:'event',event:row.event.occurrenceId,proof:memoryProof(row.event),action:k,
+          ...(k==='release'?{target:row.state.block}:{})}};
+        text=memoryActions[k]+' · '+row.source+'「'+row.event.title+'」';
+      } else return;
+      status.innerHTML=esc(index.entityName(person)+' · '+text+'？')+
+        '<p>只调整本局记忆，保留原文与其他人的经历。</p><button type="button" class="co-peek-mini-btn" data-memory-apply>确认调整</button> <button type="button" class="co-peek-mini-btn" data-memory-cancel>取消</button>';
+      status.querySelector<HTMLButtonElement>('[data-memory-cancel]')!.onclick=ev=>{
+        ev.stopPropagation(); status.replaceChildren(); btn.focus();
+      };
+      status.scrollIntoView({block:'nearest'});
+      status.querySelector<HTMLButtonElement>('[data-memory-apply]')!.onclick=async ev=>{
+        ev.stopPropagation();
+        if (busy || !same() || !btn.isConnected || !(ev.currentTarget as HTMLElement).isConnected) return;
+        try {
+          busy=true; btn.disabled=true;
+          if (cmd) await engine.adjustMemory(replay,cmd);
+          else await engine.undoCorrection(latest!.id);
+          if (engine.campaign()===c && engine.getBindingEpoch()===epoch) refresh();
+        } catch(err) { if (same()) status.textContent=(err as Error).message || '没有确认保存，请先核对存档。'; }
+        finally {busy=false;btn.disabled=false;}
+      };
+    };
+  };
+}
+
 function snapshot(engine:CanonEngine,bridge?:CardBridge,spoilers=false){
   const c=engine.campaign(),current=engine.current;
   if(!c||!current||current.replay.issue||current.replay.fingerprint!==c.transcriptFingerprint)return;
@@ -41,12 +136,15 @@ function snapshot(engine:CanonEngine,bridge?:CardBridge,spoilers=false){
   const profile=c.playerProfiles?.slice().sort((a,b)=>b.rev-a.rev)[0]?.profile;
   const player=profile?.playerId||index.playerId;
   // Only use the chosen interpretation of the latest reply, never people merely mentioned.
-  const location=resolveCurrentLocation(c,replay,index);
-  const presentCast=resolvePresentCast(c,replay,index,player);
-  const indirectCast=resolveIndirectCast(c,replay,index,presentCast,player);
+  // Resolve the public roster once, including the names shown outside the character drawer.
+  const directory = spoilers ? undefined : entityDirectory(index, false, player ?? undefined);
+  const visible = (p: { id: string }) => !directory || directory.allowed(p.id);
+  const location=resolveCurrentLocation(c,replay,index,directory?.allowed);
+  const presentCast=resolvePresentCast(c,replay,index,player)?.filter(visible);
+  const indirectCast=resolveIndirectCast(c,replay,index,presentCast,player)?.filter(visible);
   const names=presentCast?.map(p=>p.name);
   const now=engine.storyNow()??clock.lo;
-  const offscreen=buildOffscreenCast(engine,c,replay,index,presentCast,player,now,spoilers,indirectCast);
+  const offscreen=buildOffscreenCast(engine,c,replay,index,presentCast,player,now,spoilers,indirectCast,directory);
   const [date,time]=formatTick(now,c.binding.originDate).split(' ');
   const rawAssets=assetState(c);
   const assets=visibleLedger(rawAssets,bridge,player,playerIdentitySource(index));
@@ -57,12 +155,12 @@ function snapshot(engine:CanonEngine,bridge?:CardBridge,spoilers=false){
     rows.push(r);receipts.set(id,rows);
   }
   const playerName=player?(profile?.personaName||index.entityName(player)):'';
-  const nameOf=(id:string)=>(player&&id===player?playerName:index.entityName(id))||id;
+  const nameOf=(id:string)=>player&&id===player ? playerName : directory && !directory.allowed(id) ? '未公开' : index.entityName(id)||id;
   const accountMap=new Map(assets.accounts.map(a=>[a.id,a]));
   const bag=player?carried(assets.items,player).map(x=>{
     const history=receipts.get(x.id)??[],first=history[0],last=history.at(-1);
     const where=x.inside?'放在 '+items.get(x.inside)?.name:x.slot?'已装备 · '+x.slot:'随身携带';
-    const description=[x.kind==='container'?'容器':'',where,x.owner===player?'本人所有':'借自 '+index.entityName(x.owner),
+    const description=[x.kind==='container'?'容器':'',where,x.owner===player?'本人所有':'借自 '+nameOf(x.owner),
       x.unique?'编号 '+x.unique:''].filter(Boolean).join(' · ');
     return {...x,description,first,last};
   }):[];
@@ -122,10 +220,16 @@ function snapshot(engine:CanonEngine,bridge?:CardBridge,spoilers=false){
     spoilers,
     bagItems:bag,
   });
+  const gearNotes = (replay.applied?.at(-1)?.interp.gearNotes || []).filter(n => n.player === player);
+  const gearFacts = (['equipment', 'carried'] as const).map(slot => {
+    if (!player || index.pack?.predicates?.has(slot) || !replay.state.facts?.get) return { slot, values: [] as string[] };
+    const f = factAt(replay.state, player, slot, { tick: now });
+    return { slot, values: f.known && Array.isArray(f.value) ? f.value : [] };
+  });
   return {date,time:(now===clock.lo&&clock.hi!==clock.lo?'约 ':'')+time,names,presentCast,indirectCast,location,offscreen,
-    nextBeat:nextRank&&nextTitle?{rank:nextRank,total:order!.ids.length,title:nextTitle}:undefined,
+    nextBeat:nextRank&&nextTitle?{rank:nextRank,total:order!.ids.length,title:spoilers?nextTitle:'标题已按盲玩隐藏'}:undefined,
     player:player&&playerName,playerId:player,now,rawAssets,campaign:c,replay,index,
-    bag,playerGear,wallets:assets.accounts.filter(a=>a.owner===player),holds,debts,issues:assets.issues.length};
+    bag,playerGear,gearNotes,gearFacts,wallets:assets.accounts.filter(a=>a.owner===player),holds,debts,issues:assets.issues.length};
 }
 
 function indirectBadgeText(mode: 'comms' | 'shadow' | 'nearby'): string {
@@ -142,9 +246,66 @@ function presenceBadgeText(status: CharacterPresenceStatus): string {
   }
 }
 
+type PeekOptions = { spoilers: boolean; thoughtsRevealed: boolean; originDate?: { y: number; m: number; d: number } | null };
+
+function renderThoughts(peek: CharacterPeekData, opts: PeekOptions): string {
+  let thoughtsHtml = '<div class="co-peek-empty" data-peek-thoughts-empty>暂无记录的心里话</div>';
+  if (peek.hasInnerThoughts && peek.innerThoughts) {
+    if (!opts.spoilers && !opts.thoughtsRevealed) {
+      thoughtsHtml = `
+        <button type="button" class="co-peek-reveal-btn" data-peek-reveal>
+          ${symbol('eye')}<span>点击偷看心里话（含内心盘算）</span>
+        </button>`;
+    } else {
+      const mp = peek.innerThoughts.mindPlan;
+      const pp = peek.innerThoughts.privatePlan;
+      const earlierLabel = mp && mp.isCurrentTurn === false && typeof mp.recordedTick === 'number'
+        ? `早前记录 · ${formatTick(mp.recordedTick, opts.originDate ?? null)}`
+        : '';
+      const voiceText = mp?.innerVoice?.trim() || '';
+      const rawHidden = (mp?.hiddenThoughts || []).map((x) => x.trim()).filter(Boolean);
+      const fallbackHidden = !voiceText ? rawHidden : [];
+      const planHidden = voiceText ? rawHidden : [];
+      const hasVoiceLayer = Boolean(voiceText || fallbackHidden.length);
+      const hasPlanLayer = Boolean(
+        mp?.wants || mp?.move || mp?.next || planHidden.length || mp?.shownCues?.length || pp,
+      );
+      const voiceLayerHtml = hasVoiceLayer ? `
+        <div class="co-peek-voice-layer" data-peek-voice-layer>
+          <div class="co-peek-layer-title">${voiceText ? '心里话' : '内心念头'}</div>
+          ${voiceText
+            ? `<blockquote class="co-peek-voice" data-peek-inner-voice>${esc(voiceText)}</blockquote>`
+            : `<blockquote class="co-peek-voice is-fallback" data-peek-inner-voice>${fallbackHidden.map((x) => `<span class="co-peek-voice-line">${esc(x)}</span>`).join('')}</blockquote>`}
+        </div>` : '';
+      const planLayerHtml = hasPlanLayer ? `
+        <div class="co-peek-plan-layer${hasVoiceLayer ? ' has-divider' : ''}" data-peek-plan-layer>
+          <div class="co-peek-layer-title">内心盘算</div>
+          ${mp ? `
+            ${mp.wants ? `<div class="co-peek-kv"><span>本轮想要</span><b>${esc(mp.wants)}</b></div>` : ''}
+            ${planHidden.length ? `<div class="co-peek-kv is-stack"><span>暗中判断</span><ul class="co-peek-thought-list">${planHidden.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+            ${mp.move ? `<div class="co-peek-kv"><span>打算怎么应对</span><b>${esc(mp.move)}</b></div>` : ''}
+            ${mp.next ? `<div class="co-peek-kv"><span>后续念头</span><b>${esc(mp.next)}</b></div>` : ''}
+            ${mp.shownCues.length ? `<div class="co-peek-sub">外显细节：${esc(mp.shownCues.join('；'))}</div>` : ''}
+          ` : ''}
+          ${pp ? `<div class="co-peek-kv"><span>暗中盘算</span><b>${esc(pp)}</b></div>` : ''}
+        </div>` : '';
+      thoughtsHtml = `
+        <div class="co-peek-thoughts-box" data-peek-thoughts-body>
+          <div class="co-peek-thoughts-head">
+            <span class="co-peek-thoughts-title">心里话与盘算${opts.spoilers ? ' · 剧透直显' : ' · 已偷看'}${earlierLabel ? `<small class="co-peek-thoughts-time" data-peek-thoughts-time>${esc(earlierLabel)}</small>` : ''}</span>
+            ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>收起</button>' : ''}
+          </div>
+          ${voiceLayerHtml}
+          ${planLayerHtml}
+        </div>`;
+    }
+  }
+  return thoughtsHtml;
+}
+
 export function renderCharacterPeekHtml(
   peek: CharacterPeekData,
-  opts: { spoilers: boolean; thoughtsRevealed: boolean; originDate?: { y: number; m: number; d: number } | null },
+  opts: PeekOptions,
 ): string {
   const wornRows = peek.wornAndEquipped.map((it) => `
     <li class="co-peek-item">
@@ -212,74 +373,25 @@ export function renderCharacterPeekHtml(
       ${opts.spoilers && pub.nextMove ? `<div class="co-peek-kv"><span>下一步</span><b>${esc(pub.nextMove)}</b></div>` : ''}
     </div>` : '';
 
-  let thoughtsHtml = '<div class="co-peek-empty" data-peek-thoughts-empty>暂无记录的心里话</div>';
-  if (peek.hasInnerThoughts && peek.innerThoughts) {
-    if (!opts.spoilers && !opts.thoughtsRevealed) {
-      thoughtsHtml = `
-        <button type="button" class="co-peek-reveal-btn" data-peek-reveal>
-          ${symbol('eye')}<span>点击偷看心里话（含内心盘算）</span>
-        </button>`;
-    } else {
-      const mp = peek.innerThoughts.mindPlan;
-      const pp = peek.innerThoughts.privatePlan;
-      const earlierLabel = mp && mp.isCurrentTurn === false && typeof mp.recordedTick === 'number'
-        ? `早前记录 · ${formatTick(mp.recordedTick, opts.originDate ?? null)}`
-        : '';
-      const voiceText = mp?.innerVoice?.trim() || '';
-      const rawHidden = (mp?.hiddenThoughts || []).map((x) => x.trim()).filter(Boolean);
-      const fallbackHidden = !voiceText ? rawHidden : [];
-      const planHidden = voiceText ? rawHidden : [];
-      const hasVoiceLayer = Boolean(voiceText || fallbackHidden.length);
-      const hasPlanLayer = Boolean(
-        mp?.wants || mp?.move || mp?.next || planHidden.length || mp?.shownCues?.length || pp,
-      );
-      const voiceLayerHtml = hasVoiceLayer ? `
-        <div class="co-peek-voice-layer" data-peek-voice-layer>
-          <div class="co-peek-layer-title">${voiceText ? '心里话' : '内心念头'}</div>
-          ${voiceText
-            ? `<blockquote class="co-peek-voice" data-peek-inner-voice>${esc(voiceText)}</blockquote>`
-            : `<blockquote class="co-peek-voice is-fallback" data-peek-inner-voice>${fallbackHidden.map((x) => `<span class="co-peek-voice-line">${esc(x)}</span>`).join('')}</blockquote>`}
-        </div>` : '';
-      const planLayerHtml = hasPlanLayer ? `
-        <div class="co-peek-plan-layer${hasVoiceLayer ? ' has-divider' : ''}" data-peek-plan-layer>
-          <div class="co-peek-layer-title">内心盘算</div>
-          ${mp ? `
-            ${mp.wants ? `<div class="co-peek-kv"><span>本轮想要</span><b>${esc(mp.wants)}</b></div>` : ''}
-            ${planHidden.length ? `<div class="co-peek-kv is-stack"><span>暗中判断</span><ul class="co-peek-thought-list">${planHidden.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-            ${mp.move ? `<div class="co-peek-kv"><span>打算怎么应对</span><b>${esc(mp.move)}</b></div>` : ''}
-            ${mp.next ? `<div class="co-peek-kv"><span>后续念头</span><b>${esc(mp.next)}</b></div>` : ''}
-            ${mp.shownCues.length ? `<div class="co-peek-sub">外显细节：${esc(mp.shownCues.join('；'))}</div>` : ''}
-          ` : ''}
-          ${pp ? `<div class="co-peek-kv"><span>暗中盘算</span><b>${esc(pp)}</b></div>` : ''}
-        </div>` : '';
-      thoughtsHtml = `
-        <div class="co-peek-thoughts-box" data-peek-thoughts-body>
-          <div class="co-peek-thoughts-head">
-            <span class="co-peek-thoughts-title">心里话与盘算${opts.spoilers ? ' · 剧透直显' : ' · 已偷看'}${earlierLabel ? `<small class="co-peek-thoughts-time" data-peek-thoughts-time>${esc(earlierLabel)}</small>` : ''}</span>
-            ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>收起</button>' : ''}
-          </div>
-          ${voiceLayerHtml}
-          ${planLayerHtml}
-        </div>`;
-    }
-  }
+  const thoughtsHtml = renderThoughts(peek, opts);
 
   let loreVariantHtml = '';
   if (peek.loreVariant && peek.loreVariant.options.length >= 2) {
     const lv = peek.loreVariant;
+    const variantRef = opts.spoilers ? lv.groupKey : 'current';
     const modeLabel = lv.mode === 'manual' ? '本局锁定' : lv.mode === 'auto' ? '自动匹配' : '原书默认';
     const btns = lv.options
       .map(
         (opt) =>
-          `<button type="button" class="co-peek-variant-btn" data-peek-variant-group="${esc(lv.groupKey)}" data-peek-variant-uid="${esc(String(opt.uid))}" aria-pressed="${opt.selected ? 'true' : 'false'}" title="${esc(opt.title)}"><span>${esc(opt.label)}</span>${opt.diskDefault ? '<small class="co-peek-variant-disk">默认</small>' : ''}</button>`,
+          `<button type="button" class="co-peek-variant-btn" data-peek-variant-group="${esc(variantRef)}" data-peek-variant-uid="${esc(String(opt.uid))}" aria-pressed="${opt.selected ? 'true' : 'false'}" title="${esc(opt.title)}"><span>${esc(opt.label)}</span>${opt.diskDefault ? '<small class="co-peek-variant-disk">默认</small>' : ''}</button>`,
       )
       .join('');
     const autoBtn =
       lv.mode === 'manual' && lv.groupKind === 'temporal'
-        ? `<button type="button" class="co-peek-mini-btn co-peek-variant-auto" data-peek-variant-auto="${esc(lv.groupKey)}" title="取消手动锁定，恢复按本局时间与账本自动选型">恢复自动</button>`
+        ? `<button type="button" class="co-peek-mini-btn co-peek-variant-auto" data-peek-variant-auto="${esc(variantRef)}" title="取消手动锁定，恢复按本局时间与账本自动选型">恢复自动</button>`
         : '';
     loreVariantHtml = `
-      <div class="co-peek-sec co-peek-variant-sec" data-peek-lore-variant="${esc(lv.groupKey)}">
+      <div class="co-peek-sec co-peek-variant-sec" data-peek-lore-variant="${esc(variantRef)}">
         <div class="co-peek-sec-title co-peek-variant-head">
           <span>${symbol('graph')}世界书形态（仅本局生效）</span>
           <span class="co-peek-variant-badge" data-variant-mode="${esc(lv.mode)}">${esc(modeLabel)}</span>
@@ -321,7 +433,8 @@ export function renderCharacterPeekHtml(
         ${relHtml}
         ${pubHtml}
         <div class="co-peek-subhead">心里话与暗中盘算</div>
-        ${thoughtsHtml}
+        <div data-peek-thoughts>${thoughtsHtml}</div>
+        ${opts.spoilers ? '<details data-peek-memory><summary style="cursor:pointer;padding:10px 0">记性与往事 · 查看和更正</summary></details>' : ''}
       </div>
     </div>
     <div class="co-peek-foot">
@@ -344,6 +457,40 @@ export type OverviewNav = {
   warmLoreVariantGroups?: () => Promise<readonly LoreVariantGroup[]>;
   onSelectLoreVariant?: (groupKey: string, selection: string | 'auto') => Promise<void> | void;
 };
+
+// Chromium can consume the first click after a fling to settle scrolling.
+// Handle only short, stationary touches on local navigation buttons. Keep
+// native scrolling, pinch, long press, keyboard, mouse and dragging intact.
+function bindOverviewTaps(root: HTMLElement) {
+  let tapping = false;
+  const selector = 'button:is([data-peek-close],[data-peek-reveal],[data-peek-hide-thoughts],[data-cast-id],[data-open],[data-hide])';
+  let tap: { button: HTMLButtonElement; id: number; x: number; y: number; time: number } | undefined;
+  const cancel = () => { tap = undefined; };
+  const moved = (t: Touch) => !tap || t.identifier !== tap.id || Math.hypot(t.clientX-tap.x,t.clientY-tap.y) > 8;
+  root.addEventListener('touchstart', e => {
+    cancel();
+    if (e.touches.length !== 1) return;
+    const button = (e.target as Element).closest<HTMLButtonElement>(selector);
+    const t = e.touches[0];
+    if (button) tap = { button, id:t.identifier, x:t.clientX, y:t.clientY, time:e.timeStamp };
+  }, {passive:true});
+  root.addEventListener('touchmove', e => {
+    if (tap && (e.touches.length !== 1 || moved(e.touches[0]))) cancel();
+  }, {passive:true});
+  root.addEventListener('touchcancel', cancel, {passive:true});
+  root.addEventListener('touchend', e => {
+    const t = e.changedTouches[0];
+    const candidate = tap;
+    const valid = candidate && !e.touches.length && t && !moved(t) && e.timeStamp-candidate.time < 500;
+    cancel();
+    if (!candidate || !valid || !e.cancelable || e.defaultPrevented || !candidate.button.isConnected) return;
+    if (!candidate.button.contains(document.elementFromPoint(t.clientX,t.clientY))) return;
+    e.preventDefault(); // suppress this touch's delayed synthetic click
+    tapping = true;
+    try { candidate.button.click(); } finally { tapping = false; }
+  }, {passive:false});
+  return () => tapping;
+}
 
 export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTarget)=>void,read?:()=>CardBridge|undefined,openBridge?:()=>void,
   reference?:()=>AssetReference|undefined,
@@ -395,6 +542,10 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     </div>
     <div class="co-peek" data-peek hidden role="region" aria-label="角色速览档案"></div>`;
   const el=(sel:string)=>root.querySelector<HTMLElement>(sel)!;
+  // All panel commands have local handlers. Do not run the host's delegated
+  // click selectors against every ancestor of a nested chip or thought.
+  root.addEventListener('click', e => e.stopPropagation());
+  const isTouchTap=bindOverviewTaps(root);
   document.body.append(root);
   const position=floatingPosition(root);
   let center:MonitorCenter|undefined,off:(()=>void)|undefined;
@@ -493,19 +644,20 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   let currentLocQuery='';
   let peekEntityId:string|null=null;
   let peekThoughtsRevealed=false;
+  let previousSpoilers=false;
+  let activePeek: CharacterPeekData | undefined;
   let offscreenExpandedAll=false;
   let savedScrollTop=0;
   let latestSnap:ReturnType<typeof snapshot>|undefined;
   function closePeek(restoreFocus=false){
     if(!peekEntityId&&!root.dataset.peekOpen)return;
-    peekEntityId=null;peekThoughtsRevealed=false;
+    peekEntityId=null;peekThoughtsRevealed=false;activePeek=undefined;
     delete root.dataset.peekOpen;
-    root.removeAttribute?.('data-peek-open');
     const peekEl=el('[data-peek]');
     peekEl.hidden=true;
     peekEl.replaceChildren();
-    el('.co-scroll').scrollTop=savedScrollTop;
-    if(restoreFocus)el('[data-hide]')?.focus?.({preventScroll:true});
+    if(savedScrollTop>0)el('.co-scroll').scrollTop=savedScrollTop;
+    if(restoreFocus&&!isTouchTap())el('[data-hide]')?.focus?.({preventScroll:true});
   }
   let peekWarmAttempted = false;
   function renderPeek(){
@@ -536,23 +688,54 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
       loreVariantGroups:variantGroups,
     });
     const peekEl=el('[data-peek]');
+    activePeek=peek;
     const prevPeekScroll=peekEl.querySelector<HTMLElement>('.co-peek-body')?.scrollTop||0;
     peekEl.innerHTML=renderCharacterPeekHtml(peek,{spoilers,thoughtsRevealed:peekThoughtsRevealed,originDate:latestSnap.campaign.binding?.originDate??null});
+    const panel=peekEl.querySelector<HTMLDetailsElement>('[data-peek-memory]');
+    if (panel && peekEntityId && spoilers && typeof engine.getBindingEpoch === "function") {
+      const id=peekEntityId;
+      if(id===latestSnap.playerId) panel.remove();
+      else mountMemoryPanel(panel,engine,id,()=>{
+        if (peekEntityId!==id) return;
+        dirty=true;scene();
+        const next=peekEl.querySelector<HTMLDetailsElement>('[data-peek-memory]');
+        if (next) next.open=true;
+      });
+    }
     peekEl.hidden=false;
     root.dataset.peekOpen='1';
-    root.setAttribute?.('data-peek-open','1');
     const nextPeekBody=peekEl.querySelector<HTMLElement>('.co-peek-body');
     if(nextPeekBody&&prevPeekScroll>0)nextPeekBody.scrollTop=prevPeekScroll;
+  }
+  function toggleThoughts(reveal:boolean) {
+    if (!activePeek || !latestSnap || !peekEntityId) return;
+    if (latestSnap.campaign !== engine.campaign() || latestSnap.replay !== engine.current?.replay) {
+      closePeek();dirty=true;schedule();return;
+    }
+    const section=el('[data-peek-thoughts]');
+    peekThoughtsRevealed=reveal;
+    if (!section) {renderPeek();return;}
+    // The concealed DOM contains no private text. Reuse only this open drawer's
+    // snapshot and leave the scrolling container and its siblings in place.
+    section.innerHTML=renderThoughts(activePeek,{
+      spoilers:!!latestSnap.campaign.uiPreferences?.spoilers, thoughtsRevealed:reveal,
+      originDate:latestSnap.campaign.binding?.originDate??null,
+    });
+    if(!isTouchTap())section.querySelector<HTMLElement>(reveal?'[data-peek-hide-thoughts]':'[data-peek-reveal]')?.focus?.({preventScroll:true});
+    if(reveal) section.scrollIntoView?.({block:'nearest',behavior:'instant'});
   }
   function openPeek(entityId:string){
     if(!entityId)return;
     if(!peekEntityId)savedScrollTop=el('.co-scroll').scrollTop||0;
     peekEntityId=entityId;
     peekThoughtsRevealed=false;
-    if(!latestSnap){dirty=true;scene();}
-    renderPeek();
-    el('[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});
+    if(!latestSnap || latestSnap.campaign!==engine.campaign() || latestSnap.replay!==engine.current?.replay){
+      dirty=true;scene(); // scene renders the drawer from the new snapshot.
+    } else renderPeek();
+    if(!isTouchTap())el('[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});
   }
+  let gearUndo: { replay: NonNullable<ReturnType<typeof snapshot>>['replay']; id: string; label: string } | null = null;
+  let correctingGear = false;
   function scene(fromPostCheck=false){
     const current=engine.current,camp=engine.campaign(),rev=camp?.revision;
     const bridge=read?.();
@@ -561,6 +744,8 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     const ref=current&&(!bridge?.money||!bridge?.items)?reference?.():undefined;
     const pacing=normalizePacing(engine.pacing?.()??DEFAULT_NARRATIVE_PACING);
     const spoilers=!!camp?.uiPreferences?.spoilers;
+    if(!spoilers&&previousSpoilers)closePeek();
+    previousSpoilers=spoilers;
     const nowTick=engine.storyNow?.()??current?.replay.state.clock.lo;
     const lwMode=normalizeLivingWorldMode(engine.livingWorldMode?.()??DEFAULT_LIVING_WORLD_MODE);
     const lwNsfw=!!(engine.nsfwMode?.()??camp?.nsfwMode);
@@ -604,6 +789,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     locBtn.disabled=!loc?.located;
     locBtn.title=loc?.located?`点击在世界线中筛选「${loc.label}」相关事件`:'当前尚未记录场景地点';
     const beatBox=el('[data-next-beat]');
+    el('.co-beat-title').textContent='';
     beatBox.hidden=!data?.nextBeat;
     if(data?.nextBeat){
       el('[data-beat-rank]').textContent='第 '+data.nextBeat.rank+' / '+data.nextBeat.total+' 幕';
@@ -638,7 +824,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     const cardMoney=data?.player&&!bridge?.money&&!data.wallets.length&&ref?.wallets.length;
     const cardItems=data?.player&&!bridge?.items&&!data.bag.length&&ref?.items.length;
     const source='原卡只读 · #'+ref?.floor;
-    el('.co-owner').textContent=!data?'正在核对本局记录':!data.player?'尚未绑定玩家':data.player+' · 随身 '+data.bag.length+' 项'+(data.issues?' · 有记录待核对':'');
+    el('.co-owner').textContent=!data?'正在核对本局记录':!data.player?'尚未绑定玩家':data.player+' · 正式登记 '+data.bag.length+' 项 · 剧情清单 '+(data.playerGear.carried.length+(data.playerGear.inferredEquipment?.length||0))+' 项'+(data.issues?' · 有记录待核对':'');
     if(cardItems)el('.co-owner').textContent=source+' · '+(ref?.limited?'已列出 ':'')+cardItems+' 种物品';
     el('.co-money').innerHTML=data?.wallets.length?data.wallets.map(a=>
       '<div><span>'+esc(a.name)+'</span><strong>'+balance(a.cents)+' <small>'+esc(a.currency)+'</small></strong></div>').join(''):
@@ -663,16 +849,72 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     ).join('')+(activeHolds.length>3?`<div class="co-holds-more">其余 ${activeHolds.length-3} 项，点标题处理</div>`:''):'';
     const renderPlayerGear = (g?: PlayerGearSummary) => {
       const box = el('[data-player-gear]');
-      if (!g || !g.hasAny) {
+      if (gearUndo && data?.replay !== gearUndo.replay) gearUndo = null;
+      const undo = gearUndo && data && data.campaign.manualRecords?.at(-1)?.record.correction?.id === gearUndo.id ? gearUndo : null;
+      if (!g || !data || (!g.hasAny && !data.gearNotes.length && !undo)) {
         box.hidden = true;
         box.replaceChildren();
         return;
       }
       const rows: string[] = [];
       if (g.outfit.length) rows.push(`<div class="co-gear-row"><span class="co-gear-k">着装</span><span class="co-gear-v">${esc(g.outfit.join('；'))}</span></div>`);
-      if (g.equipment.length) rows.push(`<div class="co-gear-row"><span class="co-gear-k">装备</span><span class="co-gear-v">${g.equipment.map((x) => `<em class="co-gear-pill is-equip">${esc(x)}</em>`).join('')}</span></div>`);
-      if (g.carried.length) rows.push(`<div class="co-gear-row"><span class="co-gear-k">随身</span><span class="co-gear-v">${g.carried.map((x) => `<em class="co-gear-pill">${esc(x)}</em>`).join('')}</span></div>`);
-      box.innerHTML = `<div class="co-gear-title">当前装束与装备</div>${rows.join('')}`;
+      const pills = (items: string[], slot: 'equipment' | 'carried') => items.map(item => {
+        const values = data.gearFacts.find(f => f.slot === slot)?.values || [];
+        const pos = values.indexOf(item);
+        const klass = 'co-gear-pill' + (slot === 'equipment' ? ' is-equip' : '');
+        if (pos < 0 || !data.campaign.enabled) return '<em class="' + klass + '">' + esc(item) + '</em>';
+        return '<button type="button" class="' + klass + '" data-gear-remove="' + pos + '" data-slot="' + slot +
+          '" aria-label="核对并移除' + esc(item) + '">' + esc(item) + ' ×</button>';
+      }).join('');
+      const row = (label: string, content: string) => rows.push('<div class="co-gear-row"><span class="co-gear-k">' + label +
+        '</span><span class="co-gear-v">' + content + '</span></div>');
+      if (g.inferredEquipment?.length) row('装备', pills(g.inferredEquipment, 'equipment'));
+      if (g.carried.length) row('随身', pills(g.carried, 'carried'));
+      for (const note of data.gearNotes) {
+        row(note.kind === 'care' ? '本轮护理' : note.kind === 'offered' ? '递出待接' : '归属待核对', esc(note.item));
+      }
+      if (undo) row('已移除', esc(undo.label) + '<button type="button" data-gear-undo>撤销</button>');
+      box.innerHTML = '<div class="co-gear-title">当前装束与装备 · 剧情推断与手动修正</div>' + rows.join('') +
+        '<small>仅供核对，不会登记资产。点 × 可预览移除。</small><div data-gear-preview role="status"></div>';
+      let pending: { slot: 'carried' | 'equipment'; item: string } | undefined;
+      box.onclick = async e => {
+        const button = (e.target as Element).closest<HTMLButtonElement>('button');
+        if (!button || correctingGear || !data.playerId || data.replay !== engine.current?.replay || engine.campaign() !== data.campaign) return;
+        const preview = box.querySelector<HTMLElement>('[data-gear-preview]')!;
+        if (button.hasAttribute('data-gear-cancel')) {
+          pending = undefined;
+          preview.replaceChildren();
+          return;
+        }
+        const fact = data.gearFacts.find(f => f.slot === button.dataset.slot);
+        const item = fact?.values[Number(button.dataset.gearRemove)];
+        if (fact && item) {
+          pending = { slot: fact.slot, item };
+          preview.innerHTML = '<p>只从剧情清单移除「' + esc(item) + '」？正式账本和原文不会改变。</p>' +
+            '<button type="button" data-gear-cancel>取消</button> <button type="button" data-gear-apply>确认移除</button>';
+          preview.scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        try {
+          correctingGear = true;
+          if (button.hasAttribute('data-gear-undo') && undo) {
+            await engine.undoGearRemoval(data.replay, undo.id);
+            gearUndo = null;
+          } else if (pending && button.hasAttribute('data-gear-apply')) {
+            const id = await engine.removeGearItem(data.replay, data.playerId, pending.slot, pending.item);
+            if (id && engine.campaign() === data.campaign && engine.current) {
+              gearUndo = { replay: engine.current.replay, id, label: pending.item };
+            }
+          }
+          dirty = true;
+          scene();
+        } catch (e) {
+          pending = undefined;
+          preview.textContent = (e as Error).message || '操作没有完成，请核对本局存档状态。';
+        } finally {
+          correctingGear = false;
+        }
+      };
       box.hidden = false;
     };
     renderPlayerGear(data?.playerGear);
@@ -713,18 +955,21 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   }
   const anchor=document.getElementById('sheld')||document.getElementById('canon-engine-status');
   function layout(){
-    const anchorRect=anchor?.getBoundingClientRect();
+    // Read host geometry before changing mode. A phone never docks beside the chat.
     lastLayoutWinW=innerWidth;
     lastLayoutWinH=innerHeight;
+    const canDock=innerWidth>=1024&&innerHeight>=540;
+    const anchorRect=canDock?anchor?.getBoundingClientRect():undefined;
     if(anchorRect&&Number.isFinite(anchorRect.width))lastAnchorW=Math.round(anchorRect.width);
-    const right=Math.max(anchorRect?.right??innerWidth,document.getElementById('send_form')?.getBoundingClientRect().right??0);
-    const room=Math.floor(document.documentElement.clientWidth-right-32);
-    wide=innerWidth>=1024&&innerHeight>=540&&room>=258;
+    const form=canDock||folded.float?document.getElementById('send_form')?.getBoundingClientRect():undefined;
+    const room=canDock?Math.floor(document.documentElement.clientWidth-Math.max(anchorRect?.right??innerWidth,form?.right??0)-32):0;
+    wide=room>=258;
     const size=wide?'dock':'float';
-    root.dataset.mode=folded[size]?'tab':size;
-    root.dataset.room=String(room);
-    root.hidden=!center||!enabled;
-    position.fit();
+    const mode=folded[size]?'tab':size;
+    if(root.dataset.mode!==mode)root.dataset.mode=mode;
+    if(root.dataset.room!==String(room))root.dataset.room=String(room);
+    if(root.hidden!==(!center||!enabled))root.hidden=!center||!enabled;
+    position.fit(form?.height);
     if(!root.hidden&&!folded[size]&&!document.hidden)schedule();else stop();
   }
   function scheduleLayout(){
@@ -744,12 +989,13 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   function open(){
     if(!center)return;
     fold(false);visible(true);
+    if(isTouchTap())return;
     const focusTarget=(peekEntityId?root.querySelector<HTMLElement>('[data-peek] [data-peek-close]'):null)||el('[data-hide]');
     focusTarget?.focus?.({preventScroll:true});
   }
   function minimize(){
     fold(true);layout();
-    el('[data-open]').focus({preventScroll:true});
+    if(!isTouchTap())el('[data-open]').focus({preventScroll:true});
   }
   el('[data-hide]').onclick=minimize;
   el('[data-reset]').onclick=()=>position.reset();
@@ -832,7 +1078,8 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     if(target.closest<HTMLElement>('[data-peek-close]')){closePeek(true);return;}
     const varBtn=target.closest<HTMLButtonElement>('[data-peek-variant-uid]');
     if(varBtn?.dataset.peekVariantGroup&&varBtn.dataset.peekVariantUid!==undefined&&nav?.onSelectLoreVariant){
-      const groupKey=varBtn.dataset.peekVariantGroup;
+      const groupKey=activePeek?.loreVariant?.groupKey;
+      if (!groupKey) return;
       const uid=varBtn.dataset.peekVariantUid;
       varBtn.disabled=true;
       void Promise.resolve(nav.onSelectLoreVariant(groupKey,uid)).finally(()=>{
@@ -842,22 +1089,23 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     }
     const autoBtn=target.closest<HTMLButtonElement>('[data-peek-variant-auto]');
     if(autoBtn?.dataset.peekVariantAuto&&nav?.onSelectLoreVariant){
-      const groupKey=autoBtn.dataset.peekVariantAuto;
+      const groupKey=activePeek?.loreVariant?.groupKey;
+      if (!groupKey) return;
       autoBtn.disabled=true;
       void Promise.resolve(nav.onSelectLoreVariant(groupKey,'auto')).finally(()=>{
         if(peekEntityId)renderPeek();
       });
       return;
     }
-    if(target.closest<HTMLElement>('[data-peek-reveal]')){peekThoughtsRevealed=true;renderPeek();el('[data-peek] [data-peek-thoughts-body]')?.scrollIntoView?.({block:'nearest'});el('[data-peek] [data-peek-hide-thoughts],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}
-    if(target.closest<HTMLElement>('[data-peek-hide-thoughts]')){peekThoughtsRevealed=false;renderPeek();el('[data-peek] [data-peek-reveal],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}
+    if(target.closest<HTMLElement>('[data-peek-reveal]')){toggleThoughts(true);return;}
+    if(target.closest<HTMLElement>('[data-peek-hide-thoughts]')){toggleThoughts(false);return;}
     const wl=target.closest<HTMLElement>('[data-peek-worldline]');
     if(wl?.dataset.peekWorldline)nav?.graph?.({mode:'current',panel:'nature',query:wl.dataset.peekWorldline});
   };
   function update(next?:MonitorCenter){
     if(center===next){if(center)schedule();return;}
     off?.();stop();
-    center=next;wasLiveRun=false;dirty=true;previous=null;latestSnap=undefined;peekWarmAttempted=false;
+    center=next;wasLiveRun=false;dirty=true;previous=null;latestSnap=undefined;gearUndo=null;peekWarmAttempted=false;
     currentLocQuery='';offscreenExpandedAll=false;
     closePeek();
     root.hidden=true;

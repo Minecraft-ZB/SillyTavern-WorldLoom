@@ -46,7 +46,7 @@ afterEach(() => {
 describe('#7 live-recall checkpoint keep set', () => {
   it('allows projectHistory to fold rejected candidates from chosen lanes while protecting selected, parents, newest 10, and deferred lanes', async () => {
     const { host, engine } = makeEngine();
-    await engine.bind(demoText(), { startTick: tick(5, 18, 0), mode: 'new' });
+    await engine.bind(demoText(), { startTick: tick(5, 18, 0), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('init', { allowModel: false });
     const c = engine.campaign()!;
     const idx = engine.current!.index;
@@ -335,7 +335,7 @@ describe('#8 original-order skip, workshop reviewVersion lock, and order/side ga
 
   it('8b: locks originalReviewVersion in workshop order edits so manual progress/skip never invalidates paid alignment cache', async () => {
     const { engine, host } = makeEngine();
-    await engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'new' });
+    await engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('init', { allowModel: false });
     const c = engine.campaign()!;
     const rows = [
@@ -450,7 +450,7 @@ describe('#8 original-order skip, workshop reviewVersion lock, and order/side ga
 
     // Full engine turn: diverged completion advances originalProgress without stalling
     const x = makeEngine();
-    await x.engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'new' });
+    await x.engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await x.engine.reconcile('ready', { allowModel: false });
     const s1 = mkRow('bell', '铜门开启', '在旧钟楼正门开启铜门。');
     const s2 = mkRow('letter', '密函交付', '信使交付密函。');
@@ -476,7 +476,7 @@ describe('#8 original-order skip, workshop reviewVersion lock, and order/side ga
 describe('#9 core logic, rollback, old-host fallback, and KV cache prefix ordering', () => {
   it('9a: recomputes repairCtx from rebuilt hardStuck packet (with new plan & forced mode) before generateDraft and trace', async () => {
     const x = makeEngine({ maxRepairs: 1 });
-    await x.engine.bind(demoText(), { startTick: tick(1, 9, 30), mode: 'new' });
+    await x.engine.bind(demoText(), { startTick: tick(1, 9, 30), mode: 'existing', takeoverScope: 'latest' });
     await x.engine.reconcile('ready', { allowModel: false });
 
     const customAction = 'SPECIAL_FORCED_ROUTE_ACTION_9A';
@@ -525,7 +525,7 @@ describe('#9 core logic, rollback, old-host fallback, and KV cache prefix orderi
 
   it('9b: rolls back worldSettings and configRevisions completely when host.save() fails in setLocalLoreDisables', async () => {
     const { engine, host } = makeEngine();
-    await engine.bind(demoText(), { startTick: tick(1, 9, 30), mode: 'new' });
+    await engine.bind(demoText(), { startTick: tick(1, 9, 30), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('init', { allowModel: false });
     const c = engine.campaign()!;
 
@@ -558,7 +558,7 @@ describe('#9 core logic, rollback, old-host fallback, and KV cache prefix orderi
   it('9c: skips LOCAL_LORE_MUTE_REASON bulk-muted entries in worldLoreSection() on old hosts without lore hook while keeping real overrides', async () => {
     const { engine, host, model } = makeEngine();
     host.lore = { entries: async () => [], appliesOverrides: true };
-    await engine.bind(demoText(), { startTick: tick(1, 9, 30), mode: 'new' });
+    await engine.bind(demoText(), { startTick: tick(1, 9, 30), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('init', { allowModel: false });
 
     // Persist 3 bulk-mute entries on a modern host, then load the save on an old host (appliesOverrides: false)
@@ -733,7 +733,7 @@ describe('#9 core logic, rollback, old-host fallback, and KV cache prefix orderi
 
     // Reviewer system prompt (evalPrompt) keeps invariant prefix stable when per-turn notes toggle
     const x = makeEngine();
-    await x.engine.bind(framesText(), { startTick: tick(1, 13, 50), mode: 'new' });
+    await x.engine.bind(framesText(), { startTick: tick(1, 13, 50), mode: 'existing', takeoverScope: 'latest' });
     await x.engine.reconcile('ready', { allowModel: false });
     const row1: OriginalEvent = {
       id: 'm1',
@@ -863,7 +863,7 @@ describe('Round 2 fixes: 1b-core, 4a, 4b, 4c-core', () => {
 
   it('4a: interpretationFromGate matches orderStepIds evidence occurrence without requiring o.quote === s.quote', async () => {
     const x = makeEngine();
-    await x.engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'new' });
+    await x.engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await x.engine.reconcile('ready', { allowModel: false });
     const s1 = mkRow('bell', '开启铜门', '在旧钟楼开启铜门。');
     const s2 = mkRow('letter', '密函交付', '信使交付密函。');
@@ -894,7 +894,7 @@ describe('Round 2 fixes: 1b-core, 4a, 4b, 4c-core', () => {
 
   it('4b: workshop move_main inserts after startId, preserves multi-op order dynamically, and checks alignmentReview ref: rows/pending', async () => {
     const { engine, host } = makeEngine();
-    await engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'new' });
+    await engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('init', { allowModel: false });
     const c = engine.campaign()!;
     const rows = [
@@ -977,7 +977,7 @@ describe('Round 2 fixes: 1b-core, 4a, 4b, 4c-core', () => {
 
   it('4c-core: hard-blocks local silent lore disables on old hosts (loreAppliesOverrides===false / appliesOverrides===false) in both engine and workshop-data', async () => {
     const { engine, host } = makeEngine();
-    await engine.bind(demoText(), { startTick: tick(1, 9, 30), mode: 'new' });
+    await engine.bind(demoText(), { startTick: tick(1, 9, 30), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('init', { allowModel: false });
     const c = engine.campaign()!;
 

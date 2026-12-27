@@ -1,6 +1,6 @@
 {
   "name": "sillytavern-canon-engine",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "private": true,
   "description": "Canon Engine v1 - SillyTavern extension that keeps actual story history and steers toward immutable Hard Anchors.",
   "type": "module",
@@ -8,7 +8,9 @@
     "gen:validators": "node scripts/gen-validators.mjs",
     "build": "node scripts/check-boundary.mjs && node scripts/gen-validators.mjs && node scripts/build.mjs && node scripts/build-core.mjs && node scripts/build-cli.mjs && node scripts/build-spacetime3d.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/check-boundary.mjs && vitest run",
+    "check:manual": "node scripts/check-manual.mjs",
+    "sync:manual": "node scripts/check-manual.mjs --write",
+    "test": "node scripts/check-boundary.mjs && node scripts/check-manual.mjs && vitest run",
     "e2e:worldline": "node tests/e2e/worldline.mjs",
     "v2:lab": "node scripts/v2-lab.mjs",
     "v2:import": "node scripts/v2-import.mjs",

@@ -553,7 +553,7 @@ describe('M28.9 Part 1: #ce-binding top-right × close button & live subscribeBa
     // Select recent 10 floors so real backfill flow starts
     modalEl.querySelector('[data-takeover-preset="10"]')!.click();
     modalEl.querySelector('.canon-confirm')!.click();
-    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding'); });
+    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding', {allowModel:true}); });
 
     // Live progress card immediately replaces static text
     expect(modalEl.querySelector('[data-bind-progress]')).toBeTruthy();

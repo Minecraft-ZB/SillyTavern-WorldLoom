@@ -46,7 +46,7 @@ describe('the player\'s own history, and how long ago things were', () => {
     (x.host as any).persona = () => ({ name: 'Ash', description: 'Ash, about to join the Council. Ren is an old friend.' });
     x.model.on('profile', null, PROFILE);
     await x.engine.bind(pack(), { startTick: tick(50, 9, 0), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('I walk to the Council house.');
     x.model.draft('The Council house is quiet. [H1]');
     expect(await x.engine.runOperation('normal')).toBe(true);

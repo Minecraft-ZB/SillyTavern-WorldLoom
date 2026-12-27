@@ -1,3 +1,9 @@
+import {routeIdentity} from './auxiliary-preset';
+import {studioInfo,studioStage,studioPayload,studioReply,studioFailure} from './studio-channel';
+import {RetryStudioText,WorkPaused} from './work-policy';
+import {sha256} from '../../core';
+import {checkWorkShape,workReply,workFailure,WorkshopIssue} from './workshop-reply';
+import {singlePreparation} from './request-once';
 import {panelStore} from './panel-preferences';
 import {isolatedPost,untilAbort} from './atlas-transport';
 import {ctx,costOf,deepseekCost} from './st';
@@ -21,6 +27,7 @@ export function modelChoices(){
   }catch{/* Connection Manager disabled */}
   return options;
 }
+export const connectionStamp=(model:string,label:string,c=ctx())=>routeIdentity(model,label,c);
 export function preferences(scope:string,value?:ModelChoice,fallbackModel?:string):ModelChoice{
   const settings=panelStore('workshop.'+scope);
   try{
@@ -60,27 +67,49 @@ export const tools=[
 /** Translate provider calls to the same checked operations used by text-only models.
  * Never dispatch through the host tool registry. Subsequent turns see bounded results only. */
 export function toolResult(calls:unknown){
-  if(!Array.isArray(calls)||!calls.length||calls.length>7)throw Error('工作台工具调用数量无效');
+  if(!Array.isArray(calls)||!calls.length||calls.length>7)throw new WorkshopIssue('lookup');
   const search:unknown[]=[],read:unknown[]=[];
   for(const call of calls){
     const fn=call?.function;
-    const arg=typeof fn?.arguments==='string'?JSON.parse(fn.arguments):fn?.arguments;
-    if(!arg||typeof arg!=='object'||Array.isArray(arg))throw Error('工具参数无效');
-    if(fn.name==='canon_search'&&typeof arg.q==='string'&&search.length<3)search.push({q:arg.q,group:arg.group,start:arg.start});
-    else if(fn.name==='canon_read'&&typeof arg.id==='string'&&read.length<4)read.push({id:arg.id,field:arg.field,start:arg.start});
-    else if(fn.name==='canon_propose'&&calls.length===1&&typeof arg.answer==='string'&&Array.isArray(arg.edits)&&arg.edits.length)
-      return JSON.stringify({answer:arg.answer,edits:arg.edits});
-    else throw Error('工作台仅支持查找、读取和单独提交修改提案。请缩小范围后再试。');
+    let arg=fn?.arguments;
+    if(typeof arg==='string'){
+      try{arg=JSON.parse(arg);}catch{throw new WorkshopIssue('invalid');}
+    }
+    if(!arg||typeof arg!=='object'||Array.isArray(arg))throw new WorkshopIssue('invalid');
+    if(fn.name==='canon_search'&&search.length<3)search.push(arg);
+    else if(fn.name==='canon_read'&&read.length<4)read.push(arg);
+    else if(fn.name==='canon_propose'&&calls.length===1&&typeof arg.answer==='string'&&Array.isArray(arg.edits)&&arg.edits.length
+      &&Object.keys(arg).every(k=>k==='answer'||k==='edits'))return JSON.stringify({answer:arg.answer,edits:arg.edits});
+    else throw new WorkshopIssue('forbidden');
   }
+  checkWorkShape({search,read});
   return JSON.stringify({search,read});
 }
 
 type Msg={role:string;content:string};
+export function studioRoute(model:string){
+  const options=modelChoices().filter(o=>o.id===model);
+  if(options.length!==1)throw Error('没有唯一的整理模型，请重新选择。');
+  const info=studioInfo(ctx(),model);
+  const fingerprint=sha256(JSON.stringify([connectionStamp(model,options[0].label),info.tag]));
+  return {fingerprint,prefix:info.prefix,note:(info.native?'书稿工具试用 · 整理时明确拒绝工具可改用文字，占用原次数，时间检修不重发。':
+    info.enhanced?'当前连接只用文字提交书稿。':'书稿工具试用已关闭，使用文字。')+
+    (info.prefix?' 每次附带后台前置预设，可能增加费用。':' 不附带后台前置预设。')};
+}
 export async function openAI(signal:AbortSignal,rec?:Recording,choice:ModelChoice=defaults,init=false,
   atlas?:{timeout:number;charge:(usd:number|null)=>void;channels?:Channels;record?:(u:Usage)=>void}){
+  signal.throwIfAborted();
   const {model,mode}=choice;
-  const label=modelChoices().find(o=>o.id===model)?.label;
-  if(!label)throw Error('所选连接已不存在，请重新选择工作台模型');
+  const candidates=()=>modelChoices().filter(o=>o.id===model);
+  const options=candidates(),label=options[0]?.label;
+  if(!label||options.length!==1)throw Error('所选连接已不存在或重名，请重新选择工作台模型');
+  const initial=atlas?'':connectionStamp(model,label);
+  const current=()=>{
+    const matches=candidates();
+    if(matches.length!==1||matches[0].label!==label||(!atlas&&connectionStamp(model,label)!==initial)){
+      throw Object.assign(new WorkshopIssue('stale'),{skipRetry:true});
+    }
+  };
   let secret:string|undefined;
   if(model==='flash'){
     const store=await post('secrets/read',signal);
@@ -89,22 +118,33 @@ export async function openAI(signal:AbortSignal,rec?:Recording,choice:ModelChoic
     if(keys?.length!==1||!keys[0].id)throw Error('未找到唯一的工作台协作连接');
     secret=keys[0].id;
   }
-  return async(key:string,messages:Msg[],max:number,stop?:AbortSignal,status?:Status)=>{
+  // Scoped to this one processBook run. Never carry tool support across
+  // a new connection, a time review or the next job.
+  let useText=false;
+  const initialStudio=atlas?undefined:studioInfo(ctx(),model);
+  return async(key:string,messages:Msg[],max:number,stop?:AbortSignal,status?:Status,billed?:(usd:number|null,estimated:boolean)=>void)=>{
     signal.throwIfAborted();stop?.throwIfAborted();
-    if(modelChoices().find(o=>o.id===model)?.label!==label)throw Error('模型已切换，本次已停止。请重新发送。');
-    const alignment=key==='alignment_first'||key==='alignment_check';
+    const studio=studioStage(key)?key:undefined;
+    const verify=()=>{
+      current();
+      if(studio&&initialStudio?.tag!==studioInfo(ctx(),model).tag)throw Object.assign(new WorkPaused('书稿工具或预设已变，请重新确认。'),{skipRetry:true});
+    };
+    verify();
+    const alignment=key.startsWith('alignment_');
     const aliasReview=key==='atlas_alias';
     const plainJson=alignment||aliasReview;
+    if((plainJson||studio||key==='work_ai')&&atlas)throw Error('剧情核对和重名整理不可使用解析工具通道。');
     const timer=new AbortController(),cancel=()=>timer.abort(),clock=setTimeout(cancel,(atlas?.timeout??180)*1000);
     const output=(atlas||plainJson)&&max===0?undefined:max;
     signal.addEventListener('abort',cancel);stop?.addEventListener('abort',cancel);
     const request=rec?.request(key,label),done=rec?.begin(key,undefined,output);
     const started=new Date(), c=ctx(), profile=model.slice(8);
     // The same response hooks can affect both the story and dedicated transports.
+    const studioTools=!!studio&&!!initialStudio?.native&&!useText;
     const native=mode==='native'&&key==='work_ai'&&(model==='flash'||
       (model==='story'?c.mainApi==='openai'&&!!c.generateTaskSenders?.sendOpenAIRequest:
         c.ConnectionManagerRequestService?.getProfile(profile)?.mode!=='tc'));
-    const prompt=messages.map(m=>({...m,content:clean(m.content.replace(/\[CANON_ENGINE_TASK:[a-z_]+\]/gi,''))}));
+    let prompt=messages.map(m=>({...m,content:clean(m.content.replace(/\[CANON_ENGINE_TASK:[a-z_]+\]/gi,''))}));
     if(key==='work_ai'){
       rec?.add('work_route','ok',native?'原生工具':mode==='read'?'只读查询':model==='flash'?'兼容工具 · Flash JSON 模式':'兼容工具 · 结构化传递，不使用预设工具');
       prompt[0].content+=native?'\n查阅请用提供的工具，结果在下一条输入的 chain 中。修改提案请单独调用 canon_propose。仅在不需要改动时返回 {"answer":"中文答复","edits":[]}。':
@@ -115,17 +155,19 @@ export async function openAI(signal:AbortSignal,rec?:Recording,choice:ModelChoic
     const requested=atlas?.channels?.[stage]??defaultChannel;
     let costKnown=false;
     try{
+      const book=studio?studioPayload(c,studio,prompt,studioTools):undefined;
+      if(book)prompt=book.messages;
       let data;
       const route=atlas?routeInfo(c,model,requested):undefined;
       const channel=route?{...requested,tools:route.tools}:requested;
       const payload=atlas?applyChannel(prompt,stage,channel):prompt;
-      const allowed=atlas&&channel.tools?[submission(stage)]:native?tools:[];
+      const allowed=atlas&&channel.tools?[submission(stage)]:book?.tool?[book.tool]:native?tools:[];
       const overrides=route?{
         ...(route.effort==='auto'?{}:{reasoning_effort:route.effort}),
         ...(channel.tools?{tools:allowed,tool_choice:'auto',function_calling_plain_text:false}:{})
-      }:native?{tools}:{};
+      }:native||studioTools?{tools:allowed,function_calling_plain_text:false,function_calling_plain_text_error_retry:false}:{};
       const startedAt=Date.now();
-      const wait=<T>(p:Promise<T>)=>atlas||plainJson?untilAbort(timer.signal,p):p;
+      const wait=<T>(p:Promise<T>)=>untilAbort(timer.signal,p);
       if(route?.direct){
         const endpoint=route.endpoint??{chat_completion_source:'deepseek',model:modelName,secret_id:secret};
         data=await wait(isolatedPost({...endpoint,type:'quiet',stream:false,messages:payload,
@@ -133,13 +175,18 @@ export async function openAI(signal:AbortSignal,rec?:Recording,choice:ModelChoic
       }else if(model==='flash'){
         data=await wait(post('backends/chat-completions/generate',timer.signal,{
           chat_completion_source:'deepseek',model:modelName,secret_id:secret,stream:false,temperature:0,max_tokens:output,...(atlas?overrides:{reasoning_effort:'off'}),
-          messages:payload,...(native?{tools}:key==='work_ai'?{json_schema:responseSchema(init)}:{}),
-        },native||!!atlas||plainJson));
+          messages:payload,...(native||studioTools?{tools:allowed,function_calling_plain_text:false}:key==='work_ai'?{json_schema:responseSchema(init)}:{}),
+        },native||studioTools||!!atlas||plainJson));
       }else if(model==='story'){
         if(c.mainApi==='openai'&&c.generateTaskSenders?.sendOpenAIRequest){
+          const prepare=singlePreparation(timer.signal,native?tools.map(t=>t.function.name):book?.tool?.function.name);
+          // Only workbench requests use this broader allowlist. A distinct lookup
+          // gets a new permit. Alias and alignment remain text-only and single use.
+          const onPreparedRequest=(info:Parameters<typeof prepare>[0])=>{verify();prepare(info);};
           data=await wait<any>(c.generateTaskSenders.sendOpenAIRequest('quiet',payload,timer.signal,{
             responseLength:output,requestScope:'extension_internal',replaceTools:true,tools:allowed,allowStreamingForQuiet:false,
-            ...(atlas&&channel.tools?{functionCallMode:'native'}:{}),
+            ...(!atlas?{functionCallMode:'native',onPreparedRequest}:
+              channel.tools?{functionCallMode:'native'}:{}),
           }));
         }else{
           const opts={prompt:payload,responseLength:output,trimNames:false,signal:timer.signal};
@@ -150,7 +197,9 @@ export async function openAI(signal:AbortSignal,rec?:Recording,choice:ModelChoic
           {stream:false,signal:timer.signal,extractData:false,includePreset:false},overrides));
       }
       timer.signal.throwIfAborted();
-      if(atlas&&data?.error&&/429|rate.limit|too many requests/i.test(String(data.error?.code)+' '+String(data.error?.message||data.error)))throw Error('HTTP 429 · 接口限流');
+      if(studio&&data?.error)throw data;
+      if(key==='work_ai'&&data?.error)throw workFailure(data);
+      if(data?.error && (Number(data.error?.code)===429||Number(data.error?.status)===429||/^429\b/i.test(String(data.error?.message||data.error))))throw Error('HTTP 429 · 接口限流');
       if(!data||data.error)throw Error('所选模型没有完成请求');
       status?.('解析结果');
       const quote=costOf(data).usd,u=data.usage;
@@ -161,14 +210,25 @@ export async function openAI(signal:AbortSignal,rec?:Recording,choice:ModelChoic
       const reply=first?.message?.content??first?.text??data.content??data.results?.[0]?.text;
       const readable=atlas||plainJson?atlasText(data):'';
       const structured=/^(?:[\[{\x60]|<function[=:]|<tool_call>|<call>)/.test(readable);
-      costKnown=true;atlas?.charge(quote??estimate??null);
+      costKnown=true;billed?.(quote??estimate??null,estimate!=null);atlas?.charge(quote??estimate??null);
       if(atlas&&route)atlas.record?.({request:status?.request,group:status?.group,stage,model:label,route:route.info,ms:Date.now()-startedAt,
         format:calls?.length?'工具参数':structured?'结构化文字':readable?'普通文字':'未识别到内容',
         chars:JSON.stringify(payload).length,limit:output,finish:/^[a-z_]{1,32}$/i.test(finish)?finish:'未报告',
         estimated:estimate!=null,usd:quote??estimate??undefined,off:route.effort==='off',...usage});
-      request?.({model:plainJson?label:data.model||label,input:plainJson?usage.input:u?.prompt_tokens,
+      request?.({model:plainJson||studio||key==='work_ai'?label:data.model||label,input:plainJson?usage.input:u?.prompt_tokens,
         output:plainJson?usage.out:u?.completion_tokens,cached:plainJson?usage.cached:u?.prompt_cache_hit_tokens,
         usd:quote??estimate??undefined,estimated:estimate!=null});
+      verify();
+      if(studio){
+        const value=studioReply(data,studio,studioTools,!!initialStudio?.enhanced);
+        done?.('ok');return value;
+      }
+      if(key==='work_ai'){
+        const result=workReply(data,native,mode==='read');
+        const value=result.calls?toolResult(result.calls):result.text;
+        if(result.calls)rec?.add('work_tools','ok','收到 '+result.calls.length+' 个工具请求');
+        done?.('ok');return value;
+      }
       if(plainJson){
         const tag=aliasReview?'重名整理':'剧情核对';
         if(/max_tokens|^length$/i.test(finish))throw Error(tag+'答复被截断');
@@ -189,16 +249,24 @@ export async function openAI(signal:AbortSignal,rec?:Recording,choice:ModelChoic
         status?.('验证结果');
         done?.('ok');return result;
       }
-      if(calls?.length&&!native)throw Error('当前模式未启用原生工具');
-      if(!atlas&&first?.finish_reason==='tool_calls'&&!calls?.length)throw Error('模型请求了工具，但返回中缺少调用参数。');
-      const text=calls?.length?toolResult(calls):typeof data==='string'?data:
-        reply??c.extractMessageFromData?.(data,c.mainApi);
+      if(calls?.length)throw Error('当前模式未启用原生工具');
+      if(first?.finish_reason==='tool_calls')throw Error('模型请求了工具，但返回中缺少调用参数。');
+      const text=typeof data==='string'?data:reply??c.extractMessageFromData?.(data,c.mainApi);
       if(typeof text!=='string'||!text.trim())throw Error('模型没有返回有效文字');
-      if(key==='work_ai'&&!/^\s*(?:\{|```)/.test(text))throw Error(native?'原生工具只返回了普通文字，可能被预设转换。':'模型未按约定返回 JSON，未生成提案。');
-      if(calls?.length)rec?.add('work_tools','ok','收到 '+calls.length+' 个工具请求');
       done?.('ok');return text;
     }catch(e){
       if(!costKnown)atlas?.charge(null);
+      if(studio){
+        const failure=timer.signal.aborted?new WorkPaused('请求已取消或超时，结果未知。'):
+          e instanceof WorkPaused?e:e instanceof WorkshopIssue&&/已变/.test(e.message)?new WorkPaused('连接配置已变，结果未知。'):
+          costKnown&&e instanceof Error?e:studioFailure(e,studio,studioTools,billed);
+        if(failure instanceof RetryStudioText)useText=true;
+        request?.({error:failure.message});done?.('failed',failure.message);throw failure;
+      }
+      if(key==='work_ai'){
+        const issue=timer.signal.aborted?new WorkshopIssue(signal.aborted||stop?.aborted?'stopped':'timeout'):workFailure(e);
+        request?.({error:issue.message});done?.('failed',issue.message);throw issue;
+      }
       const reason=clean(String((e as Error)?.message||'模型请求失败'));
       // Providers may quote arbitrary chat excerpts in an error. Keep those
       // out of the alignment history and the diagnostic report.

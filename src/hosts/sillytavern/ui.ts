@@ -1,3 +1,8 @@
+import {openTasks} from './task-center';
+import {taskAttention} from './page-tasks';
+import { offlineNow, recoveryNotice } from './recovery-view';
+import { blindPack, maintenance, packAdvice, pinMaintenance } from './maintenance';
+import { pageRecovery } from './page-recovery';
 import {localPanelStore,modelId,panelStore} from './panel-preferences';
 import {reviewChannel,reviewModels} from './alignment-channel';
 import {reviewBooks} from './alignment-books';
@@ -5,20 +10,21 @@ import { openPrompts, activePrompts } from './prompt-ui';
 import { savePage, scopeKeys } from './prompt-book';
 import { openLoreManager, loadMountedLoreEntries } from './lore-manager';
 import { getLoreVariantGroupsForChat, peekCachedLoreVariantGroups, setLoreVariantSelection } from './lore-variant-host';
-import { openCheckup, leaveCheckup } from './checkup-ui';
+import { checkAfterBind, openCheckup, leaveCheckup } from './checkup-ui';
 import {mountOverview} from './overview';
 import {readAssetReference} from './asset-reference';
 import { openPlayerIdentity } from './player-identity-ui';
 import { openOriginalOrder } from './original-order-ui';
 import {openCardBridge} from './card-ui';
-import {createGuide,chatSize,guideKey} from './guide';
+import {createGuide,guideKey} from './guide';
 import {frame,mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 // Small persistent UI: status pill near the composer, settings drawer, binding wizard,
 // on-demand inspector (spoilers behind a toggle), per-variant banners and conflict markers.
-import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, normalizeMindNativeHints, normalizeMindSource, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, currentBackfillProgress, subscribeBackfillProgress, type AnchorOverrideMode, type BackfillProgress, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
+import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, normalizeMindNativeHints, normalizeMindSource, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, createInspector, validatePackText,  detectMultiWorldCardHint, baselineForProfile, currentBackfillProgress, subscribeBackfillProgress, type AnchorOverrideMode, type BackfillProgress, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
-import { ctx, NS, gen, isGenuineSystem, clearLivingPrompt } from './st';
+import { blindErrorLabel } from './model-issues';
+import { ctx, NS, gen, storyMessages, confirmGreetingChange, clearLivingPrompt } from './st';
 import { normalizeLivingMode, type LivingMode } from './living-impulse';
 import { normalizeAutoHideKeepFloors, scheduleAutoHideSync } from './auto-hide';
 import {
@@ -34,6 +40,7 @@ import {
   type SaveSafetyUiDeps,
 } from './save-safety-ui';
 import { chatOnlyWorld } from './world-draft';
+import { openingChecks, surveyOpening } from './opening';
 import {
   closeUnifiedConsole,
   initUnifiedConsole,
@@ -47,10 +54,9 @@ import { HoraeAdapter } from './horae';
 import type { StSettings } from './settings';
 import type { WriterLock } from '../browser/lock';
 import { primeNotifications, systemNotificationsAvailable } from './notify';
-import { listLibrary, saveToLibrary, loadFromLibrary, removeFromLibrary, type LibraryEntry } from './library';
+import { listLibrary, loadFromLibrary, removeFromLibrary, type LibraryEntry } from './library';
 
-import { matches, memoryBinding, recallLabel, showRecall, monitorCenter, setVectorRecallOpener } from './checkpoint';
-import { MonitorCenter } from './monitor-ui';
+import { matches, localMemoryScope, memoryBinding, recallLabel, showRecall, monitorCenter, setVectorRecallOpener } from './checkpoint';
 import { mountWorkspaceNav, refreshWorkspaceNavs, registerWorkspaceNav, type WorkspaceCurrent, type WorkspaceTarget } from './workspace-nav';
 import { closeWorldConvergenceModal, openWorldConvergenceModal } from './world-convergence-ui';
 import { openVectorRecallDialog } from './vector-recall-ui';
@@ -65,10 +71,13 @@ import type {Draft} from './world-draft';
 import {openWorldStudio} from './world-studio';
 import {applyLocal} from './workshop-session';
 import {clearFieldErrors,ensureFeedbackStyle,renderErrorCard,setFieldError} from './ui-feedback';
-import {activeWorldProfileId,baseCardKey,cardKey} from './atlas-source';
+import {activeWorldProfileId,baseCardKey,cardKey,booksForCard,collectChatWorldNames,collectExtraWorldNames} from './atlas-source';
 import {readCardPeriodState,syncWorldProfilesWithFocus,updateCardPeriodState} from './atlas-aliases';
 import {openSync} from './atlas-sync';
 import {account} from './world-files';
+import {readLinks,setLink,membership} from './material-links';
+import {mountedBaseline} from './book-delta';
+import {linkedBooks,booksDigest,inspectLinks,linkLabel,materialTarget,rememberBinding,scopeNow,sameScope,type MaterialReview} from './material-review';
 import {
   DEFAULT_WORLD_PROFILE_ID,
   createProfileInRegistry,
@@ -106,7 +115,6 @@ export function suggestGuide(){guide?.schedule();}
 export function stopSuggestion(){guide?.stop();}
 let inspector: ReturnType<typeof createInspector> | null = null;
 let graphPanel: GraphPanel | null = null;
-let fallbackMonitor: MonitorCenter | null = null;
 let wandObserver: MutationObserver | null = null;
 let wandObserverTarget: HTMLElement | null = null;
 let unsubVectorTelemetry: (() => void) | undefined;
@@ -355,7 +363,7 @@ function currentPacing(): NarrativePacing {
 
 function topicBlockCount(): number {
   try {
-    return E?.integrationView?.(false)?.topicBlocks?.length ?? 0;
+    return E?.topicBlockCount?.() ?? 0;
   } catch {
     return 0;
   }
@@ -524,7 +532,7 @@ export function openCausalBackfillDialog(preview: CausalBackfillPreview): Promis
     'No unsettled HARD anchors need recalculation.',
   );
 
-  const hitsHtml = preview.deterministicHits.length > 0
+  const hitsHtml = !isBlind() && preview.deterministicHits.length > 0
     ? `<ul class="ce-erosion-hits">${preview.deterministicHits.map((hit) => {
       const reason = hit.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc(hit.reasons[0])}</small>` : '';
       return `<li><div class="ce-erosion-hit-row"><b>${esc(hit.title)}</b><span class="ce-erosion-shift" data-tier="${esc(hit.tier)}">HARD → ${esc(hit.effective)}</span></div>${reason}</li>`;
@@ -592,9 +600,87 @@ export function openCausalBackfillDialog(preview: CausalBackfillPreview): Promis
 }
 
 let confirmSeq = 0;
-export function confirmDialog(message: string, title = '请确认'): Promise<boolean> {
+// Capture both the campaign and selected text. An open dialog grants no permission
+// to apply its answer to a different chat, revision, swipe, or newly appended message.
+function confirmationTarget() {
+  const c = E.campaign();
+  const stamp = () => JSON.stringify([H.chatId(), c?.branchId, c?.revision, c?.saveToken,
+    E.peekTranscript?.().map(m => [m.messageId, m.variantId, m.contentHash, m.role])]);
+  const before = stamp();
+  return () => {
+    if (c !== E.campaign() || before !== stamp()) throw new Error('聊天或进度已变化，请重新核对范围。');
+  };
+}
+
+async function confirmAnalysis(action: 'rebuild' | 'retry' | 'reanalyze') {
+  const check = confirmationTarget();
+  const pending = E.status.pendingBackfillCount;
+  const n = pending ?? E.peekTranscript?.().filter(m => m.role !== 'system').length;
+  const title = action === 'reanalyze' ? '确认重新分析' : action === 'rebuild' ? '确认重建' : '确认补读';
+  const divergent = E.status.historyDivergenceIndex;
+  const scope = divergent !== undefined ? `从第 ${divergent + 1} 楼重新核对历史，原有时间、关系或任务可能随之改变`
+    : action === 'reanalyze' ? '重新分析选中事件对应的消息，并核对后续记录'
+    : pending ? `补读全部 ${pending} 条待处理消息` : `核对当前聊天${n !== undefined ? `的 ${n} 条剧情消息` : ''}，只分析缺失或受影响的部分`;
+  const estimate = estimateLegacyBackfillCalls(n ?? 0);
+  const cost = action === 'rebuild' && n ? `若 ${n} 条都需补读，粗估 ${estimate.min}–${estimate.typical} 次调用，不是上限。全部复用则无需调用。` : '';
+  if (!await confirmDialog(`${scope}。每条可能调用模型多次并产生费用，已确认且仍有效的记录会复用。${cost}取消不会发起请求。`, title)) return false;
+  check();
+  return true;
+}
+
+async function rebuildWithConfirmation() {
+  const same = pinMaintenance(E, H);
+  if (!await confirmAnalysis('rebuild')) return;
+  const blocked = maintenance(E, hostIsWriter(), !!H.writeConflict?.()).reason('rebuild');
+  if (!same() || blocked) { toast('warning', blocked || '进度已变，请重新核对范围。'); return; }
+  const result = await E.reconcile('manual_rebuild', { allowModel: true });
+  if (!result || E.status.phase !== 'idle' || E.campaign()?.recoveryState?.status !== 'ok') {
+    toast('warning', '还没确认重建完成，请先查看本局的待处理提示。');
+    return;
+  }
+  scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors);
+  toast('info', '已完成聊天核对与记录重建。');
+}
+async function confirmedRetry() {
+  const state = E.campaign()?.recoveryState;
+  const needsReview = (!state?.op && state?.status !== 'unsaved') || state?.errorKind === 'pending_backfill' || E.status.errorKind === 'pending_backfill'
+    || state?.status === 'conflict' || (state?.status === 'error' && state.op === 'rebuild');
+  if (!hostIsWriter() || E.isBusy()) return;
+  if (state?.status === 'unsaved') { if (!offlineNow()) await E.retrySaveOnly(); return; }
+  {
+    const check = confirmationTarget();
+    if (needsReview) {
+      if (!await confirmAnalysis('retry')) return;
+    } else if (!await confirmDialog('上次请求可能已经计费。请核对服务商用量，确认后将重新调用模型。', '确认重新请求')) return;
+    check();
+  }
+  await E.retry();
+}
+
+async function chooseTakeover(scope: 'latest' | 'recent') {
+  if (scope === 'latest') return E.adoptTakeoverScope('latest');
+  const check = confirmationTarget();
+  const count = E.status.pendingBackfillCount ?? E.peekTranscript?.().filter(m => m.role !== 'system').length;
+  if (!count) throw new Error('待补消息数量已变化，请重新核对。');
+  const choice = {count: Math.min(count, 20), max: count};
+  if (!await confirmDialog(`共 ${count} 条待处理。每条可能调用模型多次并产生费用。取消不会发起请求。`, '选择补读范围', choice)) return;
+  check();
+  return E.adoptTakeoverScope('recent', choice.count);
+}
+
+type RecentChoice = { count: number; max: number };
+export function confirmDialog(message: string, title = '请确认', recent?: RecentChoice): Promise<boolean> {
   syncHostTheme();
-  const fallback = () => Promise.resolve(typeof globalThis.confirm === 'function' ? globalThis.confirm(message) : false);
+  const fallback = async () => {
+    if (recent) {
+      const raw = globalThis.prompt?.(`补读最近几条？请输入 1 至 ${recent.max} 的整数。`, String(recent.count));
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > recent.max) return false;
+      recent.count = n;
+      message += ` 将跳过前 ${recent.max - n} 条，补读最后 ${n} 条。`;
+    }
+    return typeof globalThis.confirm === 'function' && globalThis.confirm(message);
+  };
   if (typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) return fallback();
   const dialog = document.createElement('dialog') as HTMLDialogElement;
   if (typeof dialog.showModal !== 'function') return fallback();
@@ -618,6 +704,29 @@ export function confirmDialog(message: string, title = '请确认'): Promise<boo
   ok.type = 'button';
   ok.className = 'ce-confirm-ok';
   ok.textContent = '确认';
+  if (recent) {
+    const label = document.createElement('label');
+    label.textContent = '补读最近几条';
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '1';
+    input.max = String(recent.max);
+    input.value = String(recent.count);
+    input.className = 'text_pole';
+    input.dataset.backfillCount = '';
+    const note = document.createElement('p');
+    const update = () => {
+      const n = Number(input.value);
+      ok.disabled = !Number.isInteger(n) || n < 1 || n > recent.max;
+      if (!ok.disabled) recent.count = n;
+      note.textContent = ok.disabled ? `请输入 1 到 ${recent.max} 的整数。`
+        : `只跳过新增的前 ${recent.max - n} 条，调用模型补读最后 ${n} 条。原进度保留。`;
+    };
+    input.addEventListener('input', update);
+    label.append(input);
+    body.append(label, note);
+    update();
+  }
   const footer = document.createElement('footer');
   footer.append(cancel, ok);
   dialog.append(header, body, footer);
@@ -643,7 +752,7 @@ export function confirmDialog(message: string, title = '请确认'): Promise<boo
     } catch {
       settled = true;
       dialog.remove?.();
-      resolve(typeof globalThis.confirm === 'function' ? globalThis.confirm(message) : false);
+      resolve(fallback());
       return;
     }
     cancel.focus?.();
@@ -657,7 +766,6 @@ let lastDrawerScopeKey = '';
 let lastPanelBodyHtml = '';
 let lastStatusKey = '';
 let lastStatusEl: HTMLElement | null = null;
-let graphPendingRefresh = false;
 
 function isSettingsDrawerCollapsed(drawerBody: HTMLElement): boolean {
   // Stub DOMs (e.g. Node/Vitest MiniEl) have no `offsetParent` property and no real layout engine.
@@ -685,24 +793,32 @@ function syncGraphPanelIfChanged(includeHeavyState: boolean) {
   if (!includeHeavyState) {
     // Panel is closed: skip expensive graphSource/crossWorldRipples/temporalStateSignature recomputation,
     // while still recording lightweight scalar signature (refreshIfChanged returns immediately when closed).
-    graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}||${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}`);
+    graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${H.settings?.()?.affinityTags ?? getSettings().affinityTags ?? ''}|${c?.packHash || ''}||${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}`);
     return;
   }
   const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })();
   const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ''}:${(() => { try { return E.crossWorldRipples?.({ includePendingInFlight: Boolean(c.uiPreferences?.spoilers) })?.length ?? 0; } catch { return 0; } })()}` : '';
   const tempRev = (() => { try { return temporalStateSignature(E.temporalState?.()); } catch { return ''; } })();
-  graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ''}${tempRev ? `|${tempRev}` : ''}`);
+  graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${H.settings?.()?.affinityTags ?? getSettings().affinityTags ?? ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ''}${tempRev ? `|${tempRev}` : ''}`);
 }
 
+function warnReadingHistory(event:BeforeUnloadEvent){
+  if(!E?.backfillTask)return;
+  event.preventDefault();event.returnValue=true;
+}
 export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getSettings, lock: typeof getLock, moduleUrl?: string) {
   E = engine; H = host; getSettings = settings; getLock = lock;
+  if (typeof window !== 'undefined') {
+    window.addEventListener?.('online', refreshUi);
+    window.addEventListener?.('beforeunload',warnReadingHistory);
+    window.addEventListener?.('offline', refreshUi);
+  }
   settingsDrawerDirty = false;
   lastDrawerCacheKey = '';
   lastDrawerScopeKey = '';
   lastPanelBodyHtml = '';
   lastStatusKey = '';
   lastStatusEl = null;
-  graphPendingRefresh = false;
   if (moduleUrl) hostModuleUrl = moduleUrl;
   ensureFeedbackStyle();
   installHostThemeSync();
@@ -735,8 +851,6 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
       applyLocal(engine,host,s);refreshUi();
     },
   });
-  fallbackMonitor?.disconnect();
-  fallbackMonitor = null;
   wandObserver?.disconnect();
   wandObserver = null;
   wandObserverTarget = null;
@@ -756,15 +870,18 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
     ()=>{const saved=E.campaign();return saved?readAssetReference(ctx(),saved):undefined;},
     {
       graph:opts=>graphPanel?.openAt(opts),
-      order:()=>openOriginalOrder(E,q=>graphPanel?.openAt({mode:'pack',panel:'overview',query:q})),
+      order:()=>mayReadOriginal()&&openOriginalOrder(E,q=>graphPanel?.openAt({mode:'pack',panel:'overview',query:q})),
       leap:()=>openLeapDialog(),
       onPacingChange:()=>{refreshUi();const hub=document.querySelector<HTMLDialogElement>('#ce-hub');if(hub?.open)renderHubContent(hub);},
       getLoreVariantGroups:()=>peekCachedLoreVariantGroups(H.chatId()),
       warmLoreVariantGroups:()=>getLoreVariantGroupsForChat(H),
       onSelectLoreVariant:async (groupKey,selection)=>{
+        const context=E.campaign(), allowNames=!!context?.uiPreferences?.spoilers;
         try{
           const res=await setLoreVariantSelection(E,H,groupKey,selection,()=>refreshUi());
+          if(!context || context!==E.campaign())return;
           if(res.ok){
+            if(!allowNames || isBlind()){toast('info',res.mode==='manual'?'已在本局锁定所选形态。':'已恢复本局形态自动匹配。');return;}
             toast('info',res.mode==='manual'&&res.label?`已在本局锁定世界书形态：${res.label}（不改动原世界书）`:res.reason||'已恢复世界书形态自动路由');
           }
         }catch(err){
@@ -775,7 +892,7 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
   inspector = createInspector({
     engine: () => E, settings: () => getSettings(), saveSettings: () => ctx().saveSettingsDebounced?.(), refreshUi, toast, tip,
     lastDraftPrompt: () => gen.lastDraftPrompt,
-    openPlayerIdentity: () => { try { openPlayerIdentity(E); } catch (err) { reportError('player-identity', err); } },
+    openPlayerIdentity: () => { try { mayReadOriginal()&&openPlayerIdentity(E); } catch (err) { reportError('player-identity', err); } },
     headerAddon: (slot) => mountWorkspaceNav(slot, 'inspector'),
   });
   initUnifiedConsole({
@@ -783,6 +900,12 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
     host: () => H,
     getSettings: () => getSettings(),
     saveHostSettings: () => ctx().saveSettingsDebounced?.(),
+    openingSurvey, checkMountedBooks,
+    materialLabels:()=>{
+      const scope=scopeNow(),view=currentMaterials();
+      return hash=>linkLabel(view,hash,scope);
+    },
+    reviewMaterial:openMaterialReview,
     applyLocalSettings: () => applyLocal(E, H, getSettings()),
     syncHostTheme,
     isWriter: () => hostIsWriter(),
@@ -833,28 +956,35 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
     openLeap: (tab) => openLeapDialog({ initialTab: tab }),
     openOriginalOrder: () => {
       try {
-        openOriginalOrder(E, (q) => graphPanel?.openAt({ mode: 'pack', panel: 'overview', query: q }));
+        mayReadOriginal()&&openOriginalOrder(E, (q) => graphPanel?.openAt({ mode: 'pack', panel: 'overview', query: q }));
       } catch (err) {
         reportError('original-order', err);
       }
     },
     openPlayerIdentity: () => {
-      try { openPlayerIdentity(E); } catch (err) { reportError('player-identity', err); }
+      try { mayReadOriginal()&&openPlayerIdentity(E); } catch (err) { reportError('player-identity', err); }
     },
-    openAtlas: () => openAtlasPanel(),
+    openAtlas: compare=>openAtlasPanel(compare?{autoIncremental:true}:undefined),
     openStudio: () => studio(),
     openConvergence: () => openConvergencePanel(),
     openLoreManager: () => openLorePanel(),
     openCardBridge: () => openCardBridge(H, E, getSettings, refreshUi),
-    openWorldProfiles: () => { void openWorldProfilesDialog().catch((err) => reportError('world-profiles', err)); },
-    openChatOnlyBind: () => {
+    openWorldProfiles: (onReturn) => { void openWorldProfilesDialog({onReturn}).catch((err) => reportError('world-profiles', err)); },
+    openChatOnlyBind: (onReturn) => {
       if (!H.chatId()) { toast('error', t('noChat')); return; }
       if (H.isGroup()) { toast('error', t('groupUnsupported')); return; }
-      openBindWizard(chatOnlyWorld());
+      openBindWizard(chatOnlyWorld(),{onReturn});
     },
     openGuide: () => { guide?.open(); },
     openCheckup: () => openCheckupPanel(),
+    openingTip:()=>bindTip?.current()?bindTip.text:'',
+    dismissOpeningTip:()=>{bindTip=undefined;},
     openMonitor: () => openMonitorPanel(),
+    taskAttention:()=>taskAttention()||!!E.backfillTask||E.isBusy(),
+    openTasks:()=>openTasks(H,E,{
+      leave:()=>closeUnifiedConsole(),monitor:openMonitorPanel,
+      studio:()=>studio(),atlas:()=>openAtlasPanel(),
+    }),
     openDiagnosticReport: () => {
       const rs = E.campaign()?.recoveryState;
       const st = E.status;
@@ -866,24 +996,29 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
     openTaskPreset: () => openTaskPresetPanel(),
     openPromptsCenter: () => openPrompts(H, E, getSettings),
     openLegacyFullSettings: () => { openSettingsPanel(); },
-    triggerFilePicker: (mode) => { triggerPinnedCanonFilePicker(mode); },
-    runLibraryPackAction: async (index, mode) => {
+    triggerFilePicker: (mode, onReturn) => { triggerPinnedCanonFilePicker(mode, onReturn); },
+    runLibraryPackAction: async (index, mode, expectedHash, onReturn, usePrevious) => {
+      const match=usePrevious?'previous':'selected';
       const e = listLibrary()[index];
       if (!e) return;
+      if(expectedHash && (e.hash !== expectedHash || currentMaterials()?.[match]!==expectedHash)) {
+        toast('warning','资料库或档案已变，请重新核对。'); onReturn?.(); return;
+      }
       if (mode === 'lib-del') {
-        if (!await confirmDialog(`${t('libDelete')}: ${e.title} v${e.version}?${E.campaign()?.packHash === e.hash ? '\n\n' + t('libDeleteInUse') : '\n\n' + t('libDeleteOther')}`, t('libDelete'))) return;
-        await removeFromLibrary(e);
+        await deleteLibraryPack(e);
         refreshUi();
         return;
       }
       if (mode === 'lib-view') {
+        if(!mayReadOriginal())return;
         const rawText = await loadFromLibrary(e);
         const r = validatePackText(rawText);
         if (!r.ok || !r.loaded) {
           toast('error', `${t('validation')}: ${t('failed')}`);
           return;
         }
-        packPreview = { label: `${e.title} v${e.version}`, pack: r.loaded, origin: parseOriginLabel(r.loaded.pack.calendar.origin_label), text: rawText };
+        if(isBlind())return;
+      packPreview = { label: `${e.title} v${e.version}`, pack: r.loaded, origin: parseOriginLabel(r.loaded.pack.calendar.origin_label), text: rawText };
         openGraph();
         return;
       }
@@ -900,33 +1035,42 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
         toast('warning', check.reasonZh || '读取资料库期间目标聊天已变化，已取消操作。');
         return;
       }
-      if (mode === 'lib-enable') openBindWizard(text);
-      else await updateOrRelink(text, undefined, libIntent);
+      if(E.previewPack(text).summary?.hash !== e.hash) {
+        toast('warning','文件和所选资料包不一致，请重新核对。'); onReturn?.(); return;
+      }
+      if(expectedHash){
+        // Recheck at preview too. A worldbook toggle can change without changing its name or length.
+        const current=()=>validateUiActionIntent(libIntent).ok && currentMaterials()?.[match]===expectedHash;
+        const checked=await inspectLinks(materialTarget(current),true,expectedHash);
+        if(!current() || checked[match]!==expectedHash){
+          materials=undefined;
+          toast('warning',checked.issue || '资料归属已经变化，请重新核对。'); onReturn?.(); return;
+        }
+      }
+      if (mode === 'lib-enable') openBindWizard(text,{onReturn,...(expectedHash?{reuseScope:openingSpace(),usePrevious}: {})});
+      else await updateOrRelink(text, undefined, {...libIntent,onReturn});
     },
-    runPauseResume: async () => { await openPauseResumeFlow(safetyDeps()); },
-    openBackupExport: () => { openVerifiedBackupExportModal(safetyDeps()); },
-    openUnsavedEmergency: () => {
+    runPauseResume: async (onReturn) => { await openPauseResumeFlow(safetyDeps(onReturn)); },
+    openBackupExport: (onReturn) => { openVerifiedBackupExportModal(safetyDeps(onReturn)); },
+    openUnsavedEmergency: (onReturn) => {
       openUnsavedEmergencyModal(safetyDeps(), {
-        allowSafeRefresh: E.campaign()?.recoveryState?.status === 'unsaved' || !hostIsWriter(),
+        onReturn,
+        allowSafeRefresh: !E.hasPendingUnbindVerification(),
       });
     },
-    openRescueWizard: () => { openRescueRecoveryWizard(safetyDeps()); },
-    openRollbackModal: () => { openRollbackUpgradeModal(safetyDeps()); },
+    openRescueWizard: (onReturn) => { openRescueRecoveryWizard(safetyDeps(onReturn)); },
+    openRollbackModal: (onReturn) => { openRollbackUpgradeModal(safetyDeps(onReturn)); },
     runRecheckPack: async () => {
       const out = await E.recheckPackStatus();
-      toast(out.status === 'ok' ? 'info' : 'warning', out.status === 'ok' ? '资料包已重新连接并校验通过。' : `资料包状态：${out.status}`);
+      toast(out.status === 'ok' ? 'info' : 'warning', out.status === 'ok' ? '资料包已重新连接并校验通过。' : packAdvice(out.status));
     },
-    runManualRebuild: async () => {
-      await E.reconcile('manual_rebuild');
-      scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors);
-      toast('info', '已完成聊天核对与记录重建。');
-    },
+    runManualRebuild: rebuildWithConfirmation,
     runRetryTurn: async () => {
-      await E.retry();
+      await confirmedRetry();
       scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors);
     },
     runAdoptTakeover: async (scope) => {
-      await E.adoptTakeoverScope(scope, 20);
+      await chooseTakeover(scope);
     },
     runGotoConflict: () => { gotoConflict(); },
     runUnifiedUnbind: async () => { await runUnifiedUnbindFlow(safetyDeps()); },
@@ -940,9 +1084,19 @@ function mountTopButton() {
   if (graphPanel && document.getElementById('canon-graph-panel')) return;
   graphPanel = new GraphPanel((sp) => {
     void sp;
-    if (packPreview) { const pg = packGraph(packPreview.pack, packPreview.origin); return { pack: pg, current: null, spoilers: true, preview: packPreview.label }; }
-    return timelineData(E);
-  }, (v) => { const camp = E.campaign(); if (camp) camp.uiPreferences.spoilers = v; }, async (act, id, ids) => {
+    if (packPreview && !isBlind()) { const pg = packGraph(packPreview.pack, packPreview.origin); return { pack: pg, current: null, spoilers: true, preview: packPreview.label }; }
+    const data=timelineData(E);
+    if(!data.spoilers){
+      data.pack=null;
+      if(data.current)data.current.arcs=[];
+    }
+    return data;
+  }, (v) => {
+    if (E.campaign()) void E.setSpoilers(v).then(()=>refreshUi()).catch(err=>{
+      reportError('spoilers', err);
+      refreshUi();
+    });
+  }, async (act, id, ids) => {
     try {
       if (act === 'force') await E.forceComplete(id);
       else if (act === 'focus') await E.toggleFocus(id);
@@ -951,6 +1105,7 @@ function mountTopButton() {
       else if (act === 'set-frame') { await E.setSceneFrame(id); toast('info', t('frameSet')); }
       else if (act === 'link-occurred' || act === 'link-diverged') { await E.linkEvent(id, ids || [], act === 'link-occurred' ? 'occurred' : 'diverged'); toast('info', t('linkDone')); }
       else if (act === 'conclude') { const r = await E.concludeEvent(id); toast('info', r === 'ongoing' ? t('concludeOngoing') : t('concludeDone').replace('{s}', t(r === 'omitted' ? 'concludeOmitted' : 'reanalyzeStatus_' + r))); }
+      else if (act === 'reanalyze' && !await confirmAnalysis('reanalyze')) return;
       else if (act === 'reanalyze' && ids?.length) { const k = await E.reanalyzeOccurrences(ids); toast('info', t('reanalyzeOccDone').replace('{n}', String(k))); }
       else if (act === 'reanalyze') { const st = await E.reanalyzeEvent(id); toast('info', t('reanalyzeDone').replace('{s}', t('reanalyzeStatus_' + st))); }
       else await E.undoForce(id);
@@ -1018,7 +1173,6 @@ function mountTopButton() {
   graphPanel.onToggle = (open) => {
     if (open) {
       syncHostTheme();
-      graphPendingRefresh = false;
     } else {
       renderInspector();
     }
@@ -1253,6 +1407,7 @@ function mountTopButton() {
 }
 
 function openConvergencePanel(opts?: { initialTab?: 'library' | 'forge'; presetHandoff?: Parameters<typeof openWorldConvergenceModal>[0]['presetHandoff'] }) {
+  if (!mayReadOriginal()) return;
   syncHostTheme();
   openWorldConvergenceModal({
     engine: E,
@@ -1291,10 +1446,8 @@ function openConvergencePanel(opts?: { initialTab?: 'library' | 'forge'; presetH
 
 function openMonitorPanel() {
   syncHostTheme();
-  const m = monitorCenter(H) ?? (fallbackMonitor ??= new MonitorCenter(
-    'global',
-    () => (E?.campaign()?.enabled ? '已启用 · 当前未连接本地记忆服务' : '本局尚未启用世界织机（仍可查看本机最近记录）'),
-  ));
+  const m = monitorCenter(H);
+  if (!m) { toast('info','请等本局身份确认后再查看运行记录。'); return; }
   m.onOpenPrompts = () => openPrompts(H, E, getSettings);
   m.show();
 }
@@ -1314,7 +1467,7 @@ function closeActiveWorkspaces(except?: WorkspaceTarget) {
   }
   if (except !== 'atlas') {
     const atlas = document.querySelector<HTMLDialogElement>('#ce-atlas');
-    if (atlas) {
+    if (atlas?.open) {
       const running = !!atlas.classList?.contains('at-live');
       const closeBtn = atlas.querySelector<HTMLButtonElement>('[data-do="close"]');
       if (closeBtn && !closeBtn.disabled) {
@@ -1369,8 +1522,8 @@ export function switchWorkspace(target: WorkspaceTarget, from?: WorkspaceCurrent
   if (target === 'graph') openGraph();
   else if (target === 'inspector') toggleInspector(true);
   else if (target === 'assets') {
-    if (matches(H)) openWorkshop(H, E, getSettings, true, undefined, () => openGraph(), workshopOpts());
-    else toast('info', '资产账本需要启用本局记忆服务后使用。');
+    if (localMemoryScope(H)) openWorkshop(H, E, getSettings, true, undefined, () => openGraph(), workshopOpts());
+    else toast('info', '请先打开已绑定的聊天，等待本局身份核对完成。');
   } else if (target === 'monitor') openMonitorPanel();
   else if (target === 'atlas') openAtlasPanel();
   else if (target === 'checkup') openCheckupPanel();
@@ -1532,14 +1685,15 @@ function applyNsfwMode(next: boolean, btn?: HTMLButtonElement | null) {
 
 export function openGraph(opts?: Parameters<GraphPanel['openAt']>[0]) {
   syncHostTheme();
-  graphPendingRefresh = false;
   if (opts) graphPanel?.openAt(opts);
   else graphPanel?.toggle(true);
 }
 
 function studio(draft?:Draft){
+  if (!mayReadOriginal()) return;
   syncHostTheme();
   openWorldStudio(H,E,{refresh:refreshUi,configured:()=>!!getSettings().taskProfileId,start:openBindWizard,preview(pack,back){
+    if (!mayReadOriginal()) return;
     packPreview={label:pack.pack.title,pack,origin:parseOriginLabel(pack.pack.calendar.origin_label)};
     resumeStudio=back;
     openGraph();
@@ -1554,6 +1708,7 @@ function openAtlasPanel(openOpts?: Parameters<typeof openAtlas>[6]){
       :'请先打开一张单人角色卡的对话，再进行世界书解析');
     return;
   }
+  if (!mayReadOriginal()) return;
   const atlasIntent = captureUiActionIntent('update');
   syncHostTheme();
   void openAtlas(
@@ -1580,7 +1735,9 @@ function openAtlasPanel(openOpts?: Parameters<typeof openAtlas>[6]){
   ).catch(e=>reportError('atlas',e));
 }
 
+let bindTip:{text:string;current:()=>boolean}|undefined;
 function openCheckupPanel(){
+  bindTip=undefined;
   const checkupIntent = captureUiActionIntent('update');
   syncHostTheme();
   void openCheckup(H,E,{
@@ -1595,6 +1752,7 @@ function openCheckupPanel(){
   }).catch(e=>reportError('checkup',e));
 }
 function openLorePanel(){
+  if(!mayReadOriginal())return;
   syncHostTheme();
   void openLoreManager(H,E,{onChanged:refreshUi}).catch(e=>reportError('lore-manager',e));
 }
@@ -1644,7 +1802,7 @@ function workshopOpts(){
   return {
     openCheckup:openCheckupPanel,
     openLore:openLorePanel,
-    onSyncPack:(text:string)=>void runPinnedUpdateOrRelink(wsIntent,text),
+    onSyncPack:(text:string,meta?:PackUpdateMeta)=>void runPinnedUpdateOrRelink(wsIntent,text,meta),
     applyPromptPatch:(patch:{mode?:'legacy'|'guided'|'character';scene?:string;status?:string;exclude?:string})=>{
       const c=ctx(),card=c.characters?.[c.characterId],camp=H.getCampaign();
       const keys=scopeKeys(H.isGroup()?'':card?.avatar||'',H.isGroup()?null:camp);
@@ -1687,7 +1845,7 @@ function renderHubContent(dialog: HTMLDialogElement){
   const wpActiveId = baseCard ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
   const wpLabel = baseCard ? formatProfileLabel(baseCard, wpActiveId, getSettings().worldProfiles) : null;
   const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel
-    ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>世界观档案：<b>${esc(wpLabel.name)}</b></span> <span>· 切换 / 管理</span></button>`
+    ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>世界观档案：<b>${isBlind() ? '当前档案' : esc(wpLabel.name)}</b></span> <span>· 切换 / 管理</span></button>`
     : '';
   const nsfwBar=camp?.enabled
     ? `<section class="ch-nsfw-row${lwNsfw?' is-on':''}" aria-label="${isEn?'NSFW Quiet Mode':'NSFW 免打扰'}">
@@ -1745,15 +1903,15 @@ function renderHubContent(dialog: HTMLDialogElement){
     ${monitor?act('monitor',monWarn?'排查运行异常':monRun?'查看运行监控 · 运行中':'查看运行监控','monitor',monWarn?'查看拦截原因与修复建议':'请求耗时、阶段日志与诊断',monWarn?'data-attention="yes"':'')
       +act('assets','管理角色资产','assets','余额、随身物品与收支流水')
       +act('workshop','打开 AI 工作台','workshop','让 AI 查剧情并提案修改状态')
-      +act('recall',isEn?recallLabel():'配置记忆召回','recall',`${recallLabel()} · 测试查库与专项召回`):''}
+      +(matches(H)?act('recall',isEn?recallLabel():'配置记忆召回','recall',`${recallLabel()} · 测试查库与专项召回`):''):''}
     ${act('inspect',isEn?t('inspect'):'检查本局状态','inspect',blockedTopics>0?`玩家档案、事实、敌对 · 已屏蔽 ${blockedTopics} 个话题`:'玩家档案、事实、敌对与调试')}
-    ${!E.isBusy()&&camp.enabled&&(getLock()?.isOwner()??true)?(E.pendingLeap()?act('leap',isEn?t('leapNext'):'继续时间跳跃','leap-next','继续下一段故事跳跃'):'')+act('leap',isEn?t('leap'):'发起时间跳跃','leap',t('m28_leapHubSub')):''}`:'';
+    ${!E.isBusy()&&camp.enabled&&(hostIsWriter())?(E.pendingLeap()?act('leap',isEn?t('leapNext'):'继续时间跳跃','leap-next','继续下一段故事跳跃'):'')+act('leap',isEn?t('leap'):'发起时间跳跃','leap',t('m28_leapHubSub')):''}`:'';
   const vecCfg=normalizeVectorSettings(getSettings().vectorRecall);
   const prefsButtons=`${act('prompts','管理提示词与标签','prompts','叙事方案与预设正文/状态标签')}
     ${act('graph','配置变量桥接','bridge','读取原卡状态栏与 MVU 变量')}
-    ${baseCard?act('graph',isEn?'World Profiles':'世界观档案','world-profiles',wpLabel?(isEn?`Current: ${wpLabel.name} · create or switch`:`当前：${wpLabel.name} · 新建或切换`):(isEn?'Create or switch parallel worlds':'新建或切换平行世界档案'),'class="ch-world-profiles-btn"'):''}
+    ${baseCard?act('graph',isEn?'World Profiles':'世界观档案','world-profiles',!isBlind() && wpLabel?(isEn?`Current: ${wpLabel.name} · create or switch`:`当前：${wpLabel.name} · 新建或切换`):(isEn?'Create or switch parallel worlds':'新建或切换平行世界档案'),'class="ch-world-profiles-btn"'):''}
     ${act('recall',isEn?'Semantic Vector Recall':'语义向量召回','vector-recall',vecCfg.enabled?(isEn?'Enabled · presets, backfill & cache':`已开启 · ${vecCfg.model||'向量召回与缓存'}`):(isEn?'Optional · SiliconFlow / Ollama semantic recall':'可选 · 硅基流动 / Ollama 语义召回'))}
-    ${monitor?act('overview','展开本局速览','overview','查看时间、在场人物与随身背包')
+    ${overview&&monitor?act('overview','展开本局速览','overview','查看时间、在场人物与随身背包')
       +act('power',overview?.enabled?'关闭悬浮速览窗':'开启悬浮速览窗','overview-switch',overview?.enabled?'当前已常驻显示在屏幕侧边':'打开常驻侧边悬浮速览'):''}`;
   const isPendingBackfill = !!camp && !E.isBusy() && (E.status.errorKind === 'pending_backfill' || camp.recoveryState.errorKind === 'pending_backfill');
   const pendingCount = E.status.pendingBackfillCount;
@@ -1763,11 +1921,11 @@ function renderHubContent(dialog: HTMLDialogElement){
           <strong>${isEn ? 'Auto-backfill paused' : '历史回填已暂停（防误消耗）'}</strong>
           ${typeof pendingCount === 'number' && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn ? `${pendingCount} pending` : `${pendingCount} 条待解析`}</span>` : ''}
         </div>
-        <p class="ch-backfill-msg">${esc(camp?.recoveryState?.reason || E.status.message || '')}</p>
+        <p class="ch-backfill-msg">${esc(isBlind()?'有旧楼层等待处理，请选择接管范围。':camp?.recoveryState?.reason || E.status.message || '')}</p>
         <div class="ch-backfill-actions">
-          <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn ? 'Start from latest (0 calls)' : '从最新起跑（0 调用）'}</button>
-          <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn ? 'Backfill last 20 only' : '仅补最近 20 楼'}</button>
-          <button type="button" class="ch-backfill-btn is-caution" data-act="retry">${isEn ? 'Continue full backfill' : '继续补全旧楼层'}</button>
+          <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest"${E.status.historyDivergenceIndex !== undefined ? ' disabled' : ''}>${isEn ? 'Start from latest (0 calls)' : '从最新起跑（0 调用）'}</button>
+          <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent"${E.status.historyDivergenceIndex !== undefined ? ' disabled' : ''}>${isEn ? 'Read last N (model)' : '补读最近几条（可选条数）'}</button>
+          <button type="button" class="ch-backfill-btn is-caution" data-act="retry">${E.status.historyDivergenceIndex !== undefined ? (isEn ? 'Review changes' : '核对改动并重建') : isEn ? 'Read all pending (model)' : '补读全部待处理消息'}</button>
         </div>
       </section>`
     : '';
@@ -1782,8 +1940,6 @@ function renderHubContent(dialog: HTMLDialogElement){
 }
 function showHub(){
   syncHostTheme();
-  const folded=document.getElementById('ce-atlas-resume');
-  if(folded){folded.click();return;}
   if(getSettings()?.preferUnifiedConsole){
     openUnifiedConsole();
     return;
@@ -1867,10 +2023,10 @@ function mountStatus() {
     if (act === 'studio') studio();
     if (act === 'guide') guide?.open();
     if (act === 'player-identity') {
-      try { openPlayerIdentity(E); } catch (err) { reportError('player-identity',err); }
+      try { mayReadOriginal()&&openPlayerIdentity(E); } catch (err) { reportError('player-identity',err); }
     }
     if (act === 'original-order') {
-      try { openOriginalOrder(E, q => graphPanel?.openAt({ mode: 'pack', panel: 'overview', query: q })); } catch (err) { reportError('original-order',err); }
+      try { mayReadOriginal()&&openOriginalOrder(E, q => graphPanel?.openAt({ mode: 'pack', panel: 'overview', query: q })); } catch (err) { reportError('original-order',err); }
     }
     if (act === 'checkup') openCheckupPanel();
     if (act === 'lore-manager') openLorePanel();
@@ -1888,9 +2044,9 @@ function mountStatus() {
     if (act === 'monitor-copy') void monitorCenter(H)?.quickCopy();
     if (act === 'inspect') toggleInspector(true);
     if (act === 'cancel') E.cancel();
-    if (act === 'retry') void E.retry().catch(e => reportError('retry', e)).finally(refreshUi);
-    if (act === 'adopt-latest') void E.adoptTakeoverScope('latest').catch(e => reportError('adopt-latest', e)).finally(refreshUi);
-    if (act === 'adopt-recent') void E.adoptTakeoverScope('recent', 20).catch(e => reportError('adopt-recent', e)).finally(refreshUi);
+    if (act === 'retry') void confirmedRetry().catch(e => reportError('retry', e)).finally(refreshUi);
+    if (act === 'adopt-latest') void chooseTakeover('latest').catch(e => reportError('adopt-latest', e)).finally(refreshUi);
+    if (act === 'adopt-recent') void chooseTakeover('recent').catch(e => reportError('adopt-recent', e)).finally(refreshUi);
     if (act === 'diagnostic') {
       const rs = E.campaign()?.recoveryState;
       const st = E.status;
@@ -1902,9 +2058,12 @@ function mountStatus() {
       showFailureReport(rs?.status === 'conflict' ? conflictReport(rs) : E.settings.debug && E.lastReport ? E.lastReport : rs?.details);
     }
     if (act === 'copilot') showCopilot();
+    if (act === 'save-only' && E.campaign()?.recoveryState.status === 'unsaved' && hostIsWriter() && !offlineNow()) {
+      void E.retrySaveOnly().catch(e => reportError('save-only', e)).finally(refreshUi);
+    }
     if (act === 'emergency-export') {
       openUnsavedEmergencyModal(safetyDeps(), {
-        allowSafeRefresh: E.campaign()?.recoveryState?.status === 'unsaved' || !hostIsWriter(),
+        allowSafeRefresh: !E.hasPendingUnbindVerification(),
       });
     }
     if (act === 'recheck-pack') {
@@ -2632,22 +2791,24 @@ function renderStatus() {
   const isEn = getLang() === 'en';
   const phase = camp.enabled ? (H.isGroup() ? 'disabled' : st.phase) : 'disabled';
   const busy = E.isBusy() || !!st.canCancel || st.phase === 'reconciling';
-  const lockOk = getLock()?.isOwner() ?? true;
+  const lockOk = hostIsWriter();
   const conflict = !busy && camp.recoveryState.status === 'conflict';
   // The previous turn's failure stays in recoveryState until a turn succeeds; while a new operation runs,
   // show its progress, not the old error (live finding: "生成中" next to the last turn's Gateway Timeout).
   const err = phase === 'error' || (!busy && (camp.recoveryState.status === 'error' || camp.recoveryState.status === 'unsaved'));
   const pendingBackfill = !busy && (st.errorKind === 'pending_backfill' || camp.recoveryState.errorKind === 'pending_backfill');
-  const needsAttention = busy || conflict || err || pendingBackfill || !lockOk || !!document.getElementById('ce-binding');
+  const notice = recoveryNotice(camp.recoveryState.status === 'unsaved', lockOk, !!H.writeConflict?.(), !camp.enabled);
+  const needsAttention = busy || conflict || err || pendingBackfill || !!notice || !!document.getElementById('ce-binding');
   const showBar = Boolean(camp.enabled) || !!getSettings?.()?.showBarWhenUnbound || needsAttention;
   el.hidden = !showBar;
   el.classList.toggle('ce-bar-hidden', !showBar);
   el.style.display = showBar ? '' : 'none';
   let msg = '';
-  if (!lockOk) msg = t('notWriter');
+  if (notice && !busy) msg = notice.what + notice.safety + notice.next;
+  else if(isBlind()&&(conflict||err))msg=(conflict?t('conflictMarker'):blindErrorLabel(camp.recoveryState.errorKind||st.errorKind||'',camp.recoveryState.diagnostic?.step,isEn))+(isEn?' · Details hidden':' · 盲玩已隐藏原始详情');
   else if (conflict) msg = t('conflictMarker') + (camp.recoveryState.reason ? ` (${camp.recoveryState.reason.slice(0, 160)})` : '');
   else if (err) msg = `${labelForError(camp.recoveryState.errorKind || st.errorKind || '')}: ${(camp.recoveryState.reason || st.message || '').slice(0, 220)}`;
-  else if (busy) msg = st.message;
+  else if (busy) msg = isBlind()?'正在处理本轮…':st.message;
   const tm = E.lastTimings;
   const dur = (ms:number) => {
     if(ms<1000)return Math.max(0,ms)+' ms';
@@ -2657,7 +2818,7 @@ function renderStatus() {
   const rp = tm?.reply;
   const replyBits = rp ? [
     rp.outputTokens ? `${t('outTokens')} ${rp.outputTokens}${rp.reasoningTokens ? ` (${t('thinking')} ${rp.reasoningTokens})` : ''}${rp.maxTokens ? ` / ${t('limit')} ${rp.maxTokens}` : ''}` : '',
-    rp.finish ? `finish_reason: ${rp.finish}` : '',
+    !isBlind() && rp.finish ? `finish_reason: ${rp.finish}` : '',
   ].filter(Boolean).join('\n') : '';
   const replyPart = rp ? ` · <span class="canon-reply${rp.finish === 'length' ? ' cut' : ''}" title="${esc(replyBits)}">${t('replyLen')} ${rp.chars}${t('charsUnit')}${rp.finish === 'length' ? ` ${t('cutOff')}` : ''}</span>` : '';
   const tk = tm?.tokens;
@@ -2668,12 +2829,12 @@ function renderStatus() {
   const vecEnabled = normalizeVectorSettings(getSettings?.()?.vectorRecall).enabled;
   const vt = vecEnabled ? getLastVectorTelemetry() : null;
   const vecPart = vt
-    ? ` · <span class="canon-vector${vt.state === 'fallback' ? ' is-warn' : ''}" title="${esc(vt.detail || vt.summary)}">${esc(vt.summary)}</span>`
+    ? ` · <span class="canon-vector${vt.state === 'fallback' ? ' is-warn' : ''}" title="${isBlind() ? '记忆召回' : esc(vt.detail || vt.summary)}">${isBlind() ? '记忆召回' : esc(vt.summary)}</span>`
     : '';
   const monitor=monitorCenter(H);
   if(monitor)monitor.onOpenPrompts=()=>openPrompts(H,E,getSettings);
   const timing = !busy && !conflict && tm && tm.steps.length
-    ? `<span class="canon-timing" title="${esc([...tm.steps.map((s) => `${t('step_' + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` ×${s.count}` : ''}${s.retries ? ` (${t('resent')} ${s.retries})` : ''}`), ...(E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ['', `${t('repairWhy').replace('{n}', String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : []), ...(tm.rejects?.length ? ['', `${t('resentWhy')}:`, ...tm.rejects] : []), ...(tm.fixes?.length ? ['', `${t('fixedWhy')}:`, ...tm.fixes] : [])].join('\n'))}"><span class="canon-timing-title">${getLang()==='en'?'By first start · repeated steps combined':'按首次开始排序 · 同一步骤合并显示'}</span>${tm.steps.map((s,i)=>`<span class="canon-time-row"><small>${String(i+1).padStart(2,'0')}</small><span>${esc(t('step_'+s.step))}${s.count>1?' ×'+s.count:''}${s.retries?' · '+esc(t('resent'))+' '+s.retries:''}</span><b>${dur(s.ms)}</b></span>`).join('')}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor?`<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol('monitor')}<span>${monitor.needsAttention?'查看运行监控（有异常）':'查看运行监控详情'}</span></button></div>`:''}</span>`
+    ? `<span class="canon-timing" title="${esc([...tm.steps.map((s) => `${t('step_' + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` ×${s.count}` : ''}${s.retries ? ` (${t('resent')} ${s.retries})` : ''}`), ...(!isBlind() && E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ['', `${t('repairWhy').replace('{n}', String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : []), ...(!isBlind() && tm.rejects?.length ? ['', `${t('resentWhy')}:`, ...tm.rejects] : []), ...(!isBlind() && tm.fixes?.length ? ['', `${t('fixedWhy')}:`, ...tm.fixes] : [])].join('\n'))}"><span class="canon-timing-title">${getLang()==='en'?'By first start · repeated steps combined':'按首次开始排序 · 同一步骤合并显示'}</span>${tm.steps.map((s,i)=>`<span class="canon-time-row"><small>${String(i+1).padStart(2,'0')}</small><span>${esc(t('step_'+s.step))}${s.count>1?' ×'+s.count:''}${s.retries?' · '+esc(t('resent'))+' '+s.retries:''}</span><b>${dur(s.ms)}</b></span>`).join('')}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor?`<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol('monitor')}<span>${monitor.needsAttention?'查看运行监控（有异常）':'查看运行监控详情'}</span></button></div>`:''}</span>`
     : '';
   el.dataset.phase = conflict ? 'conflict' : pendingBackfill ? 'paused-guard' : phase;
   if (pendingBackfill) el.dataset.errorKind = 'pending_backfill';
@@ -2721,21 +2882,23 @@ function renderStatus() {
       const nextIdx=prog&&prog.at<camp.originalOrder.ids.length?prog.at:-1;
       const nextRow=nextIdx>=0?camp.originalLine?.find(r=>r.id===camp.originalOrder!.ids[nextIdx]):undefined;
       if(nextRow){
-        const shortTitle=[...nextRow.title].length>11?[...nextRow.title].slice(0,10).join('')+'…':nextRow.title;
-        quickPills+=`<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc('下一幕：第 '+(nextIdx+1)+' 幕 '+nextRow.title)}"><span>${esc('第 '+(nextIdx+1)+' 幕 · '+shortTitle)}</span></button>`;
+        const beatTitle=camp.uiPreferences?.spoilers?nextRow.title:'盲玩隐藏';
+        const shortTitle=[...beatTitle].length>11?[...beatTitle].slice(0,10).join('')+'…':beatTitle;
+        quickPills+=`<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc('下一幕：第 '+(nextIdx+1)+' 幕 '+beatTitle)}"><span>${esc('第 '+(nextIdx+1)+' 幕 · '+shortTitle)}</span></button>`;
       }
     }
   }
   const isUnsaved = camp.recoveryState?.status === 'unsaved';
-  const emergencyAction = (!busy && (isUnsaved || !lockOk))
-    ? `<button type="button" class="canon-btn" data-act="emergency-export" title="默认仅在本机复制或导出待抢救正文，切勿使用酒馆原生保存检查点覆盖">${isEn ? 'Rescue Unsaved Text' : '抢救未保存正文'}</button>`
+  const emergencyAction = (!busy && notice)
+    ? `<button type="button" class="canon-btn" data-act="emergency-export" title="默认仅在本机复制或导出待抢救正文，切勿使用酒馆原生保存检查点覆盖">${isEn ? 'Protect & recover' : '保护正文与恢复'}</button>`
     : '';
   const actions=`${busy && st.canCancel!==false?act('close',t('cancel'),'','cancel'):''}
     ${emergencyAction}
-    ${!busy && pendingBackfill
-      ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? '' : ' disabled'}>${isEn ? 'Start from latest (0 calls)' : '从最新起跑（0 调用）'}</button>
-        <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? '' : ' disabled'}>${isEn ? 'Backfill last 20 only' : '仅补最近 20 楼'}</button>
-        <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? '' : ' disabled'}>${isEn ? 'Continue full backfill' : '继续补全旧楼层'}</button>
+    ${!busy && notice?.canSave && !E.hasPendingUnbindVerification() ? '<button type="button" class="canon-btn" data-act="save-only">只补存（不调用模型）</button>' : ''}
+    ${!busy && !isUnsaved && pendingBackfill
+      ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk && st.historyDivergenceIndex === undefined ? '' : ' disabled'}>${isEn ? 'Start from latest (0 calls)' : '从最新起跑（0 调用）'}</button>
+        <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk && st.historyDivergenceIndex === undefined ? '' : ' disabled'}>${isEn ? 'Read last N (model)' : '补读最近几条（可选条数）'}</button>
+        <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? '' : ' disabled'}>${st.historyDivergenceIndex !== undefined ? (isEn ? 'Review changes' : '核对改动并重建') : isEn ? 'Read all pending (model)' : '补读全部待处理消息'}</button>
         <button type="button" class="canon-btn" data-act="diagnostic" title="${esc(t('diagnostic'))}">${t('reportOpen')}</button>`
       : !busy && (err || conflict)
         ? `${lockOk && !isUnsaved ? `<button type="button" class="canon-btn" data-act="retry">${t('retry')}</button>` : ''}
@@ -2759,7 +2922,7 @@ function renderStatus() {
   const nextHtml = `${launch}<div class="canon-line">
     <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc(phaseLabel)}</span></span>
     ${quickPills}${nsfwPill}
-    <span class="canon-msg" role="status" title="${esc(msg)}"><span data-stage>${esc(monitor?.liveLabel()||'')}</span><span>${esc(msg)}</span></span>
+    <span class="canon-msg${notice && !busy ? ' ce-save-alert' : ''}" role="status" title="${esc(msg)}"><span data-stage>${esc(monitor?.liveLabel()||'')}</span><span>${esc(msg)}</span></span>
     ${!camp.enabled?'<small class="ce-welcome"></small>':''}
     ${timing && tm ? `<details class="canon-stats" ${el.querySelector('.canon-stats[open]') ? 'open' : ''}><summary title="${t('wlDuration')}">${t('lastTurn')} ${dur(tm.totalMs)}${rp?.finish === 'length' ? ' · ' + t('cutOff') : ''}</summary>${timing}</details>` : ''}
     ${actions}
@@ -2813,6 +2976,11 @@ function mountSettings() {
     const fi = document.createElement('input');
     fi.type = 'file'; fi.accept = '.json,application/json'; fi.id = 'canon-engine-file'; fi.style.display = 'none';
     fi.addEventListener('change', () => { void onFileChosen(fi); });
+    fi.addEventListener('cancel', () => {
+      const intent = activeFilePickerIntent;
+      activeFilePickerIntent = null;
+      if (intent?.onReturn && validateUiActionIntent(intent).ok) intent.onReturn();
+    });
     document.body.appendChild(fi);
   }
 }
@@ -2842,17 +3010,20 @@ export function renderSettingsBodyHtml(): string {
   const out: string[] = [];
   if (H.isGroup()) out.push(`<div class="canon-note warn">${t('groupUnsupported')}</div>`);
   const comp = detectCompetingLore();
-  if (comp.books.length) out.push(`<div class="canon-note warn">${t('competing')} ${comp.books.map(esc).join(', ')} ${tip('competingHint')}</div>`);
+  if (comp.books.length) out.push(`<div class="canon-note warn">${t('competing')} ${isBlind() ? comp.books.length + ' 本' : comp.books.map(esc).join(', ')} ${tip('competingHint')}</div>`);
   if (comp.gmRule) out.push(`<div class="canon-note warn">${t('gmConflictShort')} ${tip('gmConflict')}</div>`);
   if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t('unsupportedHorae')}: ${esc(hd.missing.join(', '))}</div>`);
 
   // ---- this chat
   const lib = listLibrary();
-  const libRows = (mode: 'enable' | 'update' | 'none') => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc(e.file)}"><b>${esc(e.title)}</b> v${esc(e.version)} · ${Math.round(e.size / 1024)} KB</span>
-      <button class="menu_button canon-btn" data-act="lib-view" data-i="${i}" title="${t('libViewTip')}">${t('libView')}</button>
-      ${mode === 'update' ? `<button class="menu_button canon-btn" data-act="lib-update" data-i="${i}">${t('libUpdate')}</button>` : ''}
+  const blind = isBlind();
+  const care = maintenance(E, hostIsWriter(), !!H.writeConflict?.());
+  const disable = (action: string) => care.reason(action) ? ' disabled' : '';
+  const libRows = (mode: 'enable' | 'update' | 'none') => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${blind ? '' : esc(e.file)}"><b>${blind ? blindPack(e.hash) : esc(e.title + ' v' + e.version)}</b> · ${Math.round(e.size / 1024)} KB</span>
+      <button class="menu_button canon-btn" data-act="lib-view"${blind ? " disabled" : ""} data-i="${i}" title="${t('libViewTip')}">${t('libView')}</button>
+      ${mode === 'update' ? `<button class="menu_button canon-btn" data-act="lib-update"${disable("lib-update")} data-i="${i}">${t('libUpdate')}</button>` : ''}
       ${mode === 'enable' ? `<button class="menu_button canon-btn" data-act="lib-enable" data-i="${i}" ${profileOk ? '' : 'disabled'}>${t('libEnable')}</button>` : ''}
-      <button class="menu_button canon-btn" data-act="lib-del" data-i="${i}" title="${t('libDelete')}">✕</button></div>`).join('');
+      <button class="menu_button canon-btn" data-act="lib-del"${disable("lib-del")} data-i="${i}" title="${t('libDelete')}">✕</button></div>`).join('');
   const chat: string[] = [];
   chat.push(`<div class="canon-btns canon-guide-row"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H)?'':'disabled'}>新手教程</button>
     <label class="canon-guide-check"><input type="checkbox" data-set="guideOff" ${s.guideOff?'checked':''}><span>关闭所有聊天的教程自动提示</span></label></div>`);
@@ -2864,7 +3035,7 @@ export function renderSettingsBodyHtml(): string {
     const wpActiveId = activeWorldProfileId();
     const wpLabel = formatProfileLabel(wpBase, wpActiveId, s.worldProfiles);
     const wpMulti = wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID;
-    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? ' is-multi' : ''}"><span class="canon-lbl">世界观档案：<b class="canon-wp-name">${esc(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">管理 / 切换档案</button></div>`);
+    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? ' is-multi' : ''}"><span class="canon-lbl">世界观档案：<b class="canon-wp-name">${blind ? '当前档案' : esc(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">管理 / 切换档案</button></div>`);
   }
   if (!H.chatId()) {
     chat.push(`<div class="canon-hint">${t('noChat')}</div>`);
@@ -2883,21 +3054,21 @@ export function renderSettingsBodyHtml(): string {
     const packTransient = Boolean(E.packTransientError?.());
     const packAnomaly = Boolean(E.packContentAnomaly?.());
     const rollbackInfo = E.checkUpgradeRollback?.() ?? { available: false };
-    chat.push(`<div class="canon-pack"><b>${esc(E.packInfo?.()?.title || '')}</b> <span>v${esc(camp.packVersion)}</span>${camp.enabled ? '' : ` <span class="canon-tag">${t('phase_disabled')}</span>`}</div>`);
-    if (!lockOk) {
-      chat.push(`<div class="canon-note warn" data-readonly-guard="1">${t('notWriter')}<div class="canon-btns"><button type="button" class="menu_button" data-act="emergency-export">抢救未保存内容（默认仅本机）</button></div></div>`);
-    }
-    if (isUnsaved) {
-      chat.push(`<div class="canon-note err" data-unsaved-guard="1"><b>检测到尚未确认落盘的内容：</b>请先在下方复制或导出本机应急副本，<b>切勿点击酒馆原生「保存检查点」</b>以免覆盖另一端新进度。<div class="canon-btns"><button type="button" class="menu_button" data-act="emergency-export">抢救未保存内容（默认仅本机）</button></div></div>`);
+    chat.push(`<div class="canon-pack"><b>${blind ? blindPack(camp.packHash) : esc((E.packInfo?.()?.title || '') + ' v' + camp.packVersion)}</b>${camp.enabled ? '' : ` <span class="canon-tag">${t('phase_disabled')}</span>`}</div>`);
+    const saveNotice = recoveryNotice(isUnsaved, lockOk, !!H.writeConflict?.(), !camp.enabled);
+    if (saveNotice) {
+      chat.push(`<div class="canon-note warn" ${!lockOk ? 'data-readonly-guard="1"' : ''} ${isUnsaved ? 'data-unsaved-guard="1"' : ''}>
+        <b>${saveNotice.what}</b><br>${saveNotice.safety}<br>${saveNotice.next}
+        <div class="canon-btns"><button type="button" class="menu_button" data-act="emergency-export">保护正文与恢复</button></div></div>`);
     }
     if (!profileOk) chat.push(`<div class="canon-note warn">${t('needProfileTurns')}</div>`);
     if (E.packMissing?.()) {
-      chat.push(`<div class="canon-note err" data-pack-status="file_not_found">${t('packMissing')}</div><div class="canon-btns"><button class="menu_button" data-act="update"${lockOk ? '' : ' disabled'}>${t('packRelink')}</button><button type="button" class="menu_button" data-act="rescue-wizard"${lockOk ? '' : ' disabled'}>抢救与恢复向导</button></div>`);
+      chat.push(`<div class="canon-note err" data-pack-status="file_not_found">${t('packMissing')}</div><div class="canon-btns"><button class="menu_button" data-act="update"${disable('update')}>${t('packRelink')}</button><button type="button" class="menu_button" data-act="rescue-wizard"${disable('update')}>抢救与恢复向导</button></div>`);
     } else if (E.packOutdated?.() || packAnomaly) {
-      const anomalyMsg = E.packOutdated?.() ? t('packOutdated') : esc(isEn ? (packPres?.messageEn || 'Pack file corrupted or hash mismatch') : (packPres?.messageZh || '资料包文件已损坏或内容指纹不匹配'));
-      chat.push(`<div class="canon-note err" data-pack-status="${esc(packStatus || 'schema_outdated')}">${anomalyMsg}</div><div class="canon-btns"><button class="menu_button" data-act="update"${lockOk ? '' : ' disabled'}>${t('updatePack')}</button><button type="button" class="menu_button" data-act="rescue-wizard"${lockOk ? '' : ' disabled'}>抢救与恢复向导</button></div>`);
+      const anomalyMsg = blind ? packAdvice(care.issue) : E.packOutdated?.() ? t('packOutdated') : esc(isEn ? (packPres?.messageEn || 'Pack file corrupted or hash mismatch') : (packPres?.messageZh || '资料包文件已损坏或内容指纹不匹配'));
+      chat.push(`<div class="canon-note err" data-pack-status="${esc(packStatus || 'schema_outdated')}">${anomalyMsg}</div><div class="canon-btns"><button class="menu_button" data-act="update"${disable('update')}>${t('updatePack')}</button><button type="button" class="menu_button" data-act="rescue-wizard"${disable('update')}>抢救与恢复向导</button></div>`);
     } else if (packTransient) {
-      const transMsg = isEn ? (packPres?.messageEn || 'Pack temporarily unavailable') : (packPres?.messageZh || '资料包暂时无法读取（原索引已保留，请勿换包或解绑）');
+      const transMsg = blind ? packAdvice(care.issue) : isEn ? (packPres?.messageEn || 'Pack temporarily unavailable') : (packPres?.messageZh || '资料包暂时无法读取（原索引已保留，请勿换包或解绑）');
       chat.push(`<div class="canon-note warn" data-pack-status="${esc(packStatus || 'transient')}">${esc(transMsg)}</div><div class="canon-btns"><button type="button" class="menu_button" data-act="recheck-pack">重新检查资料包</button><button type="button" class="menu_button" data-act="emergency-export">导出本机应急副本</button><button type="button" class="menu_button" data-act="diagnostic">${t('reportOpen')}</button></div>`);
     }
     const curPacing = currentPacing();
@@ -2924,13 +3095,14 @@ export function renderSettingsBodyHtml(): string {
     ));
     const btn = (act: string, label: string, tipKey: string, cls = '', disabled = false) =>
       `<button class="menu_button ${cls}" data-act="${act}" title="${esc(t(tipKey))}"${disabled ? ' disabled' : ''}>${label}</button>`;
-    const rebuildBlocked = !lockOk || !camp.enabled || isUnsaved || packTransient || Boolean(E.packMissing?.()) || Boolean(E.packOutdated?.()) || packAnomaly;
+    const rebuildBlocked = !!care.reason('rebuild');
+    if (care.lock && !saveNotice) chat.push(`<div class="canon-note warn">${esc(care.lock)}</div>`);
     chat.push(`<div class="canon-btns">
       ${btn('graph', t('wlTitle'), 'graphCurrentNote')}${btn('inspect', t('inspect'), 'inspectTip')}</div>
       <div class="canon-btns">${btn('retry', t('retry'), 'retryTip', '', !lockOk || !camp.enabled || isUnsaved)}${btn('rebuild', t('rebuild'), 'rebuildTip', '', rebuildBlocked)}</div>
-      <div class="canon-btns">${btn('export', t('exportBackup'), 'exportTip')}${btn('import', t('importBackup'), 'importTip', '', !lockOk)}${btn('update', t('updatePack'), 'updateTip', '', !lockOk || packTransient)}</div>
-      <div class="canon-btns"><button type="button" class="menu_button" data-act="emergency-export" title="复制待抢救正文或导出默认仅留本机的未保存内容应急副本">未保存应急副本</button><button type="button" class="menu_button" data-act="rescue-wizard"${lockOk && !packTransient ? '' : ' disabled'} title="找回同包、改用替代包或转为纯聊天档">抢救/转换向导</button>${rollbackInfo.available ? `<button type="button" class="menu_button" data-act="rollback-upgrade"${lockOk ? '' : ' disabled'} title="回退到上次资料包升级或抢救前的快照">回退上次升级/抢救</button>` : ''}</div>
-      <div class="canon-btns">${btn('toggle', camp.enabled ? t('disable') : t('reenable'), 'toggleTip', '', !lockOk)}${btn('unbind', t('unbindShort'), 'unbindTip', 'canon-danger', !lockOk || packTransient)}</div>`);
+      <div class="canon-btns">${btn('export', t('exportBackup'), 'exportTip')}${btn('import', t('importBackup'), 'importTip', '', !!care.reason('import'))}${btn('update', t('updatePack'), 'updateTip', '', !!care.reason('update'))}</div>
+      <div class="canon-btns"><button type="button" class="menu_button" data-act="emergency-export" title="复制待抢救正文或导出默认仅留本机的未保存内容应急副本">未保存应急副本</button><button type="button" class="menu_button" data-act="rescue-wizard"${disable('rescue-wizard')} title="找回同包、改用替代包或转为纯聊天档">抢救/转换向导</button>${rollbackInfo.available ? `<button type="button" class="menu_button" data-act="rollback-upgrade"${disable('rollback-upgrade')} title="回退到上次资料包升级或抢救前的快照">回退上次升级/抢救</button>` : ''}</div>
+      <div class="canon-btns">${btn('toggle', camp.enabled ? t('disable') : t('reenable'), 'toggleTip', '', !!care.reason('toggle'))}${btn('unbind', care.pending ? '只读核实解绑状态' : t('unbindShort'), 'unbindTip', 'canon-danger', !!care.reason('unbind'))}</div>`);
     if (lib.length) chat.push(`<details class="canon-lib"><summary>${t('library')} (${lib.length}) ${tip('libraryTip')}</summary>${libRows('update')}</details>`);
   }
   out.push(card(t('secChat'), 'secChatTip', chat.join('')));
@@ -2986,6 +3158,18 @@ export function renderSettingsBodyHtml(): string {
     check('mindPlans', (s as any).mindPlans !== false, t('mindPlans'), 'mindPlansTip') + ((s as any).mindPlans !== false ? mindSourceField(s) + mindField() : '') +
     check('gearSyncEnabled', s.gearSyncEnabled !== false, t('gearSyncEnabled'), 'gearSyncEnabledTip') + (s.gearSyncEnabled !== false ? gearField() : '') +
     check('taskToolSubmit', s.taskToolSubmit !== false, t('taskToolSubmit'), 'taskToolSubmitTip') +
+    (s.taskToolSubmit!==false ? check('taskToolPilot',s.taskToolPilot===true,t('taskToolPilot'),'taskToolPilotTip') +
+      check('taskToolTurn',s.taskToolTurn===true,t('taskToolTurn'),'taskToolTurnTip') +
+      check('taskToolPersona',s.taskToolPersona===true,t('taskToolPersona'),'taskToolPersonaTip') +
+      check('taskToolWorld',s.taskToolWorld===true,t('taskToolWorld'),'taskToolWorldTip') +
+      check('taskToolReactions',s.taskToolReactions===true,t('taskToolReactions'),'taskToolReactionsTip') +
+      check('taskToolImpact',s.taskToolImpact===true,t('taskToolImpact'),'taskToolImpactTip') +
+      check('taskToolPlan',s.taskToolPlan===true,t('taskToolPlan'),'taskToolPlanTip') +
+      check('taskToolTimeline',s.taskToolTimeline===true,t('taskToolTimeline'),'taskToolTimelineTip') +
+      check('taskToolLiving',s.taskToolLiving===true,t('taskToolLiving'),'taskToolLivingTip') +
+      check('taskToolCopilot',s.taskToolCopilot===true,t('taskToolCopilot'),'taskToolCopilotTip') +
+      check('taskToolCombat',s.taskToolCombat===true,t('taskToolCombat'),'taskToolCombatTip') +
+      '<div class="canon-hint">'+esc(t('taskToolPilotNote'))+'</div>' : '') +
     field(t('replyLength'), 'replyLengthTip', `<input type="text" class="text_pole" data-set="replyLength" value="${esc(String(s.replyLength || ''))}" placeholder="${esc(t('replyLengthPlaceholder'))}">`, t('replyLengthShort')) +
     field(
       settingsEn ? 'Recent original floors kept visible after auto-hide' : '自动隐藏旧楼后保留的最近原文楼层数',
@@ -3145,7 +3329,7 @@ function renderDrawerQuickHtml(): string {
   const chatStatus = !H.chatId()
     ? (isEn ? 'No chat open' : '未打开聊天')
     : camp?.enabled
-      ? `${isEn ? 'Enabled' : '已启用'} · ${E.packInfo()?.title || (isEn ? 'Active pack' : '当前历史包')}`
+      ? `${isEn ? 'Enabled' : '已启用'} · ${isBlind() ? blindPack(camp.packHash) : E.packInfo()?.title || (isEn ? 'Active pack' : '当前历史包')}`
       : camp
         ? (isEn ? 'Paused (bound)' : '已暂停（已绑定）')
         : (isEn ? 'Unbound chat' : '本局未启用');
@@ -3183,7 +3367,7 @@ function renderSettings(forcePanel = false, forceDrawer = false) {
   if (!drawerBody && !panelBody) return;
 
   const curCamp = E.campaign?.() ?? null;
-  const drawerScopeKey = `${H.chatId?.() || ''}|${curCamp?.sessionId || ''}|${curCamp?.branchId || ''}|${curCamp ? (curCamp.enabled ? '1' : '0') : 'none'}`;
+  const drawerScopeKey = `${H.chatId?.() || ''}|${curCamp?.sessionId || ''}|${curCamp?.branchId || ''}|${curCamp?.packHash}|${isBlind()}|${curCamp?.worldProfileId}|${curCamp ? (curCamp.enabled ? '1' : '0') : 'none'}`;
   const drawerScopeChanged = drawerScopeKey !== lastDrawerScopeKey;
   const drawerNeedsAnomalySync = Boolean(
     E.packMissing?.()
@@ -3195,7 +3379,7 @@ function renderSettings(forcePanel = false, forceDrawer = false) {
   const drawerUninitialized = Boolean(drawerBody && !drawerBody.querySelector('.canon-drawer-full-inner'));
   const needDrawer = Boolean(drawerBody) && (forceDrawer || !isSettingsDrawerCollapsed(drawerBody!) || drawerUninitialized || drawerScopeChanged || drawerNeedsAnomalySync);
   const panelOpen = Boolean(panelDlg && (panelDlg.open || panelDlg.getAttribute?.('open') !== null));
-  const needPanel = Boolean(panelDlg && panelBody) && (forcePanel || panelOpen);
+  const needPanel = Boolean(panelDlg && panelBody) && (forcePanel || panelOpen || drawerScopeChanged);
 
   if (!needDrawer && drawerBody) {
     settingsDrawerDirty = true;
@@ -3421,6 +3605,9 @@ interface PinnedUiActionIntent {
   campaignRef: ReturnType<CanonEngine['campaign']>;
   sessionId: string | null;
   branchId: string | null;
+  profileId: string;
+  valid?: () => boolean;
+  onReturn?: () => void;
 }
 
 let uiActionIntentSeq = 0;
@@ -3432,6 +3619,7 @@ function captureUiActionIntent(mode: PinnedUiActionIntent['mode']): PinnedUiActi
   return {
     seq: ++uiActionIntentSeq,
     mode,
+    valid: pinMaintenance(E, H),
     chatId: H.chatId(),
     pinnedTarget: H.captureTarget(),
     navEpoch: E?.getNavigationEpoch?.() ?? 0,
@@ -3439,6 +3627,7 @@ function captureUiActionIntent(mode: PinnedUiActionIntent['mode']): PinnedUiActi
     campaignRef: camp,
     sessionId: camp?.sessionId ?? null,
     branchId: camp?.branchId ?? null,
+    profileId: camp ? camp.worldProfileId ?? 'default' : activeWorldProfileId(),
   };
 }
 
@@ -3460,9 +3649,11 @@ function validateUiActionIntent(
   }
   const curCamp = E.campaign();
   if (
+    (intent.valid && !intent.valid()) ||
     curCamp !== intent.campaignRef
     || (curCamp?.sessionId ?? null) !== intent.sessionId
     || (curCamp?.branchId ?? null) !== intent.branchId
+    || (curCamp ? curCamp.worldProfileId ?? 'default' : activeWorldProfileId()) !== intent.profileId
   ) {
     return { ok: false, reasonZh: '等待期间当前存档对象或分支已变化，旧操作已自动中止。' };
   }
@@ -3475,7 +3666,7 @@ function validateUiActionIntent(
   return { ok: true };
 }
 
-export function triggerPinnedCanonFilePicker(mode: CanonFilePickerMode): boolean {
+export function triggerPinnedCanonFilePicker(mode: CanonFilePickerMode, onReturn?: () => void): boolean {
   if (!H.chatId()) { toast('error', t('noChat')); return false; }
   if (H.isGroup()) { toast('error', t('groupUnsupported')); return false; }
   if (E.hasPendingUnbindVerification?.()) {
@@ -3492,7 +3683,7 @@ export function triggerPinnedCanonFilePicker(mode: CanonFilePickerMode): boolean
   }
   const fi = document.getElementById('canon-engine-file') as HTMLInputElement | null;
   if (!fi) return false;
-  activeFilePickerIntent = captureUiActionIntent(mode);
+  activeFilePickerIntent = { ...captureUiActionIntent(mode), onReturn };
   fi.value = '';
   fi.click();
   return true;
@@ -3505,6 +3696,18 @@ async function runPinnedUpdateOrRelink(intent: PinnedUiActionIntent, text: strin
     return;
   }
   await updateOrRelink(text, meta, intent);
+}
+
+async function deleteLibraryPack(e: LibraryEntry) {
+  if (!mayReadOriginal()) return;
+  const same = H.chatId() ? pinMaintenance(E, H) : () => !H.chatId() && !E.campaign();
+  if (!await confirmDialog(`${t('libDelete')}: ${e.title} v${e.version}?${E.campaign()?.packHash === e.hash ? '\n\n' + t('libDeleteInUse') : '\n\n' + t('libDeleteOther')}`, t('libDelete'))) return;
+  if (!same() || maintenance(E, hostIsWriter(), !!H.writeConflict?.()).reason('lib-del')
+    || !listLibrary().some(item => item.hash === e.hash && item.file === e.file)) {
+    toast('warning', '聊天或资料包状态已变，请重新核对。');
+    return;
+  }
+  await removeFromLibrary(e);
 }
 
 async function onSettingsClick(ev: Event) {
@@ -3522,6 +3725,24 @@ async function onSettingsClick(ev: Event) {
   const file = document.getElementById('canon-engine-file') as HTMLInputElement;
   const libEntry = (): LibraryEntry | undefined => listLibrary()[Number(b.dataset.i)];
   try {
+    if ((b as HTMLButtonElement).disabled) return;
+    const block = maintenance(E, hostIsWriter(), !!H.writeConflict?.()).reason(act);
+    if (block) { toast('warning', block); refreshUi(); return; }
+    let onReturn: (() => void) | undefined;
+    if (act && ['toggle','import','export','rollback-upgrade','rescue-wizard','update','rebuild','unbind','lib-update'].includes(act)) {
+      const panel = b.closest<HTMLDialogElement>('#ce-settings-panel[open]');
+      if (panel) {
+        const offset = panel.querySelector<HTMLElement>('.sp-scroll')?.scrollTop ?? 0;
+        panel.close();
+        onReturn = () => {
+          if (!panel.isConnected || panel.open) return;
+          openSettingsPanel();
+          panel.querySelector<HTMLElement>(`[data-act="${act}"]`)?.focus?.({ preventScroll: true });
+          const body = panel.querySelector<HTMLElement>('.sp-scroll');
+          if (body) body.scrollTop = offset;
+        };
+      }
+    }
     if (act === 'open-unified-console') { closeSettingsPanel(); openUnifiedConsole(); return; }
     if (act === 'open-settings-panel') { openSettingsPanel(); return; }
     if (act === 'open-workspace') {
@@ -3547,7 +3768,7 @@ async function onSettingsClick(ev: Event) {
     if (act === 'copilot-open') { showCopilot(); return; }
     if (act === 'enable' || act === 'import' || act === 'update') {
       void file;
-      triggerPinnedCanonFilePicker(act as CanonFilePickerMode);
+      triggerPinnedCanonFilePicker(act as CanonFilePickerMode, onReturn);
       return;
     } else if (act === 'lib-enable' || act === 'lib-update') {
       const e = libEntry(); if (!e) return;
@@ -3557,7 +3778,7 @@ async function onSettingsClick(ev: Event) {
         toast('error', '当前标签页处于只读状态，请切回主标签页更新资料包。');
         return;
       }
-      const libIntent = captureUiActionIntent(act);
+      const libIntent = { ...captureUiActionIntent(act), onReturn };
       const text = await loadFromLibrary(e);
       const check = validateUiActionIntent(libIntent, { requireWriter: act === 'lib-update' });
       if (!check.ok) {
@@ -3569,6 +3790,7 @@ async function onSettingsClick(ev: Event) {
       await runUnifiedUnbindFlow(safetyDeps(), { skipConfirm: true });
       return;
     } else if (act === 'lib-view') {
+      if(!mayReadOriginal())return;
       const e = libEntry(); if (!e) return;
       const rawText = await loadFromLibrary(e);
       const r = validatePackText(rawText);
@@ -3579,34 +3801,48 @@ async function onSettingsClick(ev: Event) {
           diagnosticReport({ status: 'error', errorKind: 'invalid_pack', reason: errors.join('\n'), at }, 'pack'));
         return;
       }
+      if(isBlind())return;
       packPreview = { label: `${e.title} v${e.version}`, pack: r.loaded, origin: parseOriginLabel(r.loaded.pack.calendar.origin_label), text: rawText };
       closeSettingsPanel();
       openGraph();
     } else if (act === 'lib-del') {
       const e = libEntry(); if (!e) return;
-      if (!await confirmDialog(`${t('libDelete')}: ${e.title} v${e.version}?${E.campaign()?.packHash === e.hash ? '\n\n' + t('libDeleteInUse') : '\n\n' + t('libDeleteOther')}`, t('libDelete'))) return;
-      await removeFromLibrary(e);
+      await deleteLibraryPack(e);
+      refreshUi();
     } else if (act === 'graph') { closeSettingsPanel(); openGraph(); }
     else if (act === 'inspect') { closeSettingsPanel(); toggleInspector(true); }
-    else if (act === 'rebuild') { await E.reconcile('manual_rebuild'); scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors); toast('info', 'OK'); }
-    else if (act === 'retry') { await E.retry(); scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors); }
+    else if (act === 'rebuild') { await rebuildWithConfirmation(); }
+    else if (act === 'retry') { await confirmedRetry(); scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors); }
     else if (act === 'export') {
-      openVerifiedBackupExportModal(safetyDeps());
+      openVerifiedBackupExportModal(safetyDeps(onReturn));
       return;
+    } else if (act === 'save-only') {
+      if (E.campaign()?.recoveryState.status === 'unsaved' && hostIsWriter() && !offlineNow()) await E.retrySaveOnly();
     } else if (act === 'emergency-export') {
+      // A native modal makes a body-level overlay inert. Keep the exact settings DOM for return.
+      const panel = b.closest<HTMLDialogElement>('#ce-settings-panel[open]');
+      const view = panel?.querySelector<HTMLElement>('.sp-scroll');
+      const offset = view?.scrollTop || 0;
+      panel?.close();
       openUnsavedEmergencyModal(safetyDeps(), {
-        allowSafeRefresh: E.campaign()?.recoveryState?.status === 'unsaved' || !hostIsWriter(),
+        allowSafeRefresh: !E.hasPendingUnbindVerification(),
+        onReturn: () => {
+          if (!panel?.isConnected || panel.open) return;
+          panel.showModal();
+          b.focus({ preventScroll: true });
+          if (view) view.scrollTop = offset;
+        },
       });
       return;
     } else if (act === 'rescue-wizard') {
-      openRescueRecoveryWizard(safetyDeps());
+      openRescueRecoveryWizard(safetyDeps(onReturn));
       return;
     } else if (act === 'rollback-upgrade') {
-      openRollbackUpgradeModal(safetyDeps());
+      openRollbackUpgradeModal(safetyDeps(onReturn));
       return;
     } else if (act === 'recheck-pack') {
       const out = await E.recheckPackStatus();
-      toast(out.status === 'ok' ? 'info' : 'warning', out.status === 'ok' ? '资料包已重新连接并校验通过。' : `资料包状态：${out.status}`);
+      toast(out.status === 'ok' ? 'info' : 'warning', out.status === 'ok' ? '资料包已重新连接并校验通过。' : packAdvice(out.status));
     } else if (act === 'diagnostic') {
       const rs = E.campaign()?.recoveryState;
       const st = E.status;
@@ -3614,7 +3850,7 @@ async function onSettingsClick(ev: Event) {
       showFailureReport(diagnosticReport(current ? rs : { status: 'error', reason: st.message, errorKind: st.errorKind }), true);
       return;
     } else if (act === 'toggle') {
-      await openPauseResumeFlow(safetyDeps());
+      await openPauseResumeFlow(safetyDeps(onReturn));
       return;
     } else if (act === 'unbind') {
       await runUnifiedUnbindFlow(safetyDeps());
@@ -3687,6 +3923,10 @@ async function onSettingsChange(ev: Event) {
     refreshUi();
     return;
   }
+  if (key === 'ignoreFirstMessage' && !confirmGreetingChange(tgt.checked)) {
+    tgt.checked = !!s[key];
+    return;
+  }
   s[key] = key === 'narrativePacing'
     ? normalizePacing(tgt.value)
     : key === 'livingWorldMode'
@@ -3708,13 +3948,12 @@ async function onSettingsChange(ev: Event) {
   if (key === 'uiLang') setLang(tgt.value === 'en' ? 'en' : 'zh');
   if (key === 'notifyDone' && tgt.checked) primeNotifications(); // the click is the user gesture permission prompts want
   applyLocal(E,H,s);
-  if (E.settings) E.settings.hardAnchorPolicy = normalizeHardAnchorPolicy(s.hardAnchorPolicy);
   ctx().saveSettingsDebounced?.();
   if (key === 'autoHideKeepFloors' && E.campaign()?.enabled) {
     scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors, { immediate: true });
   }
   // the first message counts as story again, or no longer: the bound chat is read again
-  if (key === 'ignoreFirstMessage' && E.campaign()) { E.sourceChanged('settings'); void E.reconcile('ignore_first_message').catch(() => {}).finally(() => refreshUi()); }
+  if (key === 'ignoreFirstMessage' && E.campaign()) { E.sourceChanged('settings'); void E.reconcile('ignore_first_message', { allowModel: false }).catch(() => {}).finally(() => refreshUi()); }
   refreshUi();
 }
 
@@ -3744,9 +3983,9 @@ async function onFileChosen(fi: HTMLInputElement) {
     }
     if (intent.mode === 'import') {
       // L1 True Read-Only 6-Item Preview & Format Recognition (0 writes, 0 uploads, 0 model calls on preview!)
-      openSmartImportFileModal(safetyDeps(), text);
+      openSmartImportFileModal(safetyDeps(intent.onReturn), text);
     } else if (intent.mode === 'enable') {
-      openBindWizard(text);
+      openBindWizard(text,{onReturn:intent.onReturn});
     } else {
       await updateOrRelink(text, undefined, intent);
     }
@@ -3759,7 +3998,7 @@ async function onFileChosen(fi: HTMLInputElement) {
 }
 
 // ---------------------------------------------------------------------------------------------
-function modal(html: string, opts?: { onDismiss?: () => void | boolean }): HTMLElement {
+function modal(html: string, opts?: { onDismiss?: (byUser?: boolean) => void | boolean }): HTMLElement {
   syncHostTheme();
   const el = document.createElement('div');
   el.className = 'canon-modal-backdrop';
@@ -3781,7 +4020,7 @@ function modal(html: string, opts?: { onDismiss?: () => void | boolean }): HTMLE
   };
   const requestDismiss = () => {
     if (dismissed) return;
-    if (opts?.onDismiss?.() === false) return;
+    if (opts?.onDismiss?.(true) === false) return;
     dismissed = true;
     close();
   };
@@ -3796,7 +4035,7 @@ function modal(html: string, opts?: { onDismiss?: () => void | boolean }): HTMLE
   el.remove = () => {
     if (!dismissed) {
       dismissed = true;
-      opts?.onDismiss?.();
+      opts?.onDismiss?.(false);
     }
     cleanup();
     demoteTopLayer(el);
@@ -3815,7 +4054,7 @@ function modal(html: string, opts?: { onDismiss?: () => void | boolean }): HTMLE
 }
 
 export type TakeoverScope = 'latest' | 'recent' | 'full';
-export const LEGACY_TAKEOVER_THRESHOLD = 20;
+export const LEGACY_TAKEOVER_THRESHOLD = 0;
 
 export function estimateLegacyBackfillCalls(floors: number): { min: number; typical: number } {
   const n = Number.isFinite(floors) ? Math.floor(floors) : 0;
@@ -3843,8 +4082,9 @@ function closeTopLayerSetupDialogs() {
   };
   const studioEl = document.getElementById('ce-studio') as HTMLDialogElement | null;
   if (studioEl?.open) {
-    closeDialog(studioEl);
-    studioEl.remove?.();
+    const fold=studioEl.querySelector?.<HTMLButtonElement>('[data-do=fold]');
+    if(fold&&!fold.hidden)fold.click();
+    else {closeDialog(studioEl);studioEl.remove?.();}
   }
   const atlasEl = document.getElementById('ce-atlas') as HTMLDialogElement | null;
   if (atlasEl?.open) {
@@ -3922,20 +4162,187 @@ export function renderBindBackfillProgressHtml(
   </div>`;
 }
 
-export function openBindWizard(text: string, bindOpts?: { convergence?: ConvergenceConfig }) {
+// A library title or even a matching card name is not ownership. Only remember
+// successful bindings observed here, for this account and exact profile.
+let materials:{scope:string; view:MaterialReview}|undefined;
+function openingSpace() {
+  return scopeNow()?.key??'';
+}
+function currentMaterials(){
+  if(!materials || materials.scope!==openingScope())return;
+  const scope=scopeNow();
+  if(scope && materials.view.stamp===scope.stamp && materials.view.scope===scope.key)return materials.view;
+}
+async function openMaterialReview(hash:string,back:()=>void) {
+  const scope=scopeNow(),intent=captureUiActionIntent('lib-enable');
+  const entry=listLibrary().find(x=>x.hash===hash);
+  if(!scope || !entry){toast('warning','当前聊天或所选资料已经变化，请重新打开。');back();return;}
+  const box=modal(`<div class="canon-modal-head"><h3>核对资料归属</h3><button type="button" class="canon-modal-x" data-close aria-label="关闭">×</button></div>
+    <div class="ce-start-checks" data-material-preview>正在检查文件和归属。尚未写入。</div>
+    <div role="status" data-material-tip></div><div class="canon-row"><button class="menu_button" data-close>返回</button></div>`,
+    {onDismiss:byUser=>{if(byUser)back();}});
+  box.id='ce-material-review';
+  const current=()=>box.isConnected && validateUiActionIntent(intent).ok &&
+    listLibrary().some(x=>x.hash===hash && x.file===entry.file);
+  const target=materialTarget(current);
+  const preview=box.querySelector<HTMLElement>('[data-material-preview]')!;
+  const tip=box.querySelector<HTMLElement>('[data-material-tip]')!;
+  try{
+    const links=await readLinks(target),previous=links.find(x=>x.key===scope.key);
+    const relation=membership(links,scope,hash);
+    let summary:ReturnType<typeof E.previewPack>['summary'];
+    if(entry.packId!=='ce_chat_only_v1')try{
+      const text=await loadFromLibrary(entry);
+      const pack=E.previewPack(text);
+      if(pack.ok && pack.summary?.hash===hash && pack.summary.packId!=='ce_chat_only_v1')summary=pack.summary;
+    }catch{/* allow unlinking a missing file without claiming it */}
+    if(!current() || !sameScope(scope))throw Error();
+    const currentLink=previous?.hash===hash;
+    const notes=[
+      '已选文件 · '+(isBlind()?blindPack(hash):entry!.title+' · #'+hash.slice(0,10)),
+      linkLabel({links,scope:scope.key,stamp:scope.stamp},hash),
+      summary?'文件已核对 · '+summary.events+' 个事件。':'文件无法核实，不能关联。请检查登录和原文件。',
+      currentLink?'取消关联只移除本世界的推荐。':previous?'确认后会替换本世界原先的开局推荐。':'确认后，下次用这张卡的同一世界开局会检查这份资料。',
+      '只记住资料归属。不会改动任何存档、删除文件、调用模型或自动启用。'
+    ];
+    if(!isBlind())notes.splice(1,0,'当前目标 · '+String(ctx().name2 || '当前角色卡')+' / '+
+      formatProfileLabel(baseCardKey(),activeWorldProfileId(),getSettings().worldProfiles).name);
+    if(relation==='otherCard'||relation==='otherProfile')notes.push('这份资料还有其他归属，请确认适用于这里。原来的关联会保留。');
+    preview.innerHTML=notes.map(x=>'<div>'+esc(x)+'</div>').join('');
+    const row=box.querySelector<HTMLElement>('.canon-row')!;
+    let writing=false;
+    function add(unlink:boolean,label:string){
+      const b=document.createElement('button');
+      b.type='button';b.className='menu_button';b.dataset.materialAction=unlink?'unlink':'link';b.textContent=label;
+      row.append(b);
+      b.onclick=async()=>{
+        if(writing || !current() || !validateUiActionIntent(intent,{requireWriter:true}).ok) {
+          tip.textContent='当前页面无法写入，请检查其他标签页或重新打开。';return;
+        }
+        writing=true;
+        try{
+          const mounted=unlink?undefined:await loadMountedLoreEntries();
+          const books=booksDigest(mounted);
+          if(!unlink){
+            const p=E.previewPack(await loadFromLibrary(entry!));
+            if(!p.ok || p.summary?.hash!==hash || !books)throw Error();
+          }
+          if(!current() || !validateUiActionIntent(intent,{requireWriter:true}).ok)throw Error();
+          await setLink(target,scope!,previous?.revision,unlink?undefined:hash,books,mountedBaseline(mounted,activeWorldProfileId()));
+          if(!current())return;
+          materials=undefined;box.remove();back();
+          toast('info',unlink?'已取消本世界的资料推荐，原文件仍在。':'已记住本卡本世界的开局资料。');
+        }catch{tip.textContent='归属未确认。请检查文件和世界书，重新打开后再核对。';}
+        finally{writing=false;}
+      };
+    }
+    if(currentLink)add(true,'取消本世界关联');
+    if(summary)add(false,currentLink?'重新确认这个版本':'确认关联本卡本世界');
+  }catch{preview.textContent='无法核对本次资料。请检查账号、聊天和资料库后重新打开。';}
+}
+let observedBooks: {scope:string; count:number; activeJob:boolean} | undefined;
+let openingCheckId = 0;
+function openingBooksKey() {
+  const c = ctx(), ch = c.characters?.[c.characterId];
+  return [ch?.data?.extensions?.world, collectChatWorldNames(c,c), collectExtraWorldNames(ch,c),
+    ch?.data?.character_book?.entries?.length];
+}
+function openingScope(){
+  return JSON.stringify([openingSpace(),H.chatId(),E.getNavigationEpoch?.(),baseCardKey(),activeWorldProfileId(),openingBooksKey()]);
+}
+async function checkMountedBooks() {
+  const scope=openingScope(),id=++openingCheckId,camp=E.campaign();
+  const current=()=>scope===openingScope() && id===openingCheckId && E.campaign()===camp;
+  const before=camp?undefined:openingSurvey().facts;
+  const [view,set,activeJob]=await Promise.all([
+    inspectLinks(materialTarget(current),!camp).catch(()=>undefined),
+    camp?undefined:booksForCard(),camp?false:hasActiveProfileJob(cardKey()),
+  ]);
+  if(!current())return false;
+  const old=materials;
+  materials=view?{scope,view}:undefined;
+  const changed=JSON.stringify(old)!==JSON.stringify(materials);
+  if(!set || !before)return changed;
+  // Do not read book text, evaluate scripts, start extraction, or treat a
+  // globally enabled book as a reason to recommend this card's world.
+  const count = set.books.filter(b=>['角色主书','角色附加','本聊天','内嵌'].includes(b.role)).length;
+  observedBooks = {scope,count,activeJob};
+  return changed || before.books!==count || !!before.activeJob!==activeJob;
+}
+function openingSurvey() {
+  const c=ctx(), ch=c.characters?.[c.characterId], data=ch?.data || {};
+  const all=storyMessages(c,false), story=storyMessages(c);
+  const embedded = Array.isArray(data.character_book?.entries) ? data.character_book.entries : [];
+  const profiles=getCardProfileRegistry(baseCardKey(),getSettings().worldProfiles).profiles.length;
+  const books=new Set([data.extensions?.world, ...collectChatWorldNames(c,c), ...collectExtraWorldNames(ch,c)].filter(Boolean));
+  const observed = observedBooks?.scope===openingScope() ? observedBooks.count : undefined;
+  const alternatives=data.alternate_greetings ?? ch?.alternate_greetings;
+  const intro = all.length ? (all[0].is_user ? '' : all[0].mes) : (data.first_mes ?? ch?.first_mes);
+  const facts = surveyOpening(story,{
+    omittedGreeting:all.length>story.length, greeting:intro, profiles,
+    books: observed ?? (books.size + (embedded.length ? 1 : 0)),
+    alternatives:Array.isArray(alternatives)?alternatives.length:0,
+    bridge:!!H.cardBridge?.()?.rows?.length,
+    mixedBooks: embedded.length > 0 && detectMultiWorldCardHint({profileCount:profiles+1,
+      entries:embedded.map((e:any)=>({title:String(e?.comment ?? ''),enabled:!e?.disable && e?.enabled !== false}))}).likelyMultiWorld,
+  });
+  facts.activeJob = observedBooks?.scope===openingScope() && observedBooks.activeJob;
+  const view=currentMaterials();
+  facts.materialIssue=view?.issue;
+  facts.booksChanged=view?.changed;
+  return {facts,reuseHash:view?.selected,previousHash:view?.previous};
+}
+function connectionSelected() {
+  const id=getSettings().taskProfileId;
+  return !!id && (id===CHAT_PROFILE || profileOptions(id).profiles.some(p=>p.id===id));
+}
+
+export function openBindWizard(text: string, bindOpts?: { convergence?: ConvergenceConfig; onReturn?: () => void; reuseScope?: string; usePrevious?:boolean }) {
+  if (H.getCampaign() || !H.chatId() || H.isGroup() || document.getElementById('ce-binding')) {
+    toast('warning','请核对当前聊天。已建档的对话请用「世界资料」补充资料，无需重新绑定。'); return;
+  }
+  const openedEpoch=E.getNavigationEpoch?.(), openedBinding=E.getBindingEpoch?.(), ownerAtOpen=account();
+  const startTarget=H.captureTarget?.();
+  const sameChat=()=>H.chatId()===intendedChat && guideKey(H)===intendedCard && !H.getCampaign()
+    && ownerAtOpen===account() && openedEpoch===E.getNavigationEpoch?.() && openedBinding===E.getBindingEpoch?.()
+    && (!startTarget || H.matchesTarget(startTarget));
+  const onReturn=()=>{if(bindOpts?.onReturn && sameChat())queueMicrotask(()=>{if(sameChat())bindOpts.onReturn?.();});};
   guide?.cancel();
   closeTopLayerSetupDialogs();
   const intendedChat=H.chatId(),intendedCard=guideKey(H);
   const p = E.previewPack(text);
-  const chatLen = chatSize();
-  const existing = chatLen > 1;
+  const visible = storyMessages();
+  const chatLen = visible.length;
+  const existing = chatLen > 0;
+  const single = chatLen === 1;
+  const singlePlayer = single && !!visible[0].is_user;
+  const bindSnapshot = () => JSON.stringify((ctx().chat || []).map((m: any) =>
+    [m?.is_user, m?.is_system, m?.name, m?.mes, m?.swipe_id, m?.extra?.[NS]?.mid, m?.extra?.[NS]?.vid]));
+  const firstCheck=openingSurvey().facts;
+  const seenLink=currentMaterials()?.links.find(l=>l.key===openingSpace());
+  const seenScope=scopeNow();
+  const checkLabels=openingChecks(firstCheck);
+  const checkedConnection=getSettings().taskProfileId;
+  let checkedProfile=activeWorldProfileId();
+  const openingOptions=()=>{
+    const entries=ctx().characters?.[ctx().characterId]?.data?.character_book?.entries;
+    return JSON.stringify([!!getSettings().ignoreFirstMessage,openingBooksKey(),
+      Array.isArray(entries) ? entries.map((e:any)=>[e?.id, e?.enabled, e?.disable, e?.comment, e?.content]) : null]);
+  };
+  const initialOptions=openingOptions();
+  const openedWith = bindSnapshot();
   const showTakeover = shouldShowTakeoverScope(chatLen);
   const isEn = getLang() === 'en';
   const modalHeader = (titleText: string) => `<div class="canon-modal-head"><h3>${titleText}</h3><button type="button" class="canon-modal-x" data-modal-x aria-label="${isEn ? 'Close' : '关闭'}" title="${isEn ? 'Close (Esc)' : '关闭（Esc）'}">${symbol('close')}</button></div>`;
+  const singleLabel = singlePlayer ? (isEn ? 'player message' : '玩家消息') : (isEn ? 'opening greeting' : '角色开场白');
   const maxRecent = Math.max(1, chatLen - 1);
   const defaultRecent = Math.min(20, maxRecent);
   const fullEst = estimateLegacyBackfillCalls(chatLen);
   const formatCallRange = (floors: number): string => {
+    if (floors === 1) {
+      const n = visible.at(-1)?.is_user ? 1 : 2;
+      return isEn ? `~${n} analysis call(s)` : `约 ${n} 次分析调用`;
+    }
     const est = estimateLegacyBackfillCalls(floors);
     return isEn ? `~${est.min}–${est.typical} model calls` : `约 ${est.min}–${est.typical} 次模型调用`;
   };
@@ -3947,6 +4354,10 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
     return Math.max(1, Math.min(maxRecent, Math.floor(num)));
   };
   const renderTakeoverNotice = (scope: TakeoverScope, recentN: number): string => {
+    if (single) return scope === 'latest'
+      ? (isEn ? `Skip this ${singleLabel}. No calls. Start tracking on the next turn.` : `跳过这条${singleLabel}，从下一轮开始记录。建档 0 次模型调用。`)
+      : (isEn ? `Read one ${singleLabel} now. ${formatCallRange(1)}. Persona or retries may add calls.`
+        : `立即读取这条${singleLabel}，${formatCallRange(1)}。读取人设或重试可能增加费用。`);
     if (scope === 'latest') {
       return isEn
         ? `${intendedChat} · ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).`
@@ -3964,11 +4375,12 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   };
   const horae = H.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
-    const errEl = modal(`${modalHeader(t('wizardTitle'))}<div class="canon-note err">${t('validation')}: ${t('failed')}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc(e.path)}</code> ${esc(e.message)}</li>`).join('')}</ul><div class="canon-row"><button type="button" class="menu_button" data-close>${t('close')}</button></div>`);
+    const errEl = modal(`${modalHeader(t('wizardTitle'))}<div class="canon-note err">这个文件未通过资料包检查。若是插件备份，请返回选择「导入备份」。</div><button class="menu_button" data-close>返回</button>`, {onDismiss:byUser=>{if(byUser)onReturn();}});
     errEl.id = 'ce-binding';
     return;
   }
   const S = p.summary;
+  const keepPrevious=!!bindOpts?.usePrevious || currentMaterials()?.previous===S.hash;
   // Default: the pack's day-0 date (from its calendar label) and day 0 08:00 when covered.
   const origin0 = parseOriginLabel(S.originLabel);
   const covStart = parseCoverageStart(S.coverage);
@@ -3977,30 +4389,8 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   const baseStartDefault = formatTick(defTick, origin0).replace(/ \(D-?\d+\)$/, '');
   const baseOriginDefault = origin0 ? `${origin0.y}-${String(origin0.m).padStart(2, '0')}-${String(origin0.d).padStart(2, '0')}` : '';
   const packEventsCount = typeof S.events === 'number' ? S.events : (typeof S.hardCount === 'number' ? S.hardCount : 0);
-  const readChatMessagesForClock = (): { text: string; role?: string }[] => {
-    try {
-      const c = ctx();
-      const rawChat = Array.isArray(c?.chat) ? c.chat : [];
-      const skipGreeting = !!c?.extensionSettings?.[NS]?.ignoreFirstMessage;
-      const out: { text: string; role?: string }[] = [];
-      for (let i = 0; i < rawChat.length; i++) {
-        const m = rawChat[i];
-        if (!m || isGenuineSystem(m)) continue;
-        if (skipGreeting && i === 0 && !m.is_user) continue;
-        out.push({ text: typeof m.mes === 'string' ? m.mes : '', role: m.is_user ? 'user' : 'gm' });
-      }
-      if (out.length > 0) return out;
-    } catch { /* fall back to host transcript */ }
-    try {
-      const tx = H.peekTranscript ? H.peekTranscript() : H.readTranscript?.();
-      if (Array.isArray(tx) && tx.length > 0) {
-        return tx.filter((e) => e && e.role !== 'system').map((e) => ({ text: String(e.text ?? ''), role: e.role }));
-      }
-    } catch { /* ignore */ }
-    return [];
-  };
   const hasMessages = chatLen >= 1;
-  const clockMessages = hasMessages ? readChatMessagesForClock() : [];
+  const clockMessages = visible.map(m => ({ text: String(m.mes ?? ''), role: m.is_user ? 'user' : 'gm' }));
   let clockCardDate: string | undefined;
   if (hasMessages) {
     try { clockCardDate = H.cardDate?.(); } catch { clockCardDate = undefined; }
@@ -4047,7 +4437,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   const startDefault = initialClock.resolved.startLabel;
   const originDefault = initialClock.resolved.originLabel;
   const initialClockHint = renderBindClockHint(initialClock.resolved, initialClock.detected);
-  const evOptions = E.previewEvents(text).map((e) => `<option value="${e.lo - 1}">${esc(e.title)} (${esc(formatTick(e.lo, origin0))})</option>`).join('');
+  const evOptions = E.previewEvents(text).map((e,i) => `<option value="${e.lo - 1}">${E.campaign()?.uiPreferences?.spoilers?esc(e.title):'事件 '+(i+1)} (${esc(formatTick(e.lo, origin0))})</option>`).join('');
   const wpBase = baseCardKey();
   const initialReg = wpBase ? getCardProfileRegistry(wpBase, getSettings().worldProfiles) : { version: 1 as const, profiles: [] };
   const initialActiveWpId = wpBase ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
@@ -4059,6 +4449,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
   let lastObservedProgress: BackfillProgress | undefined;
   const stopBackfillTracking = () => {
+    el?.querySelector('[data-binding-tasks]')?.remove();
     if (unsubBackfill) {
       try { unsubBackfill(); } catch { /* ignore */ }
       unsubBackfill = null;
@@ -4083,25 +4474,25 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
     refreshUi();
   };
   const takeoverBoxHtml = showTakeover ? `<fieldset class="ce-takeover-box">
-      <legend class="ce-takeover-legend">${isEn ? `Legacy Long-Chat Takeover Scope (${chatLen} messages)` : `旧长聊接手范围（当前共 ${chatLen} 楼）`}</legend>
+      <legend class="ce-takeover-legend">${isEn ? `Takeover · ${chatLen} story messages` : `接管范围 · ${chatLen} 条有效剧情消息（已排除系统消息）`}</legend>
       <div class="ce-takeover-opt is-selected" data-takeover-card="latest">
         <label class="ce-takeover-head">
           <input type="radio" name="ce-takeover-scope" value="latest" checked>
-          <span class="ce-takeover-title">${isEn ? 'Start from latest floor only' : '仅从当前最新楼层起跑'}</span>
+          <span class="ce-takeover-title">${single ? (isEn ? `Skip this ${singleLabel}` : `跳过这条${singleLabel}`) : isEn ? 'Start from latest floor only' : '仅从当前最新楼层起跑'}</span>
           <span class="ce-takeover-badge ce-takeover-rec">${isEn ? 'Recommended · 0 backfill calls' : '推荐 · 0 历史回填调用'}</span>
         </label>
         <div class="ce-takeover-desc">${isEn
           ? `Mark existing ${chatLen} floors as pre-takeover baseline (0 model calls) and start tracking, auditing, and evolving from the next turn; deleting, swiping, and branching continue working normally.`
           : `把现有 ${chatLen} 楼记为接管前历史基线（不消耗模型），从下一轮发言起正常记录、审核与演化；后续删楼、翻页与建分支均正常可用。`}</div>
       </div>
-      <div class="ce-takeover-opt" data-takeover-card="recent">
+      ${single ? '' : `<div class="ce-takeover-opt" data-takeover-card="recent">
         <label class="ce-takeover-head">
           <input type="radio" name="ce-takeover-scope" value="recent">
           <span class="ce-takeover-title">${isEn ? 'Backfill recent messages only' : '仅回填最近一段对话'}</span>
         </label>
         <div class="ce-takeover-recent-ctrl" data-takeover-recent-ctrl>
-          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="10" aria-pressed="false">${isEn ? 'Last 10' : '最近 10 楼'}</button>
-          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="20" aria-pressed="false">${isEn ? 'Last 20' : '最近 20 楼'}</button>
+          ${maxRecent >= 10 ? `<button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="10" aria-pressed="false">${isEn ? 'Last 10' : '最近 10 楼'}</button>` : ''}
+          ${maxRecent >= 20 ? `<button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="20" aria-pressed="false">${isEn ? 'Last 20' : '最近 20 楼'}</button>` : ''}
           <span class="ce-takeover-num-wrap">
             <span>${isEn ? 'Custom' : '自定义'}</span>
             <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn ? 'Recent floors to backfill' : '回填最近楼层数'}">
@@ -4112,16 +4503,16 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
         <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn
           ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.`
           : `跳过更早楼层，只提取最近 <b data-takeover-recent-n>${defaultRecent}</b> 楼建立近期记忆上下文。`}</div>
-      </div>
+      </div>`}
       <div class="ce-takeover-opt" data-takeover-card="full">
         <label class="ce-takeover-head">
           <input type="radio" name="ce-takeover-scope" value="full">
-          <span class="ce-takeover-title">${isEn ? 'Full backfill from floor 1 (legacy mode)' : '完整从第 1 楼回填（原有模式）'}</span>
-          <span class="ce-takeover-badge ce-takeover-warn">${isEn
+          <span class="ce-takeover-title">${single ? (isEn ? `Read ${singleLabel} now` : `立即读取这条${singleLabel}`) : isEn ? 'Full backfill from floor 1' : '完整从第 1 楼回填'}</span>
+          <span class="ce-takeover-badge ce-takeover-warn">${single ? formatCallRange(1) : isEn
             ? `High-call warning · ~${fullEst.min}–${fullEst.typical} model calls, slower`
             : `高调用警示 · 约 ${fullEst.min}–${fullEst.typical} 次模型调用，耗时较长`}</span>
         </label>
-        <div class="ce-takeover-desc">${isEn
+        <div class="ce-takeover-desc">${single ? esc(renderTakeoverNotice('full', 1)) : isEn
           ? 'Read the full history from floor 1; click "Cancel & Stop" or press Esc anytime while binding to abort immediately.'
           : '从第 1 楼逐条读取完整旧史；绑定进行中可随时点「取消并停止」或按 Esc 立刻中止。'}</div>
       </div>
@@ -4129,23 +4520,35 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   const initialNoticeClass = showTakeover ? 'canon-note canon-bind-notice is-safe' : 'canon-note warn canon-bind-notice';
   const initialNoticeText = showTakeover
     ? renderTakeoverNotice('latest', defaultRecent)
-    : `${intendedChat} · ${chatLen} 条消息。确认后会写入本局。${existing ? '如有玩家人设，将先让模型读取人设，再分析旧消息，可能产生多次模型费用。' : ''}开局时间按第一段剧情填写。`;
+    : (isEn ? 'No story messages. Free setup, 0 model calls.' : '当前没有需要分析的剧情消息。免费建档，0 次模型调用。');
   const convBanner = bindOpts?.convergence && bindOpts.convergence.worlds.length > 1
     ? `<div class="canon-note">${esc(isEn
         ? `Multi-world pack (${bindOpts.convergence.worlds.length} worlds): ${bindOpts.convergence.worlds.map((w) => w.label).join(' × ')}. Worlds stay isolated before convergence.`
         : `多世界合包（共 ${bindOpts.convergence.worlds.length} 个世界）：${bindOpts.convergence.worlds.map((w) => w.label).join(' × ')}；汇流前各自独立，不串台。`)}</div>`
     : '';
   el = modal(`${modalHeader(t('wizardTitle'))}
-    <div><b>${esc(S.title)}</b> v${esc(S.version)} <small>(${esc(S.packId)}, ${esc(S.hash.slice(0, 12))})</small></div>
+    <div class="ce-start-checks" data-bind-review>
+      <strong>${S.packId === 'ce_chat_only_v1'?'只用聊天建档':'使用资料包建档'} · 还未写入</strong>
+      <div>${chatLen} 条有效消息 · ${firstCheck.players} 条来自玩家。预览不调用模型，不改原卡或聊天。</div>
+      ${checkLabels.map(n=>`<div>${esc(n)}</div>`).join('')}
+      ${firstCheck.greetingMenu ? '<div>还在捏人或选开场时，可以先返回聊天，完成后再来。</div>' : ''}
+      ${!connectionSelected()?'<div>请先返回「本局」选择可用的分析连接，再确认绑定。</div>':''}
+    </div>
+    <div><b>${E.campaign()?.uiPreferences?.spoilers ? esc(S.title + ' v' + S.version) : blindPack(S.hash)}</b></div>
+    ${keepPrevious?'<div class="canon-note" data-opening-kept>这次用旧资料开局。不会解析变动，也不会把变动标为已处理。</div>':S.packId!=='ce_chat_only_v1' && seenScope ? `<label class="checkbox_label ce-review-ack"><input type="checkbox" data-remember-material ${!seenLink || seenLink.hash===S.hash?'checked':''}>${seenLink && seenLink.hash!==S.hash?'替换本世界原先的推荐。':''}绑定成功后，记住这份资料供本卡同一世界下次开局核对。</label>`:''}
     <div>${t('validation')}: <b>${t('ok')}</b> · ${t('coverage')}: ${esc(S.coverage)} · ${t('hardCount')}: ${S.hardCount}</div>
     ${convBanner}
     <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? '' : ' hidden'}>${showInitialWp && initialWpLabel ? `当前世界观档案：<b>${esc(initialWpLabel.name)}</b>` : ''}</div>
-    ${p.warnings.length ? `<details><summary>${t('warnings')} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc(w.path)} ${esc(w.message)}</li>`).join('')}</ul></details>` : ''}
+    ${E.campaign()?.uiPreferences?.spoilers && p.warnings.length ? `<details><summary>${t('warnings')} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc(w.path)} ${esc(w.message)}</li>`).join('')}</ul></details>` : ''}
     ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t('horaeDetected')}: ${esc(horae.date || '')} ${esc(horae.time || '')} ${esc(horae.location || '')}</div>` : ''}
     ${existing && !showTakeover ? `<div class="canon-note">${t('existingChat')}</div>` : ''}
     ${takeoverBoxHtml}
     <div class="${initialNoticeClass}" data-bind-notice>${esc(initialNoticeText)}</div>
-    <div class="canon-note warn canon-multiworld-hint" hidden></div>
+    <div class="canon-note warn canon-multiworld-hint"${firstCheck.worlds?'':' hidden'}>
+      <span>看起来有多条路线。先在角色卡中选好世界，再核对档案。</span>
+      <button type="button" class="menu_button" data-jump="profiles">选择或新建世界观档案</button>
+      <label class="checkbox_label"><input type="checkbox" data-confirm-world>我已核对本局的世界和档案（可使用默认档案）</label>
+    </div>
     <label>${t('startTime')} <input class="text_pole canon-start" value="${esc(startDefault)}" placeholder="${esc(t('startPlaceholder'))}"></label>
     <div class="canon-note canon-bind-clock-hint"${initialClockHint ? '' : ' hidden'}>${esc(initialClockHint)}</div>
     <label>${t('startBefore')} <select class="canon-start-ev"><option value="">—</option>${evOptions}</select></label>
@@ -4153,7 +4556,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
     ${S.originLabel ? `<div class="canon-note">${t('packOrigin')}: ${esc(S.originLabel)}</div>` : ''}
     <div class="canon-row"><button type="button" class="menu_button canon-confirm">${t('confirmBind')}</button><button type="button" class="menu_button canon-bind-close" data-close>${t('close')}</button></div>
     <div class="canon-wizard-status"></div>`, {
-    onDismiss: cancelInFlightBinding,
+    onDismiss: byUser=>{ const running=bindingInFlight; cancelInFlightBinding(); if(byUser&&!running)onReturn(); },
   });
   el.id='ce-binding';
   const takeoverBox = el.querySelector<HTMLElement>('.ce-takeover-box');
@@ -4281,6 +4684,10 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
     if (!baseNow) { bindProfileEl.hidden = true; return; }
     const regNow = getCardProfileRegistry(baseNow, getSettings().worldProfiles);
     const activeNow = activeWorldProfileId();
+    checkedProfile = activeNow;
+    cachedMounted = null;
+    const ack=el.querySelector<HTMLInputElement>('[data-confirm-world]');
+    if (ack) ack.checked=false;
     const labelNow = formatProfileLabel(baseNow, activeNow, getSettings().worldProfiles);
     if (regNow.profiles.length > 0 || activeNow !== DEFAULT_WORLD_PROFILE_ID) {
       bindProfileEl.innerHTML = `当前世界观档案：<b>${esc(labelNow.name)}</b>`;
@@ -4292,10 +4699,11 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   };
   const mwHintEl = el.querySelector<HTMLElement>('.canon-multiworld-hint');
   let cachedMounted: Awaited<ReturnType<typeof loadMountedLoreEntries>> | null = null;
-  void (async () => {
+  let needsProfileCheck=firstCheck.worlds;
+  const mountedProbe = (async () => {
     try {
       const loaded = await loadMountedLoreEntries();
-      if (!el.isConnected || H.chatId() !== intendedChat || guideKey(H) !== intendedCard) return;
+      if (!el.isConnected || !sameChat() || activeWorldProfileId()!==initialActiveWpId) return;
       cachedMounted = loaded;
       const baseNow = baseCardKey();
       const regNow = baseNow ? getCardProfileRegistry(baseNow, getSettings().worldProfiles) : { version: 1 as const, profiles: [] };
@@ -4304,7 +4712,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
         entries: loaded.items.map((item) => ({ title: item.title, enabled: !item.sourceDisabled })),
       });
       if (hint.likelyMultiWorld && mwHintEl) {
-        mwHintEl.innerHTML = `<span>检测到此角色卡可能包含多世界观或大量停用分支条目：建议先在开场完成世界/MOD 选择，再确认对应的世界观档案后启用。</span><button type="button" class="menu_button canon-btn" data-jump="profiles">切换 / 管理世界观档案</button>`;
+        needsProfileCheck=true;
         mwHintEl.hidden = false;
       }
     } catch {
@@ -4313,7 +4721,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   })();
   el.addEventListener('click', (ev) => {
     const jb = (ev.target as HTMLElement).closest('[data-jump]') as HTMLElement | null;
-    if (jb && jb.dataset.jump === 'profiles') {
+    if (!bindingInFlight && jb && jb.dataset.jump === 'profiles') {
       void openWorldProfilesDialog({ onChanged: syncBindProfile }).catch((err) => reportError('world-profiles', err));
     }
   });
@@ -4327,9 +4735,24 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   });
   el.querySelector('.canon-confirm')!.addEventListener('click', async () => {
     if (bindingInFlight) return;
-    if(!el.isConnected||H.chatId()!==intendedChat||guideKey(H)!==intendedCard||H.getCampaign()){
+    if(!el.isConnected||!sameChat()){
       el.remove();toast('warning','当前聊天或绑定已变化，请重新打开启用向导。');return;
     }
+    const errorBox=el.querySelector<HTMLElement>('.canon-wizard-status')!;
+    const guardOpening = () => {
+      if (bindOpts?.reuseScope && (bindOpts.reuseScope!==openingSpace() || currentMaterials()?.[keepPrevious?'previous':'selected']!==S.hash))
+        return '已切换世界或资料，请重新选择对应的资料包。';
+      if (!hostIsWriter() || H.writeConflict?.() || E.hasPendingUnbindVerification?.() || E.isBusy() || offlineNow())
+        return '当前无法写入。请先检查联网、写入权限和正在处理的任务。';
+      if (activeWorldProfileId()!==checkedProfile || initialOptions!==openingOptions()
+          || openedWith!==bindSnapshot() || storyMessages().length!==chatLen)
+        return '消息、开场设置或世界观档案已变，请重新打开预览。';
+      if (checkedConnection!==getSettings().taskProfileId || !connectionSelected())
+        return '请返回「本局」核对分析连接，再重新预览。';
+      return '';
+    };
+    const reason=guardOpening();
+    if (reason) {errorBox.textContent=reason;return;}
     const o = (el.querySelector('.canon-origin') as HTMLInputElement).value.trim().match(/^(\d{1,6})-(\d{1,2})-(\d{1,2})$/);
     const startRaw = (el.querySelector('.canon-start') as HTMLInputElement).value;
     const autoAlignedSandbox = S.hardCount === 0 && lastClock.resolved.realignedOrigin && !userEditedOrigin;
@@ -4341,23 +4764,36 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
     const closeBtn = el.querySelector<HTMLButtonElement>('[data-close]');
     const stopLabel = getLang() === 'en' ? 'Cancel & Stop' : '取消并停止';
     const clampedRecent = showTakeover && selectedScope === 'recent' ? clampRecent(recentInput?.value) : undefined;
+    const remember=!!el.querySelector<HTMLInputElement>('[data-remember-material]')?.checked;
+    const lockFields = (lock:boolean) => {
+      for(const input of el.querySelectorAll<HTMLInputElement>('.canon-start,.canon-start-ev,.canon-origin,[data-confirm-world],[data-remember-material],[data-jump="profiles"]'))
+        input.disabled=lock;
+    };
     try {
       bindingInFlight = true;
       userCancelled = false;
       syncTakeoverUi();
+      lockFields(true);
       if (confirmBtn) confirmBtn.disabled = true;
       if (closeBtn) closeBtn.textContent = stopLabel;
-      const isZeroBackfill = showTakeover && selectedScope === 'latest';
+      const isZeroBackfill = !showTakeover || selectedScope === 'latest';
       const backfillStartedAt = Date.now();
       let firstObservedCurrent: number | null = null;
       let completedSamples = 0;
       const paintProgress = (bp: BackfillProgress | undefined) => {
         if (!bindingInFlight || userCancelled || !el?.isConnected) return;
         if (isZeroBackfill && !bp) {
-          status.innerHTML = `<div class="canon-note">${esc(isEn ? 'Recording baseline (0 backfill calls)…' : '正在写入基线并完成绑定（0 历史回填调用）…')}</div>`;
+          status.innerHTML = `<div class="canon-note">${esc(isEn ? 'Recording baseline (0 backfill calls)…' : '正在核对档案和消息，确认后建档（不补读历史）…')}</div>`;
           return;
         }
         if (bp) {
+          if(E.backfillTask&&!el.querySelector('[data-binding-tasks]')){
+            const tasks=document.createElement('button');
+            tasks.type='button';tasks.dataset.bindingTasks='';
+            tasks.textContent=isEn?'Tasks · pause or resume':'任务 · 暂停或继续补读';
+            tasks.onclick=()=>openTasks(H,E);
+            status.before(tasks);
+          }
           if (firstObservedCurrent === null) firstObservedCurrent = Math.max(0, bp.current - 1);
           completedSamples = Math.max(completedSamples, Math.max(bp.current, bp.current - firstObservedCurrent));
           lastObservedProgress = bp;
@@ -4382,50 +4818,59 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
           paintProgress(lastObservedProgress);
         }, 1000);
       }
+      await mountedProbe;
+      if (userCancelled || !el.isConnected) return;
+      if (!sameChat()) {el.remove();toast('warning','当前聊天已变化，请重新打开预览。');return;}
+      const guardReason=guardOpening();
+      if (guardReason) throw Error(guardReason);
+      if (needsProfileCheck && !el.querySelector<HTMLInputElement>('[data-confirm-world]')?.checked) {
+        el.querySelector<HTMLInputElement>('[data-confirm-world]')?.focus();
+        throw Error('请先确认当前世界和档案，再启用本局。');
+      }
       const resolvedProfileId = activeWorldProfileId();
       let worldBaseline: WorldbookBaseline | undefined;
-      try {
-        const owner = account();
-        const effKey = cardKey(resolvedProfileId);
-        if (owner && effKey) {
-          const periodState = await readCardPeriodState(owner, effKey);
-          worldBaseline = sanitizeWorldbookBaseline(periodState?.worldBaseline);
-        }
-      } catch {
-        worldBaseline = undefined;
-      }
-      if (!worldBaseline && !userCancelled && el.isConnected) {
+      // A linked pack is compared against its own reference. The active world may also
+      // have a newer, unrelated workbench snapshot which must not replace that reference.
+      if(keepPrevious || bindOpts?.reuseScope){
+        const ref=await linkedBooks(materialTarget(sameChat),resolvedProfileId,S.hash);
+        if(!ref || ref.revision!==seenLink?.revision)throw Error('资料归属已变，请返回核对。');
+        worldBaseline=ref.baseline;
+      } else if(!seenLink || seenLink.hash===S.hash){
         try {
-          const loaded = cachedMounted ?? (await loadMountedLoreEntries());
-          if (loaded.books.length > 0 || loaded.items.length > 0) {
-            worldBaseline = buildWorldbookBaseline({
-              profileId: resolvedProfileId,
-              books: loaded.books.map((b) => b.name),
-              includeDisabled: false,
-              extractInitVar: false,
-              entries: loaded.items.map((item) => ({
-                book: item.book,
-                uid: item.uid,
-                title: item.title,
-                keys: item.keys,
-                content: item.content,
-                enabled: !item.sourceDisabled,
-              })),
-            });
+          const owner=account(),effKey=cardKey(resolvedProfileId);
+          if(owner && effKey){
+            const state=await readCardPeriodState(owner,effKey);
+            worldBaseline=baselineForProfile(state?.worldBaseline,resolvedProfileId);
           }
-        } catch {
-          worldBaseline = undefined;
+        } catch { /* no verified workbench reference */ }
+      }
+      if(!keepPrevious && !userCancelled && el.isConnected){
+        const now=await loadMountedLoreEntries().catch(()=>null);
+        if(cachedMounted && booksDigest(cachedMounted)!==booksDigest(now??undefined))
+          throw Error('预览后世界书有变化，请返回重新核对。');
+        cachedMounted=now;
+        if(!worldBaseline && now && (now.books.length || now.items.length)){
+          worldBaseline=mountedBaseline(now,resolvedProfileId);
         }
       }
       if (userCancelled) {
         bindingInFlight = false;
         return;
       }
-      if(!el.isConnected||H.chatId()!==intendedChat||guideKey(H)!==intendedCard||H.getCampaign()){
+      if(!el.isConnected||!sameChat()){
         bindingInFlight = false;
         if (el.isConnected) el.remove();
         toast('warning','当前聊天或绑定已变化，请重新打开启用向导。');return;
       }
+      if(bindOpts?.reuseScope){
+        const view=await inspectLinks(materialTarget(sameChat),true);
+        if(view[keepPrevious?'previous':'selected']!==S.hash || view.links.find(x=>x.key===openingSpace())?.revision!==seenLink?.revision)throw Error('资料归属或世界书已变，请返回后重新核对。');
+      }
+      if(userCancelled || !el.isConnected || !sameChat())return;
+      const finalReason=guardOpening();
+      if(finalReason || resolvedProfileId!==activeWorldProfileId())throw Error(finalReason || '世界观档案已变化，请重新预览。');
+      if (needsProfileCheck && !el.querySelector<HTMLInputElement>('[data-confirm-world]')?.checked)
+        throw Error('请重新核对当前世界和档案。');
       const takeoverOpts: { takeoverScope?: TakeoverScope; takeoverRecentCount?: number } = showTakeover
         ? (selectedScope === 'recent'
           ? { takeoverScope: 'recent', takeoverRecentCount: clampedRecent }
@@ -4444,14 +4889,34 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
         bindingInFlight = false;
         return;
       }
-      getLock()?.setCampaign(E.campaign()!.sessionId);
-      await E.reconcile('binding');
+      // The file already owns its lock before binding. Keep it across rebinds.
+      await E.reconcile('binding', { allowModel: !isZeroBackfill });
       stopBackfillTracking();
       bindingInFlight = false;
       if (userCancelled || !el.isConnected || H.chatId()!==intendedChat || guideKey(H)!==intendedCard) return;
       scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors, { immediate: true });
       const insp = E.inspector(false);
       const camp = E.campaign()!;
+      let materialMessage='';
+      if(remember && S.packId!=='ce_chat_only_v1' && camp.packHash===S.hash){
+        const same=()=>el.isConnected && E.campaign()===camp && H.chatId()===intendedChat
+          && account()===ownerAtOpen && activeWorldProfileId()===resolvedProfileId && sameScope(seenScope);
+        try{
+          const saved=await rememberBinding(materialTarget(same),S.hash,cachedMounted,seenLink?.revision);
+          if(saved)materialMessage='已记住本卡本世界的资料，下次开局会重新核对。';
+        }catch{/* The campaign itself was saved, do not ask for another bind. */}
+        if(!materialMessage)materialMessage='本局已启用。推荐资料未确认，可在「世界资料」重新核对归属。';
+        materials=undefined;
+        if(!el.isConnected || E.campaign()!==camp)return;
+      }
+      // This hint belongs to this binding and this page only. It cannot follow a branch switch.
+      const session=camp.sessionId,branch=camp.branchId,pack=camp.packHash,epoch=E.getNavigationEpoch?.();
+      const current=()=>E.campaign()===camp && camp.enabled && H.chatId()===intendedChat &&
+        ownerAtOpen===account() && session===camp.sessionId && branch===camp.branchId && pack===camp.packHash &&
+        resolvedProfileId===activeWorldProfileId() && epoch===E.getNavigationEpoch?.();
+      let tip='';
+      try{tip=checkAfterBind(H,E,getSettings(),cachedMounted);}catch{/* the binding itself succeeded */}
+      bindTip=tip&&current()?{text:tip,current}:undefined;
       const takeoverSummaryLine = showTakeover
         ? (selectedScope === 'latest'
           ? `<div>${isEn ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `接管范围：仅从当前最新楼层起跑（已跳过前 ${chatLen} 楼历史基线，0 回填调用）`}</div>`
@@ -4460,13 +4925,20 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
             : `<div>${isEn ? 'Takeover scope: Full backfill from floor 1' : '接管范围：完整从第 1 楼回填'}</div>`)
         : '';
       el.querySelector('.canon-modal')!.innerHTML = `${modalHeader(t('bindingSummary'))}
-        <div>${t('startTime')}: ${esc(camp.binding.startLabel)} · ${esc(E.packInfo()?.packId || '')}@${esc(camp.packVersion)}</div>
+        <div>${t('startTime')}: ${esc(camp.binding.startLabel)} · ${isBlind() ? blindPack(camp.packHash) : esc(E.packInfo()?.packId + '@' + camp.packVersion)}</div>
         ${takeoverSummaryLine}
+        ${materialMessage?`<div class="canon-note" data-material-saved>${esc(materialMessage)}</div>`:''}
         <div>${t('examined')}: ${camp.manifest.length} / ${res.examined}</div>
-        <div>${t('deviations')}: ${insp?.deviations.length ? insp.deviations.map((d) => esc(`${d.title}: ${d.disposition}`)).join('; ') : '—'}</div>
-        <div>${t('unresolved')}: ${[...res.unresolved, camp.recoveryState.status !== 'ok' ? camp.recoveryState.reason : ''].filter(Boolean).map(esc).join('; ') || '—'}</div>
+        <div>${t('deviations')}: ${isBlind() ? '已隐藏详情' : insp?.deviations.length ? insp.deviations.map((d) => esc(`${d.title}: ${d.disposition}`)).join('; ') : '—'}</div>
+        <div>${t('unresolved')}: ${isBlind() ? res.unresolved.length + ' 项' : [...res.unresolved, camp.recoveryState.status !== 'ok' ? camp.recoveryState.reason : ''].filter(Boolean).map(esc).join('; ') || '—'}</div>
+        ${bindTip?`<div class="ce-first-tip" data-first-tip><span>${esc(tip)}</span><button type="button" data-opening-checkup>查看</button><button type="button" data-ignore-checkup>忽略</button></div>`:''}
         <div class="canon-row">${E.playerIdentityView()?.candidates.some(p=>p.matched)?'<button class="menu_button canon-identify">核对与玩家同名的人物</button>':''}<button class="menu_button" data-close>${t('keep')}</button><button class="menu_button canon-follow">保留并继续教程</button><button class="menu_button canon-undo">${t('undoBind')}</button></div>`;
-      el.querySelector('.canon-identify')?.addEventListener('click',()=>{if(E.campaign()===camp)openPlayerIdentity(E);});
+      el.querySelector('[data-opening-checkup]')?.addEventListener('click',()=>{if(current()){el.remove();openCheckupPanel();}});
+      el.querySelector('[data-ignore-checkup]')?.addEventListener('click',()=>{
+        if(current())bindTip=undefined;
+        el.querySelector('[data-first-tip]')?.remove();
+      });
+      el.querySelector('.canon-identify')?.addEventListener('click',()=>{if(E.campaign()===camp)mayReadOriginal()&&openPlayerIdentity(E);});
       el.querySelector('.canon-follow')!.addEventListener('click',()=>{el.remove();guide?.open(4);});
       el.querySelector('.canon-undo')!.addEventListener('click', async () => {
         try {
@@ -4481,9 +4953,10 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
       bindingInFlight = false;
       if (userCancelled || !el.isConnected) return;
       syncTakeoverUi();
+      lockFields(false);
       if (confirmBtn && !H.getCampaign()) confirmBtn.disabled = false;
       if (closeBtn) closeBtn.textContent = t('close');
-      status.innerHTML = `<div class="canon-note err">${esc((e as Error).message)}</div>`;
+      status.innerHTML = `<div class="canon-note err">${isBlind() ? '请核对本局进度和连接。盲玩已隐藏原始报错。' : esc((e as Error).message)}</div>`;
     } finally {
       stopBackfillTracking();
       bindingInFlight = false;
@@ -4506,7 +4979,7 @@ function parseCoverageRange(cov: string): { start: number; end: number } | null 
   return { start, end };
 }
 
-type PackUpdateMeta = { profileId?: string; baseline?: WorldbookBaseline };
+type PackUpdateMeta = { profileId?: string; baseline?: WorldbookBaseline; verifyBooks?:()=>Promise<void> };
 
 function toEnginePackUpdateOpts(meta?: PackUpdateMeta): { worldProfileId?: string; worldBaseline?: WorldbookBaseline } | undefined {
   if (!meta) return undefined;
@@ -4525,23 +4998,22 @@ async function updateOrRelink(text: string, meta?: PackUpdateMeta, callerIntent?
     toast('warning', intentCheck.reasonZh || '目标聊天或写入锁已变化，已阻止资料包更新。');
     return;
   }
+  const block = maintenance(E, hostIsWriter(), !!H.writeConflict?.()).reason('update');
+  if (block) { toast('warning', block); return; }
   const c = E.campaign();
+  if (c && ((meta?.profileId!==undefined && meta.profileId!==(c.worldProfileId??'default'))
+    || (meta?.baseline && !baselineForProfile(meta.baseline,c.worldProfileId)))) {
+    toast('warning','该资料属于其他世界观档案，请切换到对应档案后重新同步。');
+    return;
+  }
   const p = E.previewPack(text);
   if (c && p.ok && p.summary?.hash === c.packHash) {
     const syncMeta = async () => {
-      let updated = false;
-      if (meta?.baseline) {
-        await E.setWorldBaseline(meta.baseline);
-        updated = true;
-      }
-      if (meta?.profileId !== undefined) {
-        const nextPid = meta.profileId === DEFAULT_WORLD_PROFILE_ID ? undefined : meta.profileId;
-        if ((c.worldProfileId || undefined) !== nextPid) {
-          await E.setWorldProfile(nextPid);
-          updated = true;
-        }
-      }
-      return updated;
+      if (!meta?.baseline) return false;
+      if (E.campaign()!==c || (c.worldProfileId??'default')!==pinnedIntent.profileId || H.chatId()!==pinnedIntent.chatId)
+        throw Error('聊天或世界观已切换，请重新体检。');
+      await E.setWorldBaseline(meta.baseline);
+      return true;
     };
     if (E.packMissing() || E.packContentAnomaly?.() || E.packTransientError?.()) {
       await E.relinkPack(text);
@@ -4570,23 +5042,44 @@ function openUpdateWizard(text: string, meta?: PackUpdateMeta, callerIntent?: Pi
   const preview = E.previewPackUpdateReadOnly(text);
   const d = preview.diff;
   if (!d.ok) {
-    const errModal = modal(`<div class="canon-note err">${d.errors.map((e) => esc(e.message)).join('<br>')}</div><button class="menu_button" data-close>${t('close')}</button>`);
+    const errModal = modal(`<div class="canon-note err">${isBlind() ? '更新文件未通过校验，请核对资料包和版本。' : d.errors.map((e) => esc(e.message)).join('<br>')}</div><button class="menu_button" data-close>${t('close')}</button>`);
     errModal.id = 'ce-update-pack';
     return;
   }
+  const listChanges=(rows:readonly string[])=>isBlind()?rows.length+' 项（已隐藏名称）':rows.join(', ')||'—';
   const entityLine = d.entityDelta
     ? `<div>实体：${d.entityDelta.before} → ${d.entityDelta.after}（+${d.entityDelta.added} / -${d.entityDelta.removed}）</div>`
     : '';
   const relationLine = d.relationDelta
     ? `<div>关系：${d.relationDelta.before} → ${d.relationDelta.after}</div>`
     : '';
+  const report = preview.continuity;
+  const calls = estimateLegacyBackfillCalls(preview.pendingStoryFloors);
+  const needReview = !!report && (report.supplement || !!report.ambiguous || report.differentDate || !!report.conflicts || report.replayConflict);
+  const continuity = report ? `<div class="ce-start-checks" data-update-continuity>
+    <strong>${report.supplement?'在本局补充原作资料':'本局进度核对'} · 尚未写入</strong>
+    <div>保留原聊天、当前分支和开局时间。不会自动合并两份资料包，请核对所选文件。</div>
+    <div>已有关系记录 ${report.relationships} 条 · 手动记录 ${report.manual} 条（不含初始人设）</div>
+    <div>本局人物 · 可对应显示 ${report.linked} 人 · 待核对 ${report.pending} 人 · 同名待区分 ${report.ambiguous} 人 · 暂无对应 ${report.noMatch} 人</div>
+    <div>原记录保留。只有满足唯一匹配条件的人物会关联显示，无法对应的继续按本局记录。${isBlind()?'盲玩只显示数量。':esc(report.examples.join('，'))}</div>
+    <div>旧剧情缺失或名称变化 ${report.conflicts} 项 · ${report.replayConflict?'重放时遇到冲突，请核对。':'新加入的事件不会被补记为已发生。'}</div>
+    ${report.unconfirmedPast?`<div>按原作时间已有 ${report.unconfirmedPast} 项已过时间，只作参考，未写进开局经历。继续玩时也不会自动补算。</div>`:''}
+    ${report.differentDate?'<div>两边的起始日期不一致。沿用本局日历，请核实第 0 天是否对应。</div>':''}
+    ${report.afterCoverage?'<div>本局时间已超出资料的时间范围，请核对是否选对版本。</div>':''}
+    ${preview.pendingStoryFloors?`<div>第 ${report.firstIssue} 楼起需复核。若另行补读，粗估 ${calls.min} 至 ${calls.typical} 次请求，实际可能更多。现在不补读。</div>`:'<div>本次无需补读，模型费用为 0。</div>'}
+    ${report.blocked?`<div class="canon-note err" role="alert">${esc(report.blocked)}</div>`:''}
+  </div>`:'';
   const impactLine = `<div>楼层影响（只读预检 · 0 自动模型调用）：可直接复用 <b>${preview.reusableStoryFloors}</b> 楼 · 需后续核对差异 <b>${preview.pendingStoryFloors}</b> 楼</div>`;
-  const el = modal(`<div class="canon-modal-head"><h3>${t('updatePack')}</h3><button type="button" class="canon-modal-x" data-modal-x aria-label="关闭">✕</button></div>
-    <div class="canon-note">${t('updatePreview')}</div>
-    <div class="canon-note">本次更新确认本身 <b>0 自动模型调用</b>（同时自动保留可一键回退的升级前快照）；未变楼层 0 费用命中缓存，存在差异的楼层将留作待处理项供你决定。</div>
-    ${impactLine}${entityLine}${relationLine}
-    <div>changed: ${esc(d.changed.join(', ') || '—')}</div><div>deleted: ${esc(d.deleted.join(', ') || '—')}</div><div>added: ${esc(d.added.join(', ') || '—')}</div>
-    <div><b>${getLang() === 'en' ? 'HARD contract changes:' : '必达主线节点（HARD）变更：'}</b> ${esc(d.hardChanged.join(', ') || '—')}</div>
+  const el = modal(`<div class="canon-modal-head"><h3>${report?.supplement?'补充原作资料':t('updatePack')}</h3><button type="button" class="canon-modal-x" data-modal-x aria-label="关闭">✕</button></div>
+      ${continuity}
+      <div class="canon-note">先备份，再确认应用。更新不调用模型，保留上一次回退快照。备份可能含未公开剧情，请自己保管。</div>
+      ${impactLine}
+      <details class="ce-update-diff"><summary>资料包差异 · 新增 ${d.added.length} / 变更 ${d.changed.length} / 移除 ${d.deleted.length} 条事件</summary>
+        ${entityLine}${relationLine}
+        <div>变更 ${esc(listChanges(d.changed))}</div><div>移除 ${esc(listChanges(d.deleted))}</div><div>新增 ${esc(listChanges(d.added))}</div>
+        <div>${getLang() === 'en' ? 'HARD contract changes:' : '必达主线节点（HARD）变更：'} ${esc(listChanges(d.hardChanged))}</div>
+      </details>
+      ${needReview&&!report?.blocked?'<label class="checkbox_label ce-review-ack"><input type="checkbox" data-upd-review>我已核对作品、人物和时间，确认沿用这局的进度。</label>':''}
     <div data-upd-exp-status style="margin-top:8px;"></div>
     <label class="checkbox_label" data-upd-dl-ack-wrap hidden style="display:flex;gap:6px;margin-top:6px;">
       <input type="checkbox" data-upd-dl-ack>
@@ -4594,10 +5087,10 @@ function openUpdateWizard(text: string, meta?: PackUpdateMeta, callerIntent?: Pi
     </label>
     <div data-upd-apply-status style="margin-top:8px;"></div>
     <div class="canon-row" style="margin-top:10px;">
-      <button type="button" class="menu_button canon-exp">${t('exportBackup')}</button>
+      <button type="button" class="menu_button canon-exp"${report?.blocked?' disabled':''}>${t('exportBackup')}</button>
       <button type="button" class="menu_button canon-apply" disabled>${t('applyUpdate')}</button>
       <button type="button" class="menu_button" data-close>${t('close')}</button>
-    </div>`);
+    </div>`, { onDismiss: byUser => { if (byUser && modalIntent.onReturn && validateUiActionIntent(modalIntent).ok) queueMicrotask(modalIntent.onReturn); } });
   el.id = 'ce-update-pack';
 
   const applyBtn = el.querySelector<HTMLButtonElement>('.canon-apply')!;
@@ -4606,31 +5099,48 @@ function openUpdateWizard(text: string, meta?: PackUpdateMeta, callerIntent?: Pi
   const ackCb = el.querySelector<HTMLInputElement>('[data-upd-dl-ack]')!;
   const applyStatusEl = el.querySelector<HTMLElement>('[data-upd-apply-status]')!;
 
+  const valid = () => el.isConnected && validateUiActionIntent(modalIntent, { requireWriter: true }).ok
+    && !maintenance(E, hostIsWriter(), !!H.writeConflict?.()).reason('update');
+  const reviewAck = el.querySelector<HTMLInputElement>('[data-upd-review]');
+  const exportBtn = el.querySelector<HTMLButtonElement>('.canon-exp')!;
+  let waitingForAck = false;
+  const reviewed=()=> !report?.blocked && (!needReview || !!reviewAck?.checked);
+  const updateGate=()=>{applyBtn.disabled = !verified || !reviewed();};
+  reviewAck?.addEventListener('change',updateGate);
+  let verified = false;
   ackCb.addEventListener('change', () => {
     const chk = validateUiActionIntent(modalIntent, { requireWriter: true });
-    if (!chk.ok || H.chatId() !== intendedChat || E.campaign() !== initialCamp) {
+    if (!waitingForAck || !valid() || !chk.ok || H.chatId() !== intendedChat || E.campaign() !== initialCamp) {
       ackCb.checked = false;
       applyBtn.disabled = true;
       expStatusEl.innerHTML = `<div class="canon-note err">${esc(chk.reasonZh || '当前聊天或存档已切换，请重新打开更新预览。')}</div>`;
       return;
     }
-    applyBtn.disabled = !ackCb.checked;
+    verified = ackCb.checked;
+    updateGate();
   });
 
-  el.querySelector('.canon-exp')!.addEventListener('click', async () => {
+  exportBtn.addEventListener('click', async () => {
+    if (exportBtn.disabled) return;
+    waitingForAck = verified = ackCb.checked = false;
+    ackWrap.hidden = applyBtn.disabled = true;
     const chk = validateUiActionIntent(modalIntent, { requireWriter: true });
-    if (!chk.ok || H.chatId() !== intendedChat || E.campaign() !== initialCamp) {
+    if (!valid() || !chk.ok || H.chatId() !== intendedChat || E.campaign() !== initialCamp) {
       expStatusEl.innerHTML = `<div class="canon-note err">${esc(chk.reasonZh || '当前聊天或存档已变化，已中止备份导出。')}</div>`;
       return;
     }
+    exportBtn.disabled = true;
     try {
       const bundle = E.exportBackupBundle();
-      const res = await exportLocalFileHonest(`canon-backup-before-update-${Date.now()}.json`, bundle.json);
+      const res = await exportLocalFileHonest(`canon-backup-before-update-${Date.now()}.json`, bundle.json, { requireReadback: true, stillCurrent: valid });
+      if (!valid()) { expStatusEl.textContent = '进度或权限已变，请重新核对。'; return; }
       if (res.status === 'verified_written') {
+        verified = true;
         ackWrap.hidden = true;
-        applyBtn.disabled = false;
-        expStatusEl.innerHTML = `<div class="canon-note">${esc(res.messageZh)} 已解锁「${esc(t('applyUpdate'))}」。</div>`;
+        updateGate();
+        expStatusEl.innerHTML = `<div class="canon-note">${esc(res.messageZh)} ${reviewed()?'可以应用更新。':'请再核对上方的作品、人物和时间。'}</div>`;
       } else if (res.status === 'triggered_unverified') {
+        waitingForAck = true;
         ackCb.checked = false;
         ackWrap.hidden = false;
         applyBtn.disabled = true;
@@ -4643,19 +5153,25 @@ function openUpdateWizard(text: string, meta?: PackUpdateMeta, callerIntent?: Pi
       }
     } catch (err) {
       applyBtn.disabled = true;
-      expStatusEl.innerHTML = `<div class="canon-note err">${esc((err as Error)?.message || String(err))}</div>`;
-    }
+      expStatusEl.innerHTML = `<div class="canon-note err">${isBlind() ? '备份未确认，请检查文件和权限。' : esc((err as Error)?.message || String(err))}</div>`;
+    } finally { exportBtn.disabled = false; }
   });
 
   applyBtn.addEventListener('click', async () => {
-    if (applyBtn.disabled) return;
+    if (applyBtn.disabled || !reviewed() || !verified || exportBtn.disabled) return;
     const chk = validateUiActionIntent(modalIntent, { requireWriter: true });
-    if (!chk.ok || H.chatId() !== intendedChat || E.campaign() !== initialCamp) {
+    if (!valid() || !chk.ok || H.chatId() !== intendedChat || E.campaign() !== initialCamp) {
       applyStatusEl.innerHTML = `<div class="canon-note err">${esc(chk.reasonZh || '等待期间聊天或存档已变化，已安全中止更新。')}</div>`;
       return;
     }
-    applyBtn.disabled = true;
+    applyBtn.disabled = exportBtn.disabled = ackCb.disabled = true;
+    if (reviewAck) reviewAck.disabled = true;
     try {
+      if(meta?.verifyBooks){
+        await meta.verifyBooks();
+        if(!valid() || !validateUiActionIntent(modalIntent,{requireWriter:true}).ok || !reviewed() || !verified)
+          throw Error('等待期间聊天或权限已变，请重新核对。');
+      }
       await E.applyPackUpdate(text, {
         ...(toEnginePackUpdateOpts(meta) || {}),
         expectedPreviewFingerprint: preview.previewFingerprint,
@@ -4663,8 +5179,9 @@ function openUpdateWizard(text: string, meta?: PackUpdateMeta, callerIntent?: Pi
       el.remove();
       toast('info', '资料包已更新并完成服务器读回确认（已保留可一键回退的升级前快照）。');
     } catch (e) {
-      applyBtn.disabled = false;
-      applyStatusEl.innerHTML = `<div class="canon-note err">${esc((e as Error)?.message || String(e))}</div>`;
+      verified=false; applyBtn.disabled=true; exportBtn.disabled=ackCb.disabled=false; ackCb.checked=false; waitingForAck=false;
+      if (reviewAck) reviewAck.disabled = false;
+      applyStatusEl.innerHTML = `<div class="canon-note err">${isBlind() ? '更新未确认，请重新核对进度。' : esc((e as Error)?.message || String(e))}</div>`;
       reportError('pack', e);
     }
     refreshUi();
@@ -4748,12 +5265,14 @@ async function mergeProfilesWithBaseFocus(baseCard: string, localReg: CardWorldP
 }
 
 /** Standalone zero-native-dialog World Profile manager for multi-world / MOD character cards. */
-export async function openWorldProfilesDialog(opts?: { onChanged?: () => void }): Promise<void> {
+export async function openWorldProfilesDialog(opts?: { onChanged?: () => void; onReturn?: () => void }): Promise<void> {
   syncHostTheme();
   if (document.getElementById('ce-world-profiles')) return;
   ensureFeedbackStyle();
   const baseCard = baseCardKey();
   const intendedChat = H?.chatId?.() || '';
+  const intendedCampaign=H?.getCampaign?.();
+  const intendedBranch=intendedCampaign?.branchId;
   const ch = ctx()?.characters?.[ctx()?.characterId];
   const cardTitle = String(ch?.name || ctx()?.name2 || '').trim();
 
@@ -4818,6 +5337,7 @@ export async function openWorldProfilesDialog(opts?: { onChanged?: () => void })
   dialog.onclose = () => {
     disposed = true;
     dialog.remove();
+    opts?.onReturn?.();
   };
   dialog.addEventListener('click', (ev) => {
     if (ev.target === dialog && !busy) closeDialog();
@@ -5141,7 +5661,8 @@ export async function openWorldProfilesDialog(opts?: { onChanged?: () => void })
         render();
         return;
       }
-      if (H.chatId() !== intendedChat || baseCardKey() !== baseCard) {
+      if (H.chatId() !== intendedChat || baseCardKey() !== baseCard ||
+          H.getCampaign?.()!==intendedCampaign || intendedCampaign?.branchId!==intendedBranch) {
         inlineErr = { scope: 'switch', message: '当前聊天或角色卡已变化，请关闭后重新打开。' };
         setStatus(inlineErr.message, true);
         render();
@@ -5376,6 +5897,7 @@ export function reportError(action: string, error: unknown) {
 }
 
 function toast(level: 'info' | 'error' | 'warning', msg: string, report?: () => string) {
+  if(isBlind()&&report)msg='本轮遇到问题，请到「运行与排错」核对。盲玩已隐藏原始详情。';
   const tr = (globalThis as any).toastr;
   const at = Date.now();
   const open = () => showFailureReport(report?.() ?? diagnosticReport({ status: 'error', reason: msg, at }, 'ui'), true);
@@ -5387,16 +5909,17 @@ function toast(level: 'info' | 'error' | 'warning', msg: string, report?: () => 
 }
 
 function hostIsWriter(): boolean {
-  return getLock?.()?.isOwner?.() ?? (typeof H?.isWriter === 'function' ? H.isWriter() : true);
+  return (getLock?.()?.isOwner?.() ?? true) && (H?.isWriter?.() ?? true);
 }
 
-function safetyDeps(): SaveSafetyUiDeps {
+function safetyDeps(onReturn?: () => void): SaveSafetyUiDeps {
   return {
+    onReturn,
     engine: E,
     host: H,
     isWriter: () => hostIsWriter(),
-    releaseLock: () => { getLock?.()?.setCampaign?.(null); },
-    acquireLockForSession: (sessionId: string) => { getLock?.()?.setCampaign?.(sessionId); },
+    // Chat ownership is tied to H.writerKey(), not the imported session. Keep the existing
+    // lock while this file remains open, including after a verified unbind.
     modal,
     confirmDialog,
     copyText,
@@ -5489,40 +6012,50 @@ export function showCopilot() {
 function renderCopilot() {
   const box = document.getElementById('canon-copilot');
   if (!box) return;
+  const blind = isBlind();
   const v = E.copilot;
   const st = E.stuck();
   const fixes = E.corrections();
-  const sig = JSON.stringify([v, st?.kind, st?.reasons, fixes.map((f) => f.id), E.isBusy()]);
+  const sig = JSON.stringify([blind, v, st?.kind, st?.reasons, fixes.map((f) => f.id), E.isBusy()]);
   if (sig === copilotSig) return;
   const wish = (box.querySelector('.canon-wish') as HTMLTextAreaElement | null)?.value ?? '';
   copilotSig = sig;
   const li = (xs: string[]) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
   const parts: string[] = [];
-  if (st) parts.push(`<div class="canon-cp-sec"><b>${t('cpProblem')}</b>${st.kind === 'conflict' ? ` <span class="canon-hint">${t('conflictAt')} #${st.index}</span>` : ''}${li(st.reasons.slice(0, 4).map((x) => x.slice(0, 500)))}</div>`);
-  if (v.phase === 'working') {
-    parts.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(v.message || '')}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t('cancel')}</button></div>`);
-  } else if (v.phase === 'pending' && v.proposal) {
-    const p = v.proposal;
-    parts.push(`<div class="canon-cp-sec canon-cp-ok"><b>${t('cpVerified')}</b> <span class="canon-hint">${t(p.kind === 'turn' ? 'cpVerifiedTurn' : 'cpVerifiedCopy')}</span></div>`);
-    if (p.diagnosis) parts.push(`<div class="canon-cp-sec"><b>${t('cpDiagnosis')}</b><div>${esc(p.diagnosis)}</div></div>`);
-    if (p.lines.length) parts.push(`<div class="canon-cp-sec"><b>${t('cpChanges')}</b>${li(p.lines.map((l) => `${l.name} · ${l.predicate}： ${l.from} → ${l.to}${l.why ? `（${l.why}）` : ''}`))}${p.statement ? `<div class="canon-hint">${t('cpStatement')} ${esc(p.statement)}</div>` : ''}</div>`);
-    if (p.accept) parts.push(`<div class="canon-cp-sec"><b>${t(p.kind === 'turn' ? 'cpAcceptTurn' : 'cpAcceptMsg').replace('{n}', String(p.messageIndex ?? ''))}</b>${p.waived.length ? `<div class="canon-hint">${t('cpWaived')}</div>${li(p.waived.map((x) => x.slice(0, 400)))}` : ''}</div>`);
-    if (p.reply) parts.push(`<div class="canon-cp-sec"><b>${t('cpReply')}</b><pre class="canon-report-text canon-cp-reply"></pre></div>`);
-    parts.push(`<div class="canon-hint">${t('cpWhole')}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="approve">${t('cpApprove')}</button><button class="menu_button canon-btn" data-c="refuse">${t('cpRefuse')}</button></div>`);
+  if (blind) {
+    parts.push('<div class="canon-cp-sec">盲玩已隐藏原始冲突、助手提案和手动修正内容。需要查看或采纳时，请先在「本局」打开剧透。仅打开窗口不会运行模型。</div>');
+    if (v.phase === 'working') parts.push('<button class="menu_button canon-btn" data-c="stop">停止处理</button>');
   } else {
-    if (v.message) parts.push(`<div class="canon-cp-sec${v.phase === 'failed' ? ' canon-cp-bad' : ''}">${esc(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t('cpRefusals')}</div>${li(v.refusals)}` : ''}</div>`);
-    if (st && !E.isBusy()) {
-      parts.push(`<div class="canon-cp-sec"><b>${t('cpWish')}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc(t('cpWishPlaceholder'))}"></textarea>
-        <div class="canon-hint">${t('cpHow')}</div></div>
-        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t('cpAsk')}</button><button class="menu_button canon-btn" data-c="accept" title="${esc(t('cpAcceptTip'))}">${t('cpAcceptOnly')}</button></div>`);
-    } else if (!st) parts.push(`<div class="canon-cp-sec canon-hint">${t('cpNotStuck')}</div>`);
+    if (st) parts.push(`<div class="canon-cp-sec"><b>${t('cpProblem')}</b>${st.kind === 'conflict' ? ` <span class="canon-hint">${t('conflictAt')} #${st.index}</span>` : ''}${li(st.reasons.slice(0, 4).map((x) => x.slice(0, 500)))}</div>`);
+    if (v.phase === 'working') {
+      parts.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(v.message || '')}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t('cancel')}</button></div>`);
+    } else if (v.phase === 'pending' && v.proposal) {
+      const p = v.proposal;
+      parts.push(`<div class="canon-cp-sec canon-cp-ok"><b>${t('cpVerified')}</b> <span class="canon-hint">${t(p.kind === 'turn' ? 'cpVerifiedTurn' : 'cpVerifiedCopy')}</span></div>`);
+      if (p.diagnosis) parts.push(`<div class="canon-cp-sec"><b>${t('cpDiagnosis')}</b><div>${esc(p.diagnosis)}</div></div>`);
+      if (p.lines.length) parts.push(`<div class="canon-cp-sec"><b>${t('cpChanges')}</b>${li(p.lines.map((l) => `${l.name} · ${l.predicate}： ${l.from} → ${l.to}${l.why ? `（${l.why}）` : ''}`))}${p.statement ? `<div class="canon-hint">${t('cpStatement')} ${esc(p.statement)}</div>` : ''}</div>`);
+      if (p.accept) parts.push(`<div class="canon-cp-sec"><b>${t(p.kind === 'turn' ? 'cpAcceptTurn' : 'cpAcceptMsg').replace('{n}', String(p.messageIndex ?? ''))}</b>${p.waived.length ? `<div class="canon-hint">${t('cpWaived')}</div>${li(p.waived.map((x) => x.slice(0, 400)))}` : ''}</div>`);
+      if (p.reply) parts.push(`<div class="canon-cp-sec"><b>${t('cpReply')}</b><pre class="canon-report-text canon-cp-reply"></pre></div>`);
+      parts.push(`<div class="canon-hint">${t('cpWhole')}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="approve">${t('cpApprove')}</button><button class="menu_button canon-btn" data-c="refuse">${t('cpRefuse')}</button></div>`);
+    } else {
+      if (v.message) parts.push(`<div class="canon-cp-sec${v.phase === 'failed' ? ' canon-cp-bad' : ''}">${esc(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t('cpRefusals')}</div>${li(v.refusals)}` : ''}</div>`);
+      if (st && !E.isBusy()) {
+        parts.push(`<div class="canon-cp-sec"><b>${t('cpWish')}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc(t('cpWishPlaceholder'))}"></textarea>
+          <div class="canon-hint">${usingCopilotTrial()?t('cpTrialHow'):t('cpHow')}</div></div>
+          <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t('cpAsk')}</button><button class="menu_button canon-btn" data-c="accept" title="${esc(t('cpAcceptTip'))}">${t('cpAcceptOnly')}</button></div>`);
+      } else if (!st) parts.push(`<div class="canon-cp-sec canon-hint">${t('cpNotStuck')}</div>`);
+    }
+    if (fixes.length) parts.push(`<div class="canon-cp-sec"><b>${t('cpDone')}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc(f.statement || f.changes.join('; '))}<span class="canon-hint"> ${esc(f.changes.join('; '))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc(f.id)}" ${v.phase === 'working' || v.phase === 'pending' || E.isBusy() ? 'disabled' : ''}>${t('cpUndo')}</button></div>`).join('')}</div>`);
   }
-  if (fixes.length) parts.push(`<div class="canon-cp-sec"><b>${t('cpDone')}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc(f.statement || f.changes.join('; '))}<span class="canon-hint"> ${esc(f.changes.join('; '))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc(f.id)}" ${v.phase === 'working' || v.phase === 'pending' || E.isBusy() ? 'disabled' : ''}>${t('cpUndo')}</button></div>`).join('')}</div>`);
   box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t('cpTitle')}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc(t('ciClose'))}" title="${esc(t('ciClose'))}">${symbol('close')}</button></span></div><div class="canon-cp-body">${parts.join('')}</div></div>`;
   const ta = box.querySelector('.canon-wish') as HTMLTextAreaElement | null;
   if (ta) ta.value = wish;
   const rp = box.querySelector('.canon-cp-reply') as HTMLElement | null;
   if (rp && v.proposal?.reply) rp.textContent = v.proposal.reply;
+}
+function usingCopilotTrial() {
+  const s=getSettings();
+  return s.taskToolSubmit!==false && s.taskToolCopilot===true;
 }
 async function onCopilotClick(ev: Event, box: HTMLElement) {
   const target = ev.target as HTMLElement;
@@ -5535,6 +6068,7 @@ async function onCopilotClick(ev: Event, box: HTMLElement) {
   }
   if (!b) return;
   const act = b.dataset.c;
+  if (isBlind() && act !== 'stop') return;
   try {
     if (act === 'wish' || act === 'accept') {
       const wish = ((box.querySelector('.canon-wish') as HTMLTextAreaElement | null)?.value || '').trim() || t('cpWishDefault');
@@ -5573,25 +6107,42 @@ function conflictReport(rs: { messageIndex?: number; reason?: string; quote?: st
  *  mode the last turn's report with its drafts (in memory only). */
 export function showFailureReport(text: string | undefined, diagnostic = false) {
   if (!text) return;
+  if(isBlind()){
+    const rs=E.campaign()?.recoveryState;
+    text=['世界织机 · 盲玩诊断',blindErrorLabel(rs?.errorKind||E.status.errorKind||'',rs?.diagnostic?.step,getLang()==='en'),
+      '本局版本 '+E.campaign()?.revision,'已隐藏原始报错和剧情内容。请先核对保存状态，需要原文时开启剧透并重新打开报告。'].join('\n');
+  }
   syncHostTheme();
   ensureFeedbackStyle();
   document.getElementById('canon-report')?.remove();
   const box = document.createElement('div');
   box.id = 'canon-report';
   box.className = 'canon-report';
-  const canRetry = !!(E && !E.isBusy() && E.campaign()?.enabled);
+  const page = pageRecovery.report();
+  const canRetry = !!(E && !E.isBusy() && E.campaign()?.enabled && page.mayOfferRetry);
   box.innerHTML = `<div class="canon-report-card" role="dialog" aria-modal="true" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? 'diagnostic' : 'details')}</b>
     <span><button type="button" class="menu_button canon-btn" data-r="copy">${t(diagnostic ? 'reportCopy' : 'copy')}</button>
       ${diagnostic ? `<button type="button" class="menu_button canon-btn" data-r="download">${t('reportDownload')}</button>` : ''}
       <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc(t('ciClose'))}" title="${esc(t('ciClose'))}">${symbol('close')}</button></span></div>
     ${diagnostic ? `<div class="canon-report-note">${t('reportPrivacy')}</div>` : ''}
     <div class="canon-report-feedback" role="status"></div>
+    <details data-page-recovery><summary>查看页面恢复和正文记录</summary><pre class="canon-request-list" data-page-history></pre></details>
+    <details data-receipts><summary>查看最近的模型请求</summary><pre class="canon-request-list" data-attempts></pre></details>
     <div class="canon-report-summary"></div>
     <details class="canon-report-raw"><summary>展开完整诊断文本（复制或下载时包含全文）</summary><pre class="canon-report-text" tabindex="0"></pre></details></div>`;
+  box.querySelector('[data-page-history]')!.textContent = page.text;
+  const receipts = box.querySelector<HTMLDetailsElement>('[data-receipts]');
+  if (receipts) receipts.ontoggle = async () => {
+    if (!receipts.open) return;
+    const c = E.campaign(), list = await H.recentRequests();
+    if (box.isConnected && c === E.campaign()) box.querySelector('[data-attempts]')!.textContent =
+      '本页请求和本局补读记录，最多 40 条。收到响应不代表已保存或已扣费。结果待核实的请求请先查用量。\n' + list;
+  };
   (box.querySelector('.canon-report-summary') as HTMLElement).innerHTML = renderErrorCard(text, {
     titlePrefix: diagnostic ? '运行诊断' : '异常详情',
     actions: canRetry ? [{ label: '重试上一轮操作', attr: 'data-r="retry"', primary: true }] : [],
   });
+  text += '\n\n页面恢复和正文记录\n' + page.text;
   (box.querySelector('.canon-report-text') as HTMLElement).textContent = text;
   const feedback = box.querySelector('.canon-report-feedback')!;
   const prior = document.activeElement as HTMLElement | null;
@@ -5631,7 +6182,7 @@ export function showFailureReport(text: string | undefined, diagnostic = false) 
     if (ev.target === box || r?.dataset.r === 'close' || closeAct) close();
     else if (r?.dataset.r === 'retry') {
       close();
-      void E.retry().catch(e => reportError('retry', e)).finally(refreshUi);
+      void confirmedRetry().catch(e => reportError('retry', e)).finally(refreshUi);
     } else if (r?.dataset.r === 'copy') {
       const ok = await copyText(text);
       feedback.textContent = ok ? t('copied') : t('reportCopyFailed');
@@ -5659,8 +6210,18 @@ function markTab() {
 }
 
 let lastNoticeCount = 0;
+function isBlind(){
+  const c=E?.campaign?.();
+  return !!c&&c.uiPreferences?.spoilers!==true;
+}
+function mayReadOriginal(){
+  if(!isBlind())return true;
+  toast('info','此处含原作或未公开的内容。请先在「本局」开启剧透，查看后可随时关回。');
+  return false;
+}
 export function refreshUi() {
   if (!E) return;
+  if(isBlind())packPreview=null;
   const busyNow = E.isBusy();
   if (wasBusy && !busyNow) markTab();
   wasBusy = busyNow;
@@ -5674,17 +6235,9 @@ export function refreshUi() {
   refreshWorkspaceNavs();
   renderMessageDecorations();
   // a proposal that waits for the player is put in front of them
-  if (E.copilot.phase === 'pending' && !copilotOpen() && copilotShown !== E.copilot.proposal?.id) { copilotShown = E.copilot.proposal?.id || ''; showCopilot(); }
+  if (!isBlind() && E.copilot.phase === 'pending' && !copilotOpen() && copilotShown !== E.copilot.proposal?.id) { copilotShown = E.copilot.proposal?.id || ''; showCopilot(); }
   renderCopilot();
-  if (graphPanel) {
-    if (graphPanel.isOpen()) {
-      graphPendingRefresh = false;
-      syncGraphPanelIfChanged(true);
-    } else {
-      graphPendingRefresh = true;
-      syncGraphPanelIfChanged(false);
-    }
-  }
+  if (graphPanel) syncGraphPanelIfChanged(graphPanel.isOpen());
   if (E.noticeSeq > lastNoticeCount) {
     const fresh = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);
     for (const n of E.notices.slice(-fresh)) {
@@ -5692,7 +6245,8 @@ export function refreshUi() {
       // not a lookup into whatever chat happens to be selected when the notice is clicked.
       const rs = E.campaign()?.recoveryState;
       const isTurn = n.level === 'error' && E.isBusy() && rs && rs.status !== 'ok' && E.status.phase === 'error';
-      toast(n.level === 'warn' ? 'warning' : n.level, n.text, isTurn ? () => diagnosticReport(rs) : undefined);
+      const shown=isBlind()?(n.level==='error'?'操作未完成，请查看运行与排错。':n.level==='warn'?'本局有提醒，请查看运行状态。':'本局进度已更新。'):n.text;
+      toast(n.level === 'warn' ? 'warning' : n.level, shown, isTurn ? () => diagnosticReport(rs) : undefined);
     }
   }
   lastNoticeCount = E.noticeSeq;

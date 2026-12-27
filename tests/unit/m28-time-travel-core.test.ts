@@ -1056,7 +1056,7 @@ describe('M28 Death Loop (save_anchor + 5x loop_reset): 5 progressive stubs, epi
     const raw = makeM28RawPack();
     const x = makeEngine();
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(20, 8, 0), originDate: ORIGIN, mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     // Without a save anchor, triggerDeathLoop rejects cleanly
     await expect(x.engine.triggerDeathLoop({ cause: 'no anchor yet' })).rejects.toThrow();
@@ -1091,7 +1091,7 @@ describe('M28 Death Loop (save_anchor + 5x loop_reset): 5 progressive stubs, epi
     const raw = makeM28RawPack();
     const x = makeEngine();
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(14, 9, 0), originDate: ORIGIN, mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     // Turn 1: D14 baseline
     x.host.addUser('Day 14 morning, we inspect the harbor gate.');
@@ -1195,7 +1195,7 @@ describe('M28 Past Excursion (excursion_enter / excursion_exit): zero sceneFrame
     const raw = makeM28RawPack();
     const x = makeEngine();
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(10, 8, 0), originDate: ORIGIN, mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     // Inject an M26-style multi-world sceneFrame and a D10->D25 native status evolution
     const camp = x.engine.campaign()!;
@@ -1227,7 +1227,7 @@ describe('M28 Past Excursion (excursion_enter / excursion_exit): zero sceneFrame
         }),
       },
     ];
-    await x.engine.reconcile('setup_excursion');
+    await x.engine.reconcile('setup_excursion', { allowModel: true });
 
     const beforeState = x.engine.current!.replay.state;
     const beforeFrame = { ...beforeState.sceneFrame! };
@@ -1966,7 +1966,7 @@ describe('M28 KV-Cache invariant, planMinds OOC firewall, gate, planner, and hor
     const raw = makeM28RawPack();
     const x = makeEngine({ mindPlans: true });
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(10, 8, 0), originDate: ORIGIN, mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     // Advance to D20 so rewind has a span to archive
     x.host.addUser('We inspect the harbor pier with Mira.');
@@ -2373,7 +2373,7 @@ describe('M28 KV-Cache invariant, planMinds OOC firewall, gate, planner, and hor
     };
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(14, 9, 0), originDate: ORIGIN, mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     // Turn 1 (pre-reset): advances from D14 09:00 to D16 10:00
     x.host.addUser('Two days pass on harbor patrol.');

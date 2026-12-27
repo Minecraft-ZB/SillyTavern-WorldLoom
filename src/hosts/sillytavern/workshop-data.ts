@@ -1,6 +1,8 @@
+import { localKeys,isGameplayKey } from '../../core';
+import { storyForRetainedReview } from './story';
 import { promptExample, promptStages, playerVoice, validNote, type PromptMode, type PromptStage, assetGuide, assetState, debtParties, recheckBatch, type AssetActor, type AssetBatch } from '../../core';
 import {playerIdentitySource,authority,visibleLedger,guardLedger,type CardBridge} from '../../core';
-import { DEFAULT_SETTINGS, LOCAL_LORE_MUTE_REASON, deepClone, fixedDate, interpretationsFor, newId, textHash, type CampaignData, type CanonEngine,
+import { effectivePanel, engineOverrides, setLocalValue, DEFAULT_SETTINGS, LOCAL_LORE_MUTE_REASON, deepClone, fixedDate, interpretationsFor, newId, textHash, type CampaignData, type CanonEngine,
   type EngineSettings, type LedgerRecord, type LoreEntry, type SourceEntry, type WorldOverride } from '../../core';
 import { buildLoreMutePreset, classifyLoreEntries, extractOriginalSources, extractPackSources, type LoreMutePreset, type RawLoreItem } from './lore-manager';
 import { checkFormat } from './prompt-book';
@@ -17,42 +19,13 @@ export function assetBatch(entries:SourceEntry[],value:string):AssetBatch{
   return {id:newId('as'),at:Date.now(),anchor:{messageId,variantId,contentHash,role},ops:JSON.parse(value)};
 }
 type Source=CampaignData['bootstrapRecords'][number];
-export const ranges:Record<string,[number,number]>={
-  maxOrdinaryPlanner:[1,6],maxRepairs:[0,8],taskTimeoutMs:[5000,3600000],draftTimeoutMs:[5000,3600000],
-  budgetChars:[4000,600000],horizonMinutes:[1,525600],readyWindowMinutes:[1,525600],opportunityWindowMinutes:[1,525600],
-  trackerWaitMs:[0,300000],combatMaxDepth:[1,10],combatFullDepth:[0,10],combatBudgetChars:[1000,120000],
-  orderLookahead:[0,10],alignmentLookahead:[0,10],
-};
+export {localRanges as ranges} from '../../core';
 const invalid=(msg:string):never=>{throw Error(msg);};
 const words=(text:string)=>[...new Set(text.split(/[,，、\n]/).map(v=>v.trim()).filter(Boolean))];
 const show=(value:unknown)=>typeof value==='string'?value:JSON.stringify(value)??'';
 const choice=(s:string,options:string[])=>options.includes(s)?s:invalid('可选值为 '+options.join('、'));
-function option(k:string,text:string):unknown{
-  if(!Object.hasOwn(DEFAULT_SETTINGS,k)||k==='debug')return invalid('该设置不允许在本局更改');
-  const d=DEFAULT_SETTINGS[k as keyof EngineSettings];
-  if(typeof d==='boolean')return choice(text,['true','false'])==='true';
-  if(typeof d==='number'){
-    const [lo,hi]=ranges[k]||[0,0],n=Number(text);
-    if(!text.trim()||!Number.isSafeInteger(n)||n<lo||n>hi)return invalid(k+' 应为 '+lo+' 到 '+hi+' 的整数');
-    return n;
-  }
-  if(k==='dangerLevel')return choice(text,['low','medium','high']);
-  if(k==='narrativePacing')return choice(text,['slow','episodic','chapter']);
-  if(k==='livingWorldMode')return choice(text,['auto','manual','off']);
-  if(k==='playerVoice'){
-    const v=JSON.parse(text);
-    if(!v||Object.keys(v).length!==Object.keys(d).length||!Object.keys(d).every(key=>typeof v[key]==='boolean'))return invalid('请保留全部代写开关');
-    return v;
-  }
-  if(text.length>4000)return invalid('本局设置过长');
-  return text;
-}
-export function localOptions(c:CampaignData|null){
-  const result:Partial<EngineSettings>={};
-  for(const [key,value] of Object.entries(c?.workshopSettings||{})){
-    try{Object.assign(result,{[key]:option(key,show(value))});}catch{/* invalid saved override */}
-  }
-  return result;
+export function localOptions(c:CampaignData|null,legacy=true){
+  return engineOverrides(DEFAULT_SETTINGS,c,legacy);
 }
 function sheet(lib:Library,id:string,group:string,title:string,record?:string):Sheet{
   if(lib.has(id))throw Error('资料编号重复 '+id);
@@ -147,19 +120,15 @@ export function library(engine:CanonEngine,entries:SourceEntry[],lore:LoreEntry[
   const settings=sheet(sheets,'settings','设置','仅本局生效的插件设置');
   for(const k of Object.keys(DEFAULT_SETTINGS)){
     if(k==='debug')continue;
-    field(settings,k,engine.settings[k as keyof EngineSettings],v=>Object.assign(c.workshopSettings??={},{[k]:option(k,v)}));
+    const actual=k==='narrativePacing'?engine.pacing():k==='livingWorldMode'?engine.livingWorldMode()
+      :k==='hardAnchorPolicy'?engine.hardAnchorPolicy():engine.settings[k as keyof EngineSettings];
+    field(settings,k,actual,v=>setLocalValue(DEFAULT_SETTINGS,c,k,v==='跟随全局'?undefined:v));
   }
-  field(settings,'设置说明','true / false 表示开关。时间单位按字段名，Ms 为毫秒，Minutes 为分钟。budgetChars 是字符。orderLookahead 为主线顺位前瞻幕数（0–10），alignmentLookahead 为 AI 核对前瞻幕数（0–10）。');
+  field(settings,'设置说明','填入“跟随全局”可取消单项本局覆盖。true / false 表示开关。时间单位按字段名，Ms 为毫秒，Minutes 为分钟。budgetChars 是字符。');
   const panel=sheet(sheets,'panel','设置','状态栏、关系记录和记忆检索');
-  const hostSettings=engine.settings as EngineSettings & {affinityTags?:string;recordPanelTies?:boolean};
-  text(panel,'状态栏关系标签',c.workshopPanel?.affinityTags??hostSettings.affinityTags,v=>{
-    if(v.length>400||/[<>]/.test(v))invalid('只填写标签名称，不要带尖括号');
-    (c.workshopPanel??={}).affinityTags=v;
-  });
-  field(panel,'记录状态栏关系',c.workshopPanel?.recordPanelTies??hostSettings.recordPanelTies??true,
-    v=>(c.workshopPanel??={}).recordPanelTies=choice(v,['true','false'])==='true');
-  field(panel,'允许本局自动检索',c.workshopPanel?.autoRecall??true,
-    v=>(c.workshopPanel??={}).autoRecall=choice(v,['true','false'])==='true');
+  const hostSettings=effectivePanel(c,engine.legacyWorkshopActive,engine.settings as EngineSettings & {affinityTags?:string;recordPanelTies?:boolean});
+  for(const [k,label] of [['affinityTags','状态栏关系标签'],['recordPanelTies','记录状态栏关系'],['autoRecall','允许本局自动检索']] as const)
+    field(panel,label,hostSettings[k],v=>setLocalValue(DEFAULT_SETTINGS,c,k,v==='跟随全局'?undefined:v));
   const policy=engine.host.promptPolicy?.();
   let promptPatch:PromptPatch|undefined;
   if(policy){
@@ -173,7 +142,7 @@ export function library(engine:CanonEngine,entries:SourceEntry[],lore:LoreEntry[
       const nextScene=obj.scene===undefined?policy.scene:String(obj.scene).trim();
       const nextStatus=obj.status===undefined?policy.status:String(obj.status).trim();
       const nextExclude=obj.exclude===undefined?policy.exclude:String(obj.exclude).trim();
-      const err=checkFormat({...policy,mode:nextMode,scene:nextScene,status:nextStatus,exclude:nextExclude},c.workshopPanel?.affinityTags??hostSettings.affinityTags??'');
+      const err=checkFormat({...policy,mode:nextMode,scene:nextScene,status:nextStatus,exclude:nextExclude},hostSettings.affinityTags??'');
       if(err)invalid(err);
       promptPatch={mode:nextMode,scene:nextScene,status:nextStatus,exclude:nextExclude};
     });
@@ -182,8 +151,7 @@ export function library(engine:CanonEngine,entries:SourceEntry[],lore:LoreEntry[
       field(item,'说明','只能修改本局补充。原版模式不应用补充。预演确认后生效，撤销沿用本局编辑记录。');
       text(item,'本局补充',c.workshopPanel?.promptNotes?.[key],v=>{
         if(!validNote(v))invalid('提示词限 2000 字，不能包含宏或引擎标记');
-        const panel=c.workshopPanel??={};
-        (panel.promptNotes??={})[key]=v.trim();
+        setLocalValue(DEFAULT_SETTINGS,c,'promptNotes',JSON.stringify({...c.workshopPanel?.promptNotes,[key]:v==='跟随全局'?'':v.trim()}));
       });
       field(item,'规则预览',promptExample({...policy,local:undefined},key,playerVoice(engine.settings.playerVoice))||'沿用内置协议');
     }
@@ -633,4 +601,32 @@ export function applyDraft(d:Draft,edits:Edit[],hash:(e:SourceEntry,text:string)
   for(const e of d.entries)if(e.text!==d.originals[e.index].text)e.contentHash=hash(e,e.text);
   delete d.data.integrationCache;
   if(d.changed.size||d.entries.some((e,i)=>e.contentHash!==d.originals[i].contentHash))delete d.data.eventDigest;
+}
+
+// Projection used by search, browse, references and assistant tools alike.
+// Never include raw source copies, character aliases or NPC holdings in the library.
+export function blindLibrary(engine:CanonEngine,entries:SourceEntry[],bridge?:CardBridge):Draft{
+  const data=deepClone(engine.campaign()!),sheets:Library=new Map();
+  const here=sheet(sheets,'here','概况','本局进度（盲玩）');
+  field(here,'进度',{version:data.revision,messages:entries.length,clock:engine.current!.replay.state.clock});
+  const aliases=effectivePanel(data,engine.legacyWorkshopActive,engine.settings as EngineSettings & {affinityTags?:string}).affinityTags;
+  const policy=engine.host.promptPolicy?.();
+  for(const e of entries.slice().reverse()){
+    if(e.role==='system'||(e as SourceEntry & {isSystem?:boolean}).isSystem)continue;
+    const prose=storyForRetainedReview(e.text,aliases,policy,true);
+    if(prose)field(sheet(sheets,'m'+e.index,'聊天','#'+e.index+(e.role==='user'?' · 玩家':' · 正文')),'原文',prose);
+  }
+  const player=engine.playerProfile()?.profile.playerId||engine.current!.index.playerId;
+  const identitySource=playerIdentitySource(engine.current!.index);
+  const ledger=visibleLedger(assetState(data),bridge,player,identitySource);
+  const bag=sheet(sheets,'mine','资产','玩家已登记资产');
+  field(bag,'我持有的物品',player?ledger.items.filter(x=>x.owner===player&&x.holder===player).map(x=>x.name):[]);
+  field(bag,'我的账户',player?ledger.accounts.filter(x=>x.owner===player).map(x=>({名称:x.name,币种:x.currency,余额分:x.cents})):[]);
+  const s=sheet(sheets,'settings','设置','本局玩法');
+  for(const k of localKeys(DEFAULT_SETTINGS)){
+    const v=isGameplayKey(k)?(engine.gameplaySource(k).value??engine.settings[k]):engine.settings[k as keyof EngineSettings];
+    if(isGameplayKey(k)||typeof v==='boolean'||typeof v==='number'||k==='mindSource'||k==='dangerLevel')
+      field(s,k,v,next=>setLocalValue(DEFAULT_SETTINGS,data,k,next==='跟随全局'?undefined:next));
+  }
+  return {data,entries:deepClone(entries),sheets,changed:new Set(),originals:deepClone(entries),actors:[],identitySource,bridge};
 }

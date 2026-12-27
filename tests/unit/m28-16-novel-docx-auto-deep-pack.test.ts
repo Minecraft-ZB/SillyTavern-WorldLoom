@@ -369,18 +369,20 @@ describe('M28.16 Part 2 — runAutoExtraction checkpointing, retry, pause/resume
     return d;
   }
 
-  it('processes > 64 passages (72 passages) in strict source order, checkpoints every 8 passages, and survives checkpoint errors', async () => {
+  it('processes > 64 passages (72 passages) in strict source order, checkpoints every 8 passages, and stops on unconfirmed storage until a save-only retry', async () => {
     const d = makeLongDraft(72);
     expect(d.passages.length).toBe(72);
 
     const checkpoints: number[] = [];
     const checkpointErrors: unknown[] = [];
 
-    const stats = await runAutoExtraction(
+    let requests = 0, offset = 0;
+    const resume = () => runAutoExtraction(
       d,
-      [...d.passages],
+      d.passages.filter(p=>p.status!=='done'),
       new AbortController().signal,
       async (messages) => {
+        requests++;
         const payload = JSON.parse(messages[1].content) as { chapter: string; body: string };
         const m = /第(\d+)章/.exec(payload.chapter);
         const idx = m ? Number(m[1]) : 1;
@@ -393,7 +395,7 @@ describe('M28.16 Part 2 — runAutoExtraction checkpointing, retry, pause/resume
         checkpointEvery: 8,
         retryDelayMs: () => 0,
         onCheckpoint: async (st) => {
-          checkpoints.push(st.processed);
+          checkpoints.push(offset + st.processed);
           if (checkpoints.length === 2) {
             throw new Error('simulated transient disk hiccup');
           }
@@ -404,7 +406,15 @@ describe('M28.16 Part 2 — runAutoExtraction checkpointing, retry, pause/resume
       },
     );
 
-    expect(stats).toEqual({ total: 72, processed: 72, succeeded: 72, failed: 0 });
+    await expect(resume()).rejects.toThrow('simulated transient disk hiccup');
+    expect(requests).toBe(16);
+    expect(d.passages.filter(p=>p.status==='done')).toHaveLength(16);
+    const restored=structuredClone(d);
+    offset=restored.passages.filter(p=>p.status==='done').length;
+    Object.assign(d,restored);
+    const stats=await resume();
+    expect(stats).toEqual({ total: 56, processed: 56, succeeded: 56, failed: 0 });
+    expect(requests).toBe(72);
     expect(d.passages.every((p) => p.status === 'done')).toBe(true);
     expect(d.world.events.length).toBe(72);
     // Strict source order check

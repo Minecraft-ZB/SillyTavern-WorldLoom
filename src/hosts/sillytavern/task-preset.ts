@@ -705,6 +705,14 @@ export function applyTaskPrePrompt(
   messages: ReadonlyArray<{ role: string; content: string }>,
   settings?: TaskPrePromptSettings | null,
 ): Array<{ role: string; content: string }> {
+  return applyPresetGroup(taskGroupFor(task),messages,settings);
+}
+
+export function applyPresetGroup(
+  group: TaskPresetGroup,
+  messages: ReadonlyArray<{role:string;content:string}>,
+  settings?: TaskPrePromptSettings | null,
+){
   const cloned = messages.map((m) => ({ ...m }));
   if (!settings || !settings.enabled || cloned.length === 0) {
     return cloned;
@@ -714,7 +722,7 @@ export function applyTaskPrePrompt(
   if (!norm.enabled || !norm.text.trim()) {
     return cloned;
   }
-  if (norm.scope === 'selected' && !norm.groups.includes(taskGroupFor(task))) {
+  if (norm.scope === 'selected' && !norm.groups.includes(group)) {
     return cloned;
   }
 

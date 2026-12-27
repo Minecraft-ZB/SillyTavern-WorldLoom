@@ -324,7 +324,7 @@ describe('M30 Formal Four-Zone Unified Console (#ce-unified-console): Scheme A +
 
     const { engine, host } = makeEngine();
     await engine.bind(JSON.stringify(demoRaw()), { startTick: T(0, 9), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     const { mountUi, openUnifiedConsole, closeUnifiedConsole } = await import('../../src/hosts/sillytavern/ui');
     const { closeChatDialogs } = await import('../../src/hosts/sillytavern/index');
@@ -367,7 +367,10 @@ describe('M30 Formal Four-Zone Unified Console (#ce-unified-console): Scheme A +
 
     await dlg.querySelector('.ce-ucon-mobile-tabs [data-ucon-tab="ops"]')!.dispatchAsync('click');
     expect(dlg.textContent).toContain('当前运行平稳，无需额外排错');
-    expect(dlg.textContent).toContain('M30.4 统一后台任务中心'); // Honest read-only deferred boundary!
+    expect(dlg.textContent).toContain('打开任务中心');
+    expect(dlg.querySelector('.ce-ucon-head-actions [data-ucon-act="tasks"]')).toBeTruthy();
+    expect(dlg.querySelectorAll('[data-ucon-act="tasks"]').length).toBe(2);
+    expect(dlg.textContent).not.toContain('将在 M30.1b');
 
     await dlg.querySelector('.ce-ucon-desktop-tabs [data-ucon-tab="settings"]')!.dispatchAsync('click');
     expect(dlg.textContent).toContain('全局默认玩法（方案 A 继承基准）');

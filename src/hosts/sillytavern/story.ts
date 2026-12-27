@@ -236,7 +236,7 @@ export function storyForReview(raw: string, aliases = '',format:Format={}): stri
  *  Strips HTML planning comments (e.g. Subtext/Prism/word-count markers), prefilled or balanced think/CoT
  *  blocks, preset driver/status/branch/illustration wrappers, and stray closing tags without ever mutating
  *  the stored transcript or its contentHash. Keeps `<locator>` and `<time_format>` timestamps. */
-export function storyForRetainedReview(raw: string, aliases = '', format: Format = {}): string {
+export function storyForRetainedReview(raw: string, aliases = '', format: Format = {}, strict = false): string {
   const { scene, status } = formatAliases(format, aliases);
   const { tags: customExclude } = parseExcludeTags(format.exclude, aliases, scene, status);
   let text = withoutVariableFooter(raw);
@@ -281,5 +281,10 @@ export function storyForRetainedReview(raw: string, aliases = '', format: Format
   const containers = ['story_scene', 'content', 'locator', 'time_format', ...(scene ? [scene] : [])].map(escapeRegex);
   text = text.replace(new RegExp(`<\\/?(?:${containers.join('|')})(?:\\s[^<>]*)?>`, 'gi'), '\n');
   text = text.replace(/\n{3,}/g, '\n\n').trim();
+  if(strict) {
+    // No fallback to the unfiltered original, including hidden-only or incomplete replies.
+    if(/<!--|<\/?[a-z!][^>]*(?:>|$)/i.test(text))return '';
+    return text;
+  }
   return text || storyForReview(raw, aliases, format);
 }

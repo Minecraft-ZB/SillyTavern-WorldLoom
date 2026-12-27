@@ -162,7 +162,7 @@ export function openPrompts(host:StHost,engine:CanonEngine,settings:()=>StSettin
   const currentPacing=():NarrativePacing=>typeof engine.pacing==='function'?engine.pacing():normalizePacing(host.getCampaign()?.pacing??settings().narrativePacing);
   const changed=()=>JSON.stringify(draft)!==start;
   const page=()=>settings().promptBook?.[key];
-  const policy=()=>policyFor({...settings().promptBook,[key]:{current:draft,prior:[]}},keys,trial,camp?.workshopPanel?.promptNotes);
+  const policy=()=>policyFor({...settings().promptBook,[key]:{current:draft,prior:[]}},keys,trial,camp?.uiPreferences?.spoilers?camp.workshopPanel?.promptNotes:undefined);
   const same=()=>host.chatId()===chat&&camp===host.getCampaign()&&identity(host).keys.join('/')===keys.join('/');
   const close=()=>{d.close();d.remove();};
   const cancel=()=>{for(const el of Array.from(d.children) as HTMLElement[])el.inert=false;overlay.hidden=true;decision=undefined;};
@@ -266,8 +266,9 @@ export function openPrompts(host:StHost,engine:CanonEngine,settings:()=>StSettin
     const n=Number(sub.value)||0;
     let value='',caption='',metrics='';
     if(tab==='last'){
-      const last=lastPrompt(k);
-      value=last?.text??'本页尚未捕获此步骤的请求。无需发送测试消息，下一次正常使用后可在这里查看。';
+      const blind=!!camp&&!camp.uiPreferences?.spoilers;
+      const last=blind?undefined:lastPrompt(k);
+      value=blind?'盲玩期间不保留请求样本。开启剧透后，只能查看之后新产生的样本。':last?.text??'本页尚未捕获此步骤的请求。无需发送测试消息，下一次正常使用后可在这里查看。';
       caption='仅保留当前页面各步骤最近一次的请求文本。已过滤常见凭据，可能含私密剧情。切换聊天后清空。';
       if(last)metrics=new Date(last.at).toLocaleTimeString()+' · '+count(last.size)+' 字符';
     }else if(tab==='archive'){

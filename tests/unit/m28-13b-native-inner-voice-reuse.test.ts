@@ -230,7 +230,7 @@ describe('M28.13b engine end-to-end native reuse routing, anti-false-positive, a
     ].join('\n');
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     x.model.on('evaluate', null, {
       present: ['mira', 'npc_partner', 'mob_guard'],
@@ -291,7 +291,7 @@ describe('M28.13b engine end-to-end native reuse routing, anti-false-positive, a
     });
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
     x.model.on('evaluate', null, { present: ['mira'], scene_entities: ['harbor', 'mira'] });
 
     x.host.addUser('Mira，出发吧。');
@@ -316,7 +316,7 @@ describe('M28.13b engine end-to-end native reuse routing, anti-false-positive, a
     ].join('\n');
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
     x.model.on('evaluate', null, { present: ['mira'], scene_entities: ['harbor', 'mira'] });
 
     x.host.addUser('Mira，今晚辛苦了。');
@@ -349,7 +349,7 @@ describe('M28.13b engine end-to-end native reuse routing, anti-false-positive, a
     x.host.chat[0].text = '开场。\n<UpdateVariable><JSONPatch>[{"op":"replace","path":"/角色/Mira/内心想法","value":"原生心声"}]</JSONPatch></UpdateVariable>';
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
     x.model.on('evaluate', null, { present: ['mira'], scene_entities: ['harbor', 'mira'] });
 
     x.host.addUser('Mira，看这边。');

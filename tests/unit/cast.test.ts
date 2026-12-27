@@ -25,7 +25,7 @@ const CAST = [
 async function setup(cast: unknown = CAST) {
   const x = makeEngine();
   await x.engine.bind(JSON.stringify(packWith(cast)), { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: ReturnType<typeof makeEngine>, user: string, draft: string, evalPatch: any) {

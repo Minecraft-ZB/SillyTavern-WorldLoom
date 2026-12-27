@@ -1,15 +1,73 @@
-// Standalone single-use structured tool-submission channel for sensitive background tasks (`gear`, `mind`).
+// One result tool per task. Account opt-ins are independent, including for upgrades.
 // Strictly isolated from `atlas-channel.ts` (which is part of `__CANON_SERVER_RULES__` and must NEVER be modified).
-// Security boundary: registers ONLY one-shot structured submission tools (`submit_gear_updates` / `submit_mind_plans`);
+// Security boundary: registers ONLY one-shot structured submission tools;
 // NEVER exposes SillyTavern chat, file, preset, or network tools.
 import type { ChatMsg, TaskName } from '../../core';
 import { parseResponsePayload, stripInlineThinking } from './protocol-unpack';
 
-export type ToolSubmitTask = 'gear' | 'mind';
+// Only explicitly listed core tasks may use the optional result channel.
+// Adding a task to the engine must not give it tools or permission to resend.
+export const PILOT_TASKS = {
+  discover: { setting: 'taskToolPilot', result: 'the story references and claims' },
+  digest: { setting: 'taskToolPilot', result: 'the proposed event groups' },
+  extract_user: { setting: 'taskToolTurn', result: 'the player statements and references supported by the input' },
+  evaluate: { setting: 'taskToolTurn', result: 'the review of the current reply against the supplied evidence' },
+  foreknow: { setting: 'taskToolTurn', result: 'the requested prior-knowledge judgements by pair ID' },
+  relate: { setting: 'taskToolTurn', result: 'the relationship decisions for the numbered pairs' },
+  profile: { setting: 'taskToolPersona', result: 'the player profile, affiliations, relationships and knowers from the Persona' },
+  affiliations: { setting: 'taskToolPersona', result: 'one membership decision for each supplied organization ref, including non-members' },
+  persona_abilities: { setting: 'taskToolPersona', result: 'the abilities and setting links supported by the Persona, retaining secrets and limitations' },
+  world_changes: { setting: 'taskToolWorld', result: 'the changes stated by the player for this game, quoting their Persona' },
+  world_check: { setting: 'taskToolWorld', result: 'one decision for every item ref in this batch, preserving player changes' },
+  world_confirm: { setting: 'taskToolWorld', result: 'the independent decision on this one proposed change, with verbatim evidence' },
+  integrate: { setting: 'taskToolReactions', result: 'plausible contacts with the player supported by the current situation, not completed events' },
+  ends: { setting: 'taskToolReactions', result: 'one unambiguous expiry for each numbered state in the final question, using those exact numbers' },
+  impact: { setting: 'taskToolImpact', result: 'the effects of confirmed changes on future plans, with only the supplied event and evidence IDs' },
+  plan: { setting: 'taskToolPlan', result: 'future world steps within the requested scope only, respecting settled facts, agreements and retained routes' },
+  adjudicate: { setting: 'taskToolTimeline', result: 'one supported decision only for the requested event, with its actual time, actors and effects' },
+  leap: { setting: 'taskToolTimeline', result: 'only this time interval and these events, keeping player participation grounded in the exact message' },
+  living_world: { setting: 'taskToolLiving', result: 'world updates and offscreen intentions for these candidates only; reuse the exact IDs for existing topics' },
+  copilot: { setting: 'taskToolCopilot', result: 'one correction proposal using the supplied record IDs, or an explicit accept-as-is suggestion without corrections' },
+  combat: { setting: 'taskToolCombat', result: 'one supported ruling for this encounter only; quote player outcomes exactly, verify durations, witnesses and transfers' },
+  combat_fill: { setting: 'taskToolCombat', result: 'missing information for listed combatants only using the supplied concepts' },
+  combat_who: { setting: 'taskToolCombat', result: 'at most one identity per supplied person and numbered sighting, from the candidates only, or null if uncertain' },
+} as const satisfies Partial<Record<TaskName, { setting: 'taskToolPilot' | 'taskToolTurn' | 'taskToolPersona' | 'taskToolWorld' | 'taskToolReactions' | 'taskToolImpact' | 'taskToolPlan' | 'taskToolTimeline' | 'taskToolLiving' | 'taskToolCopilot' | 'taskToolCombat'; result: string }>>;
+export type PilotTask = keyof typeof PILOT_TASKS;
+type PilotOptions = Partial<Record<typeof PILOT_TASKS[PilotTask]['setting'], boolean>>;
+export const isPilotTask = (task?: TaskName | null): task is PilotTask =>
+  typeof task === 'string' && Object.hasOwn(PILOT_TASKS, task);
+export function selectedPilot(task: TaskName | null | undefined, options: PilotOptions): PilotTask | undefined {
+  if (!isPilotTask(task)) return;
+  return options[PILOT_TASKS[task].setting] === true ? task : undefined;
+}
+export type ToolSubmitTask = 'gear' | 'mind' | PilotTask;
 
 export const TOOL_SUBMIT_NAMES: Readonly<Record<ToolSubmitTask, string>> = {
   gear: 'submit_gear_updates',
   mind: 'submit_mind_plans',
+  discover:'submit_story_clues',
+  digest:'submit_event_groups',
+  extract_user: 'submit_player_input',
+  evaluate: 'submit_reply_review',
+  foreknow: 'submit_prior_knowledge',
+  relate: 'submit_relation_pairs',
+  profile: 'submit_player_profile',
+  affiliations: 'submit_player_affiliations',
+  persona_abilities: 'submit_player_abilities',
+  world_changes: 'submit_world_changes',
+  world_check: 'submit_world_check',
+  world_confirm: 'submit_world_confirmation',
+  integrate: 'submit_world_reactions',
+  ends: 'submit_state_expiries',
+  impact: 'submit_story_impact',
+  plan: 'submit_future_plan',
+  adjudicate: 'submit_offscreen_event',
+  leap: 'submit_time_skip',
+  living_world: 'submit_living_world',
+  copilot: 'submit_correction_proposal',
+  combat: 'submit_combat_ruling',
+  combat_fill: 'submit_combat_background',
+  combat_who: 'submit_combat_identity',
 };
 
 export interface TaskSubmitToolDef {
@@ -53,11 +111,13 @@ function isPlainObject(v: unknown): v is Record<string, any> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-export function isToolSubmitTask(task: TaskName | undefined | null): task is ToolSubmitTask {
-  return task === 'gear' || task === 'mind';
+export function isToolSubmitTask(task: TaskName | undefined | null, options: boolean | PilotOptions = false): task is ToolSubmitTask {
+  // A legacy boolean only opts into the original two tasks.
+  return task === 'gear' || task === 'mind' ||
+    !!selectedPilot(task, typeof options === 'boolean' ? { taskToolPilot: options } : options);
 }
 
-const SINGLE_CONTENT_TOOL_PARAMETERS: Record<string, unknown> = {
+export const SINGLE_CONTENT_TOOL_PARAMETERS: Record<string, unknown> = {
   type: 'object',
   properties: {
     content: {
@@ -68,10 +128,17 @@ const SINGLE_CONTENT_TOOL_PARAMETERS: Record<string, unknown> = {
   required: ['content'],
 };
 
-/** Build the single-use structured submission tool definition for `gear` or `mind`.
+/** Build the single-use structured submission tool definition for one authorized task.
  *  Uses a single `{ content: string }` parameter so global ST toolCallFormatter scripts (SPreset / proxy)
  *  pass the JSON string through untouched instead of coercing nested arrays into "[object Object]". */
 export function buildTaskSubmitTool(task: ToolSubmitTask): TaskSubmitToolDef {
+  if(isPilotTask(task)){
+    return {type:'function',function:{
+      name:TOOL_SUBMIT_NAMES[task],
+      description: 'Submit ' + PILOT_TASKS[task].result + ' as a single JSON object string matching SHAPE.',
+      parameters: { ...SINGLE_CONTENT_TOOL_PARAMETERS, additionalProperties: false },
+    }};
+  }
   if (task === 'gear') {
     return {
       type: 'function',

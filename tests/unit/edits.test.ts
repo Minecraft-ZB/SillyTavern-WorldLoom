@@ -13,7 +13,7 @@ const st = (x: X) => x.engine.current!.replay.state;
 async function setup(start = tick(1, 9, 30)) {
   const x = makeEngine();
   await x.engine.bind(demo, { startTick: start, mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   return x;
 }
 async function turn(x: X, user: string, draft: string, evalPatch: any = {}) {
@@ -34,7 +34,7 @@ describe('edits and deletions of both roles', () => {
     expect(factAt(st(x), 'mira', 'alive').supportRecordId).toBeTruthy();
     x.host.edit(1, 'Mira lies dead in the street.');
     x.model.on('evaluate', (i) => i.mode === 'retained' && String(i.candidate).includes('[E1a]'), { decision: 'conflict', violations: [{ code: 'state', quote: 'You see Mira at the clinic', detail: 'Mira is dead in the edited history' }] });
-    await x.engine.reconcile('edit');
+    await x.engine.reconcile('edit', { allowModel: true });
     const c = x.engine.campaign()!;
     expect(c.recoveryState.status).toBe('conflict');
     expect(c.recoveryState.messageIndex).toBe(2);
@@ -48,7 +48,7 @@ describe('edits and deletions of both roles', () => {
     await turn(x, 'I pull Mira out of the ambush.', 'You drag Mira clear; she lives. [E2a]', { scene_end: at(1, 10, 5), player_actions: [{ quote: 'You drag Mira clear', authorized_by_quote: 'I pull Mira out of the ambush' }], occurrences: [occ('o1', 'Ambush of Mira', 'You drag Mira clear', { pack_event_id: 'medic-ambush', disposition: 'diverged', origin: 'player' })], transitions: [{ op: 'set', entity_id: 'mira', predicate: 'alive', value: true, quote: 'she lives', occurrence_ref: 'o1' , until: 'lasting' }] });
     x.host.remove(1);
     x.model.on('evaluate', (i) => i.mode === 'retained', { decision: 'conflict', violations: [{ code: 'agency', quote: 'You drag Mira clear', detail: 'no authorizing user action remains' }] });
-    await x.engine.reconcile('delete');
+    await x.engine.reconcile('delete', { allowModel: true });
     expect(x.engine.campaign()!.recoveryState.status).toBe('conflict');
     expect(st(x).dispositions.has('medic-ambush')).toBe(false);
     expect(x.host.chat.some((m) => m.text.includes('[E2a]'))).toBe(true); // text preserved
@@ -60,7 +60,7 @@ describe('edits and deletions of both roles', () => {
     expect(factAt(st(x), 'mira', 'alive').value).toBe(false);
     x.host.edit(2, 'A bolt misses Mira; she runs away unhurt. [E3b]');
     x.model.on('evaluate', (i) => String(i.candidate).includes('[E3b]'), { scene_end: at(1, 10, 5), occurrences: [occ('o1', 'Ambush of Mira', 'she runs away unhurt', { pack_event_id: 'medic-ambush', disposition: 'diverged' })], transitions: [{ op: 'set', entity_id: 'mira', predicate: 'alive', value: true, quote: 'she runs away unhurt', occurrence_ref: 'o1' , until: 'lasting' }] });
-    await x.engine.reconcile('edit');
+    await x.engine.reconcile('edit', { allowModel: true });
     expect(factAt(st(x), 'mira', 'alive').value).toBe(true);
     expect(st(x).dispositions.get('medic-ambush')?.disposition).toBe('diverged');
   });
@@ -69,10 +69,10 @@ describe('edits and deletions of both roles', () => {
     const x = await setup();
     x.model.on('extract_user', (i) => i.message.includes('storm'), { statements: [{ kind: 'asserted_fact', quote: 'the planet is gone', summary: 'world gone', entities: ['planet'], facts: [{ entity_id: 'planet', predicate: 'exists', value: false }], event_id: null, time: null, ambiguous: false }] });
     x.host.addUser('A storm rises and the planet is gone.');
-    await x.engine.reconcile('send');
+    await x.engine.reconcile('send', { allowModel: true });
     expect(factAt(st(x), 'planet', 'exists').value).toBe(false);
     x.host.remove(1);
-    await x.engine.reconcile('delete');
+    await x.engine.reconcile('delete', { allowModel: true });
     expect(factAt(st(x), 'planet', 'exists').value).toBe(true);
   });
 
@@ -82,7 +82,7 @@ describe('edits and deletions of both roles', () => {
     const rev = x.engine.campaign()!.revision;
     const extractBefore = x.model.tasks('extract_user').length;
     x.host.edit(1, 'I look at the sea calmly.');
-    await x.engine.reconcile('edit');
+    await x.engine.reconcile('edit', { allowModel: true });
     expect(x.engine.campaign()!.revision).toBeGreaterThan(rev);
     expect(x.model.tasks('extract_user').length).toBe(extractBefore + 1);
     expect(x.engine.campaign()!.recoveryState.status).toBe('ok'); // compatible: no forced plot event
@@ -94,7 +94,7 @@ describe('edits and deletions of both roles', () => {
     await turn(x, 'I go out.', 'Smoke everywhere. [E7b]', {});
     expect(st(x).dispositions.get('conflict-begins')?.disposition).toBe('occurred');
     x.host.chat.splice(1, 4);
-    await x.engine.reconcile('bulk');
+    await x.engine.reconcile('bulk', { allowModel: true });
     expect(st(x).dispositions.size).toBe(0);
     expect(st(x).clock.lo).toBe(tick(0, 8));
     expect(x.engine.campaign()!.ledgerRecords.every((r) => r.commitId === 'bootstrap' || r.sourceRefs.length === 0 || x.host.chat.some((m) => m.mid === r.sourceRefs[0]?.messageId))).toBe(true);
@@ -104,7 +104,7 @@ describe('edits and deletions of both roles', () => {
     const x = await setup();
     await turn(x, 'Hello.', 'Hi. [E8a]', {});
     x.host.remove(0);
-    await x.engine.reconcile('delete-first');
+    await x.engine.reconcile('delete-first', { allowModel: true });
     expect(x.engine.campaign()!.recoveryState.status).toBe('ok');
     expect(x.engine.current!.replay.ledger.filter((r) => r.commitId === 'bootstrap').length).toBe(x.engine.campaign()!.bootstrapRecords.length);
   });
@@ -115,19 +115,19 @@ describe('edits and deletions of both roles', () => {
     x.model.on('extract_user', (i) => i.message.includes('[S2]'), assertAlive(false, 'Mira is dead [S2]'));
     x.host.addUser('Mira is dead [S1]');
     x.host.addUser('Mira is dead [S2]');
-    await x.engine.reconcile('x');
+    await x.engine.reconcile('x', { allowModel: true });
     x.host.remove(1);
-    await x.engine.reconcile('delete');
+    await x.engine.reconcile('delete', { allowModel: true });
     expect(factAt(st(x), 'mira', 'alive').value).toBe(false); // still supported by [S2]
     // E11: deleting the only source; a later GM recollection is evaluated, not treated as support
     const y = await setup(tick(0, 8));
     y.model.on('extract_user', (i) => i.message.includes('[R1]'), assertAlive(false, 'Mira is dead [R1]'));
     y.host.addUser('Mira is dead [R1]');
-    await y.engine.reconcile('x');
+    await y.engine.reconcile('x', { allowModel: true });
     await turn(y, 'I mourn.', 'You remember Mira, who died. [R2]', { state_claims: [{ entity_id: 'mira', predicate: 'alive', value: false, quote: 'You remember Mira, who died' }] });
     y.host.remove(1);
     y.model.on('evaluate', (i) => i.mode === 'retained', { decision: 'conflict', violations: [{ code: 'state', quote: 'You remember Mira, who died', detail: 'recollection without a surviving source' }] });
-    await y.engine.reconcile('delete');
+    await y.engine.reconcile('delete', { allowModel: true });
     expect(factAt(st(y), 'mira', 'alive').value).toBe(true);
     expect(y.engine.campaign()!.recoveryState.status).toBe('conflict');
   });
@@ -137,7 +137,7 @@ describe('edits and deletions of both roles', () => {
     await turn(x, 'I save Mira.', 'You save Mira. [C1]', { scene_end: at(1, 10, 5), player_actions: [{ quote: 'You save Mira', authorized_by_quote: 'I save Mira' }], occurrences: [occ('o1', 'Ambush of Mira', 'You save Mira', { pack_event_id: 'medic-ambush', disposition: 'diverged', origin: 'player' })], transitions: [{ op: 'set', entity_id: 'mira', predicate: 'alive', value: true, quote: 'You save Mira', occurrence_ref: 'o1' , until: 'lasting' }] });
     x.host.edit(1, 'I leave.');
     x.model.on('evaluate', (i) => i.mode === 'retained' && String(i.candidate).includes('[C1]'), { decision: 'conflict', violations: [{ code: 'agency', quote: 'You save Mira', detail: 'unauthorized rescue' }] });
-    await x.engine.reconcile('edit');
+    await x.engine.reconcile('edit', { allowModel: true });
     expect(x.engine.campaign()!.recoveryState.status).toBe('conflict');
     expect(x.host.chat.length).toBe(3);
     x.host.addUser('I walk on.');
@@ -145,7 +145,7 @@ describe('edits and deletions of both roles', () => {
     x.host.chat.pop();
     x.host.edit(2, 'You leave; the ambush happens behind you. [C2]');
     x.model.on('evaluate', (i) => String(i.candidate).includes('[C2]'), { scene_end: at(1, 10, 5) });
-    await x.engine.reconcile('fix');
+    await x.engine.reconcile('fix', { allowModel: true });
     expect(x.engine.campaign()!.recoveryState.status).toBe('ok');
   });
 
@@ -155,7 +155,7 @@ describe('edits and deletions of both roles', () => {
     x.host.edit(1, 'I walk away.');
     // the reviewer (wrongly) keeps the reply and still cites the old authorization
     x.model.on('evaluate', (i) => i.mode === 'retained' && String(i.candidate).includes('[AG1]'), { decision: 'retain', player_actions: [{ quote: 'You pull Mira to safety', authorized_by_quote: 'I save Mira' }] });
-    await x.engine.reconcile('edit');
+    await x.engine.reconcile('edit', { allowModel: true });
     expect(x.engine.campaign()!.recoveryState.status).toBe('conflict');
     expect(x.engine.campaign()!.recoveryState.reason).toMatch(/not authorized by the edited user message/);
   });
@@ -341,7 +341,7 @@ describe('races, persistence and recovery', () => {
     const gate = deferred();
     x.model.taskGate.extract_user = () => gate.promise;
     x.host.addUser('Another message.');
-    const p = x.engine.reconcile('switch').catch((e) => e.kind);
+    const p = x.engine.reconcile('switch', { allowModel: true }).catch((e) => e.kind);
     await new Promise((r) => setTimeout(r, 20));
     const savesBefore = x.host.saves;
     x.host.chatIdValue = 'other-chat';

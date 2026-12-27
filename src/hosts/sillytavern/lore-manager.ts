@@ -37,6 +37,7 @@ export interface RawLoreItem {
   keys: string[];
   constant: boolean;
   sourceDisabled: boolean;
+  sourceTitle?: string;
   editableSource: boolean;
   embedded?: boolean;
 }
@@ -344,6 +345,7 @@ export async function loadMountedLoreEntries(): Promise<{
         keys,
         constant: !!e.constant,
         sourceDisabled: !!(e.disable || e.enabled === false),
+        sourceTitle: String(e.comment || e.name || ''),
         editableSource: editable,
         embedded: !!book.embedded,
       });
@@ -358,6 +360,7 @@ export async function applySourceBookToggles(
   changes: ReadonlyMap<string, boolean>,
   opts?: {
     beforeSave?: (backupJson: string) => void | Promise<void>;
+    assertCurrent?: () => void;
     load?: (name: string) => Promise<any>;
     save?: (name: string, data: any, immediate?: boolean) => Promise<unknown>;
   },
@@ -392,6 +395,7 @@ export async function applySourceBookToggles(
   }
   if (pending.length > 0) {
     await opts?.beforeSave?.(backupJson);
+    opts?.assertCurrent?.();
     for (const { entry, wantDisable } of pending) {
       entry.disable = wantDisable;
       if ('enabled' in entry) entry.enabled = !wantDisable;
@@ -419,6 +423,7 @@ export async function restoreBooksFromBaselinePlan(
   opts?: {
     onBackup?: (bookName: string, backupJson: string) => void | Promise<void>;
     applyToggles?: typeof applySourceBookToggles;
+    assertCurrent?: () => void;
   },
 ): Promise<{ restoredBooks: string[]; totalUpdated: number }> {
   const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -436,7 +441,9 @@ export async function restoreBooksFromBaselinePlan(
   let totalUpdated = 0;
   for (const b of plan.editableBooks) {
     if (!b.changes.size) continue;
+    opts?.assertCurrent?.();
     const res = await applyToggles(b.book, b.changes, {
+      assertCurrent:opts?.assertCurrent,
       beforeSave: (json) => onBackup(b.book, json),
     });
     if (res.updated > 0) {
@@ -511,6 +518,10 @@ export async function openLoreManager(
   ensureFeedbackStyle();
   ensureLoreManagerStyle();
   const chatId = host.chatId();
+  const source=host.getCampaign(), branch=source?.branchId, profile=source?.worldProfileId;
+  const epoch=engine.getBindingEpoch?.();
+  const sameWorld=()=>host.chatId()===chatId && host.getCampaign()===source &&
+    source?.branchId===branch && source?.worldProfileId===profile && engine.getBindingEpoch?.()===epoch;
   const hostSupportsLocalMute = () =>
     host.loreAppliesOverrides !== false && host.lore?.appliesOverrides !== false;
   const d = document.createElement('dialog');
@@ -865,6 +876,7 @@ export async function openLoreManager(
     try {
       const loaded = await loadMountedLoreEntries();
       if (disposed || !d.isConnected) return;
+      if(!sameWorld()){setStatus('聊天、分支或世界观已变化，请重新打开世界书批量管理。',true);return;}
       bookMeta = loaded.books;
       const curCamp = host.getCampaign();
       const origSources = extractOriginalSources(curCamp?.originalLine);
@@ -990,6 +1002,12 @@ export async function openLoreManager(
     if (!act) return;
     if (act === 'close') {
       cleanup();
+      return;
+    }
+    if (!sameWorld()) {
+      setConfirmOpen(false);
+      dangerStatus.textContent='当前聊天已切换，或分支、世界观档案已变化。已停止写入，请重新打开世界书批量管理。';
+      setStatus(dangerStatus.textContent,true);
       return;
     }
     if (act === 'reload') {
@@ -1183,7 +1201,10 @@ export async function openLoreManager(
       try {
         let total = 0;
         for (const [bookName, map] of target.byBook) {
-          const res = await applySourceBookToggles(bookName, map);
+          const res = await applySourceBookToggles(bookName, map,{assertCurrent:()=>{
+            if(disposed || !d.isConnected || !sameWorld() || host.isWriter?.()===false)
+              throw Error('目标存档或写入权限已变，已停止后续写入。');
+          }});
           total += res.updated;
         }
         if (disposed || !d.isConnected) return;

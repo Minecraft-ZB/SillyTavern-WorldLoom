@@ -20,7 +20,7 @@ const withCondition = () => {
 async function setup() {
   const x = makeEngine();
   await x.engine.bind(withCondition(), { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   const quote = 'A blast left a crater in the Harbor';
   x.model.on('extract_user', (i) => String(i.message).includes(quote), { statements: [{ kind: 'asserted_fact', quote, summary: 'harbor damaged', entities: ['harbor'], facts: [{ entity_id: 'harbor', predicate: 'condition', value: '受损（码头被炸出一个坑）' }], event_id: null, time: null, ambiguous: false }] });
   expect(await turn(x, `${quote}.`, 'You see the crater. [PC0]', {})).toBe(true);
@@ -68,7 +68,7 @@ describe('a conflict stored by an older version', () => {
     const c = x.engine.campaign()!;
     const key = baseKey(x.host.readTranscript().slice(-1)[0]);
     for (const i of interpretationsFor(c.interpretations, key) as any[]) { i.conflict = { reason: 'old gate: presupposes 第七学区.condition' }; i.records = []; }
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     expect(x.engine.current!.replay.issue?.status).toBe('conflict');
     return x;
   };

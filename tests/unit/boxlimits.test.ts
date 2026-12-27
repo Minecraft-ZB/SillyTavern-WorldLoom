@@ -23,7 +23,7 @@ describe('scene box limits', () => {
     const x = makeEngine();
     x.engine.settings.sceneGrouping = true;
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('I walk along the harbor.');
     x.model.draft('You stroll past the boats. [B1]');
     x.model.on('evaluate', (i) => String(i.candidate).includes('[B1]'), { scene_end: at(1, 9, 45), occurrences: [occ('o1', 'Harbor stroll', 'stroll past the boats', { origin: 'player' })] });
@@ -39,7 +39,7 @@ describe('scene box limits', () => {
   it('BL3 the reviewer is given the canon events whose window is open around the scene', async () => {
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('The square is busy. [B3]');
     await x.engine.runOperation('normal');

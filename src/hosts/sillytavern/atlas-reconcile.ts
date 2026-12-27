@@ -54,12 +54,6 @@ function overlapStats(a:Map<string,number>,b:Map<string,number>){
   for(const [k,v] of a)hit+=Math.min(v,b.get(k)||0);
   return {hit,dice:2*hit/(ta+tb),containment:hit/Math.min(ta,tb)};
 }
-function titleSimilarity(a:string,b:string){
-  const x=norm(a),y=norm(b);
-  if(!x||!y)return 0;
-  if(x===y)return 1;
-  return dice(bigrams(a),bigrams(b));
-}
 function normOrd(raw:string){
   if(/^\d+$/.test(raw))return String(Number(raw));
   return raw.split('').map(c=>CN_NUM[c]??c).join('');

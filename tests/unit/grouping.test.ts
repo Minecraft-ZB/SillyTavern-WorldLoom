@@ -14,7 +14,7 @@ async function setup(grouping: boolean) {
   const x = makeEngine();
   x.engine.settings.sceneGrouping = grouping;
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: ReturnType<typeof makeEngine>, user: string, draft: string, evalPatch: any) {

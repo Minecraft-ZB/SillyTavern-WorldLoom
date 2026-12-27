@@ -33,7 +33,7 @@ import {
 } from './vector-client';
 import {
   defaultSimilarityThreshold,
-  endpointKeyOf,
+  endpointKeyOf, sanitizeEndpointUrl,
   formatQueryForEmbedding,
   normalizeVectorSettings,
   readEmbedApiKey,
@@ -51,7 +51,7 @@ import {
   type VectorHostBridge,
 } from './vector-host-bridge';
 import {
-  contentSpaceKey,
+  contentSpaceKey, base64ToInt8,
   cosineDotInt8,
   getSharedVectorStore,
   MAX_SERVER_VECTOR_SNAPSHOT,
@@ -119,7 +119,29 @@ export interface CampaignVectorStats {
 export type VectorEngineLike = Pick<CanonEngine, 'campaign' | 'livingWorldRecallInput'> &
   Partial<Pick<CanonEngine, 'livingWorldMode' | 'vectorLivingWorldSource' | 'current'>>;
 
-export type VectorHostLike = Pick<HostPort, 'chatId' | 'getCampaign'>;
+export type VectorHostLike = Pick<HostPort, 'chatId' | 'getCampaign'> & {
+  localMemoryScope?: () => string;
+  memoryEpoch?: () => number;
+  isWriter?: () => boolean;
+};
+// Physically separate per-owner partitions. Legacy records have no provable
+// owner and stay untouched. No raw credentials or file names in cache keys.
+export function scopedEndpoint(baseUrl:string, owner?:string) {
+  const key=endpointKeyOf(baseUrl);
+  if(owner===undefined)return key;
+  if(!owner)throw Error('本局归属尚未确认，已停止读取或写入向量。');
+  return sha256(JSON.stringify(['vectors-v2',owner,key])).slice(0,32);
+}
+const invalidations = new Map<string,number>();
+function vectorFence(host?:VectorHostLike) {
+  const owner=host?.localMemoryScope?.();
+  const campaign=host?.getCampaign?.();
+  const pack=campaign?.packHash, branch=campaign?.branchId;
+  const generation=owner&&invalidations.get(owner),epoch=host?.memoryEpoch?.();
+  return ()=>owner!=='' && host?.memoryEpoch?.()===epoch && host?.localMemoryScope?.()===owner &&
+    (!owner || (host?.getCampaign()===campaign && campaign?.packHash===pack && campaign?.branchId===branch &&
+      generation===invalidations.get(owner)));
+}
 
 export interface QuerySemanticCandidatesOptions {
   engine: VectorEngineLike;
@@ -213,6 +235,7 @@ const inflightHashes = new Set<string>();
 
 interface ServerVectorSnapshot {
   version: 1;
+  scope?: string;
   updatedAt: number;
   records: SerializedVectorRecord[];
 }
@@ -221,7 +244,12 @@ interface ServerVectorSnapshot {
 // while multi-device tests using distinct VectorStore instances hydrate cleanly from server truth.
 const hydratedByStore = new WeakMap<VectorStore, Set<string>>();
 const hydratingByStore = new WeakMap<VectorStore, Map<string, Promise<void>>>();
-const knownSnapshotFiles = new Set<string>();
+function snapshotOwner(chatId:string,branchId:string,endpoint:string,model:string) {
+  return sha256(JSON.stringify([chatId,branchId,endpoint,model]));
+}
+function acceptSnapshot(snapshot:ServerVectorSnapshot,owner:string,ep:string){
+  return snapshot.scope===owner || (snapshot.scope===undefined && !/^[a-f0-9]{32}$/.test(ep));
+}
 const pendingBackgroundSyncs = new Set<Promise<void>>();
 
 /**
@@ -250,17 +278,22 @@ function resolveCampaignScope(opts: {
   branchId?: string;
 }): { chatId: string; branchId: string } {
   const camp = opts.host?.getCampaign?.() ?? opts.engine?.campaign?.();
-  const chatId = String(opts.chatId ?? opts.host?.chatId?.() ?? camp?.chatId ?? '').trim();
+  const chatId = String(opts.host?.localMemoryScope?.() ?? opts.chatId ?? opts.host?.chatId?.() ?? camp?.chatId ?? '').trim();
   const branchId = String(opts.branchId ?? camp?.branchId ?? 'main').trim() || 'main';
   return { chatId, branchId };
 }
 
-function sanitizeSnapshotRecord(raw: unknown): SerializedVectorRecord | null {
+function snapshotSpaces(items: readonly VectorEligibleItem[] | undefined, endpoint: string, model: string) {
+  return new Set((items ?? []).filter(item => item.textHash?.trim()).map(item => contentSpaceKey(item.textHash, endpoint, model)));
+}
+
+function sanitizeSnapshotRecord(raw: unknown, spaces: ReadonlySet<string>): SerializedVectorRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.key !== 'string' || !r.key.trim()) return null;
   if (typeof r.space !== 'string' || !r.space.trim()) return null;
   if (typeof r.dim !== 'number' || !Number.isInteger(r.dim) || r.dim <= 0) return null;
+  if (!spaces.has(r.space) || r.key !== r.space + '|' + r.dim) return null;
   if (typeof r.scale !== 'number' || !Number.isFinite(r.scale) || r.scale <= 0) return null;
   if (typeof r.qb64 !== 'string' || !r.qb64.trim()) return null;
   const createdAt = typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : 0;
@@ -292,7 +325,6 @@ export async function flushPendingVectorSync(): Promise<void> {
 
 /** Reset session snapshot tracking state (for unit tests). */
 export function resetVectorServerSyncForTests(): void {
-  knownSnapshotFiles.clear();
 }
 
 /**
@@ -316,32 +348,32 @@ export async function syncCampaignVectorSnapshot(opts: {
   if (!chatId || !model) return 0;
 
   const fileName = vectorSnapshotFileName(chatId, branchId, epKey, model);
-  knownSnapshotFiles.add(fileName);
+  const owner=snapshotOwner(chatId,branchId,epKey,model);
 
-  const spaces = opts.eligible && opts.eligible.length > 0
-    ? new Set(opts.eligible.map((item) => contentSpaceKey(item.textHash, epKey, model)))
-    : undefined;
+  const spaces = snapshotSpaces(opts.eligible, epKey, model);
+  if (!spaces.size) return 0;
 
   try {
     return await withUserFileLock(fileName, async () => {
       const localRecords = await opts.store.exportSnapshotRecords({
         endpointKey: epKey,
         model,
-        ...(spaces ? { spaces } : {}),
+        spaces,
         maxRecords: MAX_SERVER_VECTOR_SNAPSHOT,
       });
 
       const remote = await readUserJsonFile<ServerVectorSnapshot>(fileName);
+      if(remote && !acceptSnapshot(remote,owner,epKey))return 0;
       const mergedByKey = new Map<string, SerializedVectorRecord>();
 
       if (remote && Array.isArray(remote.records)) {
         for (const item of remote.records) {
-          const clean = sanitizeSnapshotRecord(item);
+          const clean = sanitizeSnapshotRecord(item, spaces);
           if (clean) mergedByKey.set(clean.key, clean);
         }
       }
       for (const item of localRecords) {
-        const clean = sanitizeSnapshotRecord(item);
+        const clean = sanitizeSnapshotRecord(item, spaces);
         if (!clean) continue;
         const prev = mergedByKey.get(clean.key);
         if (!prev || clean.lastUsedAt >= prev.lastUsedAt) {
@@ -356,7 +388,7 @@ export async function syncCampaignVectorSnapshot(opts: {
         .slice(0, MAX_SERVER_VECTOR_SNAPSHOT);
 
       const payload: ServerVectorSnapshot = {
-        version: 1,
+        version: 1, scope:owner,
         updatedAt: Date.now(),
         records,
       };
@@ -391,41 +423,44 @@ export async function ensureCampaignVectorHydrated(opts: {
   if (!chatId || !model) return;
 
   const fileName = vectorSnapshotFileName(chatId, branchId, epKey, model);
-  knownSnapshotFiles.add(fileName);
+  const owner=snapshotOwner(chatId,branchId,epKey,model);
 
+  const spaces = snapshotSpaces(opts.eligible, epKey, model);
+  if (!spaces.size) return;
+  const scopeKey = fileName + ':' + sha256(JSON.stringify([...spaces].sort()));
   let hydratedSet = hydratedByStore.get(opts.store);
-  if (hydratedSet?.has(fileName)) return;
+  if (hydratedSet?.has(scopeKey)) return;
 
   let inflightMap = hydratingByStore.get(opts.store);
   if (!inflightMap) {
     inflightMap = new Map();
     hydratingByStore.set(opts.store, inflightMap);
   }
-  const existing = inflightMap.get(fileName);
+  const existing = inflightMap.get(scopeKey);
   if (existing) return existing;
 
   const task = (async () => {
     try {
       const remote = await readUserJsonFile<ServerVectorSnapshot>(fileName);
+      if(remote && !acceptSnapshot(remote,owner,epKey))return;
       if (!hydratedSet) {
         hydratedSet = new Set();
         hydratedByStore.set(opts.store, hydratedSet);
       }
       if (remote && Array.isArray(remote.records)) {
-        await opts.store.importSnapshotRecords(remote.records);
-        hydratedSet.add(fileName);
+        const safe = remote.records.map(item => sanitizeSnapshotRecord(item, spaces))
+          .filter((item): item is SerializedVectorRecord => !!item);
+        if (safe.length) await opts.store.importSnapshotRecords(safe);
+        hydratedSet.add(scopeKey);
         return;
       }
 
       // Server returned 404 (or empty): mark hydrated and check if legacy local IndexedDB needs one-time migration.
-      hydratedSet.add(fileName);
-      const spaces = opts.eligible && opts.eligible.length > 0
-        ? new Set(opts.eligible.map((item) => contentSpaceKey(item.textHash, epKey, model)))
-        : undefined;
+      hydratedSet.add(scopeKey);
       const localRecs = await opts.store.exportSnapshotRecords({
         endpointKey: epKey,
         model,
-        ...(spaces ? { spaces } : {}),
+        spaces,
         maxRecords: 1,
       });
       if (localRecs.length > 0) {
@@ -442,11 +477,11 @@ export async function ensureCampaignVectorHydrated(opts: {
     } catch {
       // Non-fatal: server offline or transient failure must never block or throw during chat/stats.
     } finally {
-      inflightMap?.delete(fileName);
+      inflightMap?.delete(scopeKey);
     }
   })();
 
-  inflightMap.set(fileName, task);
+  inflightMap.set(scopeKey, task);
   return task;
 }
 
@@ -721,6 +756,9 @@ interface ResolvedHostVectorContext {
   collectionId: string;
 }
 
+export function vectorConnectionKey(profile:HostEmbedProfile):string {
+  return sha256(JSON.stringify([profile.id,profile.source,endpointKeyOf(String(profile['api-url']??'')),profile['siliconflow-endpoint']??'']));
+}
 async function resolveHostVectorContext(opts: {
   settings: VectorRecallSettings;
   engine?: VectorEngineLike;
@@ -736,7 +774,7 @@ async function resolveHostVectorContext(opts: {
   const profileId = String(opts.settings.hostEmbedProfileId || '').trim();
   const profile = profileId ? bridge.getEmbeddingProfileById(profileId) : null;
   const camp = opts.host?.getCampaign?.() ?? opts.engine?.campaign?.();
-  const chatId = String(opts.chatId ?? opts.host?.chatId?.() ?? camp?.chatId ?? '').trim();
+  const chatId = String(opts.host?.localMemoryScope?.() ?? opts.chatId ?? opts.host?.chatId?.() ?? camp?.chatId ?? '').trim();
   const branchId = String(opts.branchId ?? camp?.branchId ?? 'main').trim() || 'main';
   const model = String(profile?.model || opts.settings.model || '').trim();
   const collectionId =
@@ -744,16 +782,24 @@ async function resolveHostVectorContext(opts: {
       ? buildHostCollectionId({
           chatId,
           branchId,
-          profileId: profile.id,
+          profileId: opts.host?.localMemoryScope
+            ? vectorConnectionKey(profile)
+            : profile.id,
           model,
         })
       : '';
   return { bridge, profile, profileId, model, collectionId };
 }
 
-export async function querySemanticCandidates(
-  opts: QuerySemanticCandidatesOptions,
-): Promise<SemanticCandidateQueryResult> {
+export async function querySemanticCandidates(opts:QuerySemanticCandidatesOptions):Promise<SemanticCandidateQueryResult> {
+  const valid=vectorFence(opts.host);
+  if(valid()) {
+    const result=await queryCurrentScope(opts,valid);
+    if(valid())return result;
+  }
+  return {state:'skipped',hits:[],ms:0,summary:'聊天、连接或分支已变化，忽略旧检索结果'};
+}
+async function queryCurrentScope(opts:QuerySemanticCandidatesOptions,valid:()=>boolean):Promise<SemanticCandidateQueryResult> {
   const start = Date.now();
   const cfg = normalizeVectorSettings(opts.settings);
   const query = String(opts.query ?? '').trim();
@@ -814,6 +860,7 @@ export async function querySemanticCandidates(
     host: opts.host,
     hostBridge: opts.hostBridge,
   });
+  if(!valid())return {state:'skipped',hits:[],ms:0,summary:'当前聊天已变化'};
   if (hostCtx) {
     if (!hostCtx.profile) {
       const ms = Math.max(0, Date.now() - start);
@@ -934,7 +981,7 @@ export async function querySemanticCandidates(
 
   const apiKey = opts.apiKey !== undefined ? opts.apiKey : readEmbedApiKey();
   const store = opts.store ?? getSharedVectorStore();
-  const epKey = endpointKeyOf(cfg.baseUrl);
+  const epKey = scopedEndpoint(cfg.baseUrl,opts.host?.localMemoryScope?.());
   const model = cfg.model.trim();
 
   // M28.13g: one-time per-session server snapshot hydration (cross-device reuse + legacy IDB migration, non-fatal).
@@ -946,6 +993,7 @@ export async function querySemanticCandidates(
     store,
     eligible: allEligible,
   });
+  if(!valid())return {state:'skipped',hits:[],ms:0,summary:'当前聊天已变化'};
 
   try {
     // Step 4: embed query with hard timeout (default 8s); silent fail-open on ANY error.
@@ -1249,6 +1297,8 @@ function isCommitFenceIntact(opts: PostCommitVectorIndexOptions): boolean {
 export async function indexNewTurnItems(
   opts: PostCommitVectorIndexOptions,
 ): Promise<{ embedded: number; skipped: number; failed: number }> {
+  const same=vectorFence(opts.host);
+  const valid=()=>same() && isCommitFenceIntact(opts);
   const cfg = normalizeVectorSettings(opts.settings);
   if (!cfg.enabled) return { embedded: 0, skipped: 0, failed: 0 };
 
@@ -1257,7 +1307,7 @@ export async function indexNewTurnItems(
   if (occIds.size === 0 && pulseIds.size === 0) {
     return { embedded: 0, skipped: 0, failed: 0 };
   }
-  if (!isCommitFenceIntact(opts)) {
+  if (!valid()) {
     return { embedded: 0, skipped: 0, failed: 0 };
   }
 
@@ -1286,6 +1336,7 @@ export async function indexNewTurnItems(
       branchId: opts.branchId,
       hostBridge: opts.hostBridge,
     });
+    if(!valid())return {embedded,skipped,failed};
     if (hostCtx) {
       if (!hostCtx.profile || !hostCtx.collectionId) {
         return { embedded: 0, skipped: eligible.length, failed: 0 };
@@ -1303,7 +1354,7 @@ export async function indexNewTurnItems(
             signal: guard.signal,
           }),
         );
-        if (!isCommitFenceIntact(opts)) return { embedded, skipped, failed };
+        if (!valid()) return { embedded, skipped, failed };
 
         const toInsert: Array<{ item: VectorEligibleItem; hash: number }> = [];
         for (const item of eligible) {
@@ -1321,7 +1372,7 @@ export async function indexNewTurnItems(
           claimedSpaces.push(spaceKey);
           toInsert.push({ item, hash: numHash });
         }
-        if (!toInsert.length || !isCommitFenceIntact(opts)) {
+        if (!toInsert.length || !valid()) {
           return { embedded, skipped, failed };
         }
         await hostCtx.bridge.insert({
@@ -1342,8 +1393,9 @@ export async function indexNewTurnItems(
       return { embedded, skipped, failed };
     }
 
+    if(!valid())return {embedded,skipped,failed};
     const store = opts.store ?? getSharedVectorStore();
-    const epKey = endpointKeyOf(cfg.baseUrl);
+    const epKey = scopedEndpoint(cfg.baseUrl,opts.host?.localMemoryScope?.());
     const model = cfg.model.trim();
     const allCampaignEligible = filterPreMergeVectorItems(
       collectVectorEligibleItems(whitelistInput),
@@ -1390,7 +1442,7 @@ export async function indexNewTurnItems(
       toEmbed.push(item);
     }
 
-    if (!toEmbed.length || !isCommitFenceIntact(opts)) {
+    if (!toEmbed.length || !valid()) {
       return { embedded, skipped, failed };
     }
 
@@ -1411,7 +1463,7 @@ export async function indexNewTurnItems(
       pageProtocol: opts.pageProtocol,
     });
 
-    if (!isCommitFenceIntact(opts)) {
+    if (!valid()) {
       return { embedded, skipped, failed };
     }
 
@@ -1430,7 +1482,7 @@ export async function indexNewTurnItems(
       if (stored) embedded++;
       else failed++;
     }
-    if (embedded > 0 && isCommitFenceIntact(opts)) {
+    if (embedded > 0 && valid()) {
       const scope = resolveCampaignScope({
         engine: opts.engine,
         host: opts.host,
@@ -1471,6 +1523,9 @@ export async function inspectCampaignVectorStats(
   hostOpts?: { host?: VectorHostLike; hostBridge?: VectorHostBridge },
 ): Promise<CampaignVectorStats> {
   const cfg = normalizeVectorSettings(settings);
+  const valid=vectorFence(hostOpts?.host);
+  const empty={totalEligible:0,cachedCount:0,pendingCount:0,storeCount:0};
+  if(!valid())return empty;
   const index = engine.current?.index;
   const hostCtx = await resolveHostVectorContext({
     settings: cfg,
@@ -1479,6 +1534,7 @@ export async function inspectCampaignVectorStats(
     hostBridge: hostOpts?.hostBridge,
   });
 
+  if(!valid())return empty;
   if (hostCtx) {
     if (!index) {
       return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount: 0 };
@@ -1490,7 +1546,7 @@ export async function inspectCampaignVectorStats(
       index,
       whitelistInput,
     );
-    if (!hostCtx.profile || !hostCtx.collectionId) {
+    if (!eligible.length || !hostCtx.profile || !hostCtx.collectionId) {
       return {
         totalEligible: eligible.length,
         cachedCount: 0,
@@ -1505,6 +1561,7 @@ export async function inspectCampaignVectorStats(
           collectionId: hostCtx.collectionId,
         }),
       );
+      if(!valid())return empty;
       let cachedCount = 0;
       for (const item of eligible) {
         if (existingHashes.has(numericHashOfTextHash(item.textHash))) cachedCount++;
@@ -1527,8 +1584,7 @@ export async function inspectCampaignVectorStats(
 
   const activeStore = store ?? getSharedVectorStore();
   if (!index) {
-    const storeCount = await activeStore.count();
-    return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount };
+    return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount: 0 };
   }
 
   const whitelistInput = buildVectorWhitelistInput(engine, index);
@@ -1538,7 +1594,7 @@ export async function inspectCampaignVectorStats(
     index,
     whitelistInput,
   );
-  const epKey = endpointKeyOf(cfg.baseUrl);
+  const epKey = scopedEndpoint(cfg.baseUrl,hostOpts?.host?.localMemoryScope?.());
   const model = cfg.model.trim();
   await ensureCampaignVectorHydrated({
     engine,
@@ -1548,7 +1604,7 @@ export async function inspectCampaignVectorStats(
     store: activeStore,
     eligible,
   });
-  const storeCount = await activeStore.count();
+  if(!valid())return empty;
   const preferredDim =
     resolveRequestDimensions(cfg) ?? activeStore.getLastKnownDim(epKey, model);
 
@@ -1559,11 +1615,12 @@ export async function inspectCampaignVectorStats(
     }
   }
 
+  if(!valid())return empty;
   return {
     totalEligible: eligible.length,
     cachedCount,
     pendingCount: Math.max(0, eligible.length - cachedCount),
-    storeCount,
+    storeCount:cachedCount,
   };
 }
 
@@ -1590,7 +1647,7 @@ export async function runCampaignBackfill(
 
   const ac = new AbortController();
   const onCallerAbort = () => ac.abort();
-  if (opts.signal?.aborted) {
+  if (opts.signal?.aborted || opts.host.localMemoryScope?.()==='') {
     const cancelled: BackfillProgress = {
       running: false,
       total: 0,
@@ -1606,6 +1663,7 @@ export async function runCampaignBackfill(
   }
   opts.signal?.addEventListener('abort', onCallerAbort, { once: true });
 
+  const valid=vectorFence(opts.host);
   const startChat = String(opts.host.chatId() ?? '');
   const startBranch = String(opts.engine.campaign()?.branchId ?? '');
   backfillAc = ac;
@@ -1613,13 +1671,13 @@ export async function runCampaignBackfill(
 
   const isFenceIntact = (): boolean =>
     !ac.signal.aborted &&
-    backfillAc === ac &&
+    valid() && backfillAc === ac &&
     String(opts.host.chatId() ?? '') === startChat &&
     String(opts.engine.campaign()?.branchId ?? '') === startBranch;
 
   const cfg = normalizeVectorSettings(opts.settings);
   const store = opts.store ?? getSharedVectorStore();
-  const epKey = endpointKeyOf(cfg.baseUrl);
+  const epKey = scopedEndpoint(cfg.baseUrl,opts.host?.localMemoryScope?.());
   const model = cfg.model.trim();
   const apiKey = opts.apiKey !== undefined ? opts.apiKey : readEmbedApiKey();
   const batchSize = Math.max(1, Math.min(50, Math.floor(opts.batchSize ?? 10)));
@@ -1670,6 +1728,7 @@ export async function runCampaignBackfill(
       branchId: startBranch,
       hostBridge: opts.hostBridge,
     });
+    if(!isFenceIntact()) { progress.cancelled=true; return {...progress,running:false}; }
     if (hostCtx) {
       if (!hostCtx.profile || !hostCtx.collectionId) {
         progress.error = '未找到有效的酒馆账号向量预设或当前聊天未绑定。';
@@ -1975,7 +2034,7 @@ export async function runCampaignBackfill(
 
     if (progress.embedded > 0 && isFenceIntact()) {
       await syncCampaignVectorSnapshot({
-        chatId: startChat,
+        chatId: opts.host.localMemoryScope?.()??startChat,
         branchId: startBranch,
         endpointKey: epKey,
         model,
@@ -2005,60 +2064,111 @@ export async function clearVectorCache(
     hostBridge?: VectorHostBridge;
     chatId?: string;
     branchId?: string;
-    snapshotFileNames?: readonly string[];
   },
 ): Promise<void> {
-  if (hostCleanup?.settings) {
-    const cfg = normalizeVectorSettings(hostCleanup.settings);
-    const hostCtx = await resolveHostVectorContext({
-      settings: cfg,
-      engine: hostCleanup.engine,
-      host: hostCleanup.host,
-      hostBridge: hostCleanup.hostBridge,
-    });
-    if (hostCtx) {
-      if (hostCtx.collectionId) {
-        await hostCtx.bridge.purgeCollection({ collectionId: hostCtx.collectionId });
-      }
-      if (lastTelemetry !== null) {
-        setLastTelemetry(null);
-      }
-      return;
-    }
-  }
   const activeStore = store ?? getSharedVectorStore();
-  await activeStore.clear();
-  hydratedByStore.delete(activeStore);
-  hydratingByStore.delete(activeStore);
-
-  if (isUserFileStoreAvailable()) {
-    const targets = new Set<string>(knownSnapshotFiles);
-    if (hostCleanup?.snapshotFileNames) {
-      for (const name of hostCleanup.snapshotFileNames) {
-        if (typeof name === 'string' && name.trim()) targets.add(name.trim());
-      }
-    }
-    if (hostCleanup?.settings) {
-      const cfg = normalizeVectorSettings(hostCleanup.settings);
-      const scope = resolveCampaignScope({
-        engine: hostCleanup.engine,
-        host: hostCleanup.host,
-        chatId: hostCleanup.chatId,
-        branchId: hostCleanup.branchId,
+  if (hostCleanup?.settings) {
+    const cfg=normalizeVectorSettings(hostCleanup.settings);
+    const host=hostCleanup.host, owner=host?.localMemoryScope?.();
+    if(!host || !owner || !host.getCampaign()?.branchId)throw Error('缺少本局或分支归属，未清理。');
+    const scope=resolveCampaignScope(hostCleanup);
+    const valid=vectorFence(host);
+    const check=()=>{
+      if (!scope.chatId || !valid() || host.isWriter?.()===false ||
+        (hostCleanup.chatId && host.chatId()!==hostCleanup.chatId) ||
+        (hostCleanup?.branchId && host?.getCampaign()?.branchId!==hostCleanup.branchId))
+        throw Error('本局身份、分支或写入权限已变化，已停止清理。');
+    };
+    check();
+    const hostCtx=await resolveHostVectorContext({...hostCleanup,settings:cfg});
+    check();
+    if(hostCtx){
+      if(!hostCtx.collectionId)throw Error('没有确认当前连接的集合，已取消清理。');
+      if(owner)invalidations.set(owner,(invalidations.get(owner)??0)+1);
+      await hostCtx.bridge.purgeCollection({collectionId:hostCtx.collectionId});
+    }else{
+      if(cfg.transport==='host_profile')throw Error('酒馆向量服务不可用，未清理本地缓存。');
+      const model=cfg.model.trim();
+      if(!model)throw Error('请先选择需要清理的向量连接。');
+      const epKey=scopedEndpoint(cfg.baseUrl,owner);
+      const name=vectorSnapshotFileName(scope.chatId,scope.branchId,epKey,model);
+      await Promise.allSettled([...(hydratingByStore.get(activeStore)?.values()??[])]);
+      await flushPendingVectorSync();
+      check();
+      await withUserFileLock(name,async()=>{
+        check();
+        const remote=isUserFileStoreAvailable()?await readUserJsonFile<ServerVectorSnapshot>(name):null;
+        check();
+        if(remote!==null && !acceptSnapshot(remote,snapshotOwner(scope.chatId,scope.branchId,epKey,model),epKey))
+          throw Error('账号副本归属不明，已保留原件。');
+        if(owner)invalidations.set(owner,(invalidations.get(owner)??0)+1);
+        if(remote!==null)await deleteUserFile(name);
+        await activeStore.clearPartition(epKey,model);
+        const keys=hydratedByStore.get(activeStore);
+        keys?.forEach(key=>{if(key.startsWith(name+':'))keys.delete(key);});
       });
-      const epKey = endpointKeyOf(cfg.baseUrl);
-      const model = cfg.model.trim();
-      if (scope.chatId && model) {
-        targets.add(vectorSnapshotFileName(scope.chatId, scope.branchId, epKey, model));
-      }
     }
-    for (const fileName of targets) {
-      await deleteUserFile(fileName).catch(() => undefined);
-    }
-    knownSnapshotFiles.clear();
+  } else {
+    throw Error('缺少本局清理目标，未清理。');
   }
+  setLastTelemetry(null);
+}
 
-  if (lastTelemetry !== null) {
-    setLastTelemetry(null);
+// Unowned vectors carry no account proof. Reuse only the mathematical result for
+// identical, already eligible input. No text, old scope, or server record is imported.
+export async function previewLegacyVectors(engine:VectorEngineLike,host:VectorHostLike,
+  settings:VectorRecallSettings,store=getSharedVectorStore(),stillHere:()=>boolean=()=>true){
+  const cfg=normalizeVectorSettings(settings),model=cfg.model.trim();
+  if(cfg.transport==='host_profile'||(!cfg.transport&&cfg.hostEmbedProfileId))throw Error('酒馆托管的旧集合不能核实逐条归属，已保留原状。');
+  if(!settings.model?.trim()||!model||model.includes('|')||!sanitizeEndpointUrl(settings.baseUrl).ok)throw Error('请先选择有效的直连地址和模型。');
+  const owner=host.localMemoryScope?.(),c=engine.campaign(),index=engine.current?.index;
+  if(!owner||!c?.enabled||!c.branchId||!index||!host.isWriter?.()||!host.memoryEpoch)
+    throw Error('当前没有可核实且可写的本局分支。');
+  const valid=vectorFence(host),rev=c.revision,profile=c.worldProfileId,chat=host.chatId();
+  const same=()=>valid()&&stillHere()&&host.isWriter?.()===true&&!!c.enabled&&host.chatId()===chat&&
+    c.revision===rev&&c.worldProfileId===profile&&engine.campaign()===c&&engine.current?.index===index;
+  const assertHere=()=>{if(!same())throw Error('本局、设置或写入权限有变化，请重新预览。');};
+  const source=endpointKeyOf(cfg.baseUrl),target=scopedEndpoint(cfg.baseUrl,owner);
+  function eligibleHashes(){
+    const args=buildVectorWhitelistInput(engine,index!);
+    const items=filterPreMergeVectorItems(collectVectorEligibleItems(args),engine,index!,args);
+    return new Map(items.filter(i=>!!i.textHash).map(i=>[contentSpaceKey(i.textHash,source,model),i.textHash]));
   }
+  const hashes=eligibleHashes(),spaces=new Set(hashes.keys());
+  const dest=new Set([...hashes.values()].map(hash=>contentSpaceKey(hash,target,model)));
+  assertHere();
+  const [old,current]=await Promise.all([store.exportSnapshotRecords({spaces,endpointKey:source,model}),
+    store.exportSnapshotRecords({spaces:dest,endpointKey:target,model,maxRecords:10000})]);
+  assertHere();
+  const present=new Set(current.map(row=>row.space));
+  const dims=new Set(current.map(row=>row.dim));
+  const known=resolveRequestDimensions(cfg)??store.getLastKnownDim(target,model);
+  if(known)dims.add(known);
+  const groups=new Map<string,SerializedVectorRecord[]>();
+  for(const row of old){
+    const rec=sanitizeSnapshotRecord(row,spaces);
+    if(!rec||base64ToInt8(rec.qb64)?.length!==rec.dim)continue;
+    const list=groups.get(rec.space)??[];list.push(rec);groups.set(rec.space,list);
+  }
+  // Don't guess a model dimension if records with this name disagree.
+  if(!dims.size)for(const records of groups.values())for(const row of records)dims.add(row.dim);
+  const copies:{source:SerializedVectorRecord;space:string}[]=[];
+  for(const [key,list] of groups){
+    const space=contentSpaceKey(hashes.get(key)!,target,model);
+    if(!present.has(space)&&dims.size===1&&list.length===1&&dims.has(list[0].dim))copies.push({source:list[0],space});
+  }
+  let used=false;
+  return {count:copies.length,skipped:old.length-copies.length,model,confirm:async()=>{
+    if(used)throw Error('这次确认已处理，请重新预览。');
+    used=true;
+    assertHere();
+    if(!copies.length)return 0;
+    const name=vectorSnapshotFileName(owner,c.branchId,target,model);
+    return withUserFileLock(name,async()=>{
+      assertHere();
+      const now=eligibleHashes();
+      if(!copies.every(row=>now.has(row.source.space)))throw Error('可用记忆已变化，请重新核对。');
+      return store.copyVerifiedLegacy(copies,same);
+    });
+  }};
 }

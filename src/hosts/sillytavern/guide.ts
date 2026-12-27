@@ -1,5 +1,5 @@
 import {sha256,type CanonEngine} from '../../core';
-import {ctx,isGenuineSystem,type StHost} from './st';
+import {ctx,storyMessages,type StHost} from './st';
 import {listLibrary,loadFromLibrary} from './library';
 import {chatOnlyWorld} from './world-draft';
 import {matches} from './checkpoint';
@@ -36,12 +36,7 @@ const titles=['保护进度','选择模型','整理资料','启用引擎','状�
 // readTranscript assigns persistent identifiers. A tutorial, even on a large old
 // chat, only needs a count; leave every message and all swipe metadata intact.
 export function chatSize(){
-  let n=0;
-  const c=ctx(),skip=c.extensionSettings?.canonEngine?.ignoreFirstMessage;
-  for(const [i,m] of (c.chat||[]).entries()){
-    if(m&&!isGenuineSystem(m)&&!(skip&&i===0&&!m.is_user))n++;
-  }
-  return n;
+  return storyMessages().length;
 }
 export function guideKey(host:StHost){
   const c=ctx(),chat=host.chatId(),card=c.characters?.[c.characterId];
@@ -133,10 +128,10 @@ export function createGuide(host:StHost,engine:CanonEngine,a:Actions){
       })?`<aside data-guide-note="multi-world">${GUIDE_MULTI_WORLD_NOTE}</aside>`:'';
       if(step===0){
         heading=paused?'这里有进度，引擎已暂停':camp?'查看这局的使用方法':old?'想让世界织机接着记这段故事吗？':'用世界织机记录这段故事';
-        body=`<p>世界织机能整理人物、事件和时间线，帮模型记住前面发生的事。${paused?'这局已经有资料，不用重做。':'可以先看完教程，再决定要不要开启。'}</p>`+
+        body=`<p>世界织机能整理人物、事件和时间线，帮模型记住前面发生的事。${camp?'这局已经有资料，不用重做。':'可以先看完教程，再决定要不要开启。'}</p>`+
           (old?steps('点聊天框旁的 <b>☰ → 保存检查点</b>，给这份副本起个容易认出的名字。','在「管理聊天文件」中打开副本，核对聊天名和最后一条消息。已经在副本里就跳过这步。'):
             steps('先确认顶部显示的是你要玩的角色卡。还没聊过也可以继续。','保留角色卡自带的世界书、状态栏和脚本。世界书就是卡作者写的设定集。'))+
-          note('打开教程不会改剧情、开启引擎或花费模型额度。'+(old?'后续在第 4 步预览绑定时，系统会默认选中「仅从当前最新楼层起跑（0 历史回填调用）」，不会自动重跑旧楼，也可按需改为仅补最近一段或完整回填。':'后面需要发送资料给模型的步骤会提醒你。'),false,old)+
+          note('打开教程不会改剧情、开启引擎或花费模型额度。'+(camp?'请确认当前聊天和分支，更新插件后无需重新绑定。':old?'后续在第 4 步预览绑定时，系统会默认选中「仅从当前最新楼层起跑（0 历史回填调用）」，不会自动重跑旧楼，也可按需改为仅补最近一段或完整回填。':'后面需要发送资料给模型的步骤会提醒你。'),false,old)+
           `<p class="cg-sub">稍后可从「${address} → 新手教程」回来。${!camp?'大世界卡可先看第 3 步，挑一小段试读。':''}</p>`;
       }else if(step===1){
         heading='谁来帮你整理剧情？';
@@ -144,13 +139,13 @@ export function createGuide(host:StHost,engine:CanonEngine,a:Actions){
           <label>分析用连接<select id="cg-model">${a.profiles()}</select></label>
           <div class="cg-actions">${button('apply','保存分析连接')}</div>`+
           note('保存会影响本账户下使用该分析连接的所有聊天。保存本身不调用模型。'+(settings.taskProfileId?'已设置连接。请核对上方选择，尚未测试能否连通。':'还没有选择分析连接。'))+
-          steps('有便宜、稳定的模型就选它。只想先试用，可选「与当前对话相同」。大模型分析长聊天可能很贵。','如果酒馆本身还不能正常回复，先关闭教程，在顶部插头图标里配置并测试连接。');
+          steps('有便宜、稳定的模型就选它。只想先试用，可选「与当前对话相同」。长聊天补读可能很贵。正常使用时，「后台兼容试用」的开关保持默认关闭即可。','如果酒馆本身还不能正常回复，先关闭教程，在顶部插头图标里配置并测试连接。');
       }else if(step===2){
         heading=camp?'这局已经有历史包':'资料很多，先试一小段';
-        body=`<p>历史包是世界织机能读懂的人物、事件和时间表。${camp?'查看草稿不会替换本局资料。':'已经有这张卡的历史包，可以直接去第 4 步。'}</p>`+
+        body=`<p>历史包是世界织机能读懂的人物、事件和时间表。${camp?'查看草稿不会替换本局资料。':'想先玩、没有世界书，或已经有这张卡的历史包，都可以直接去第 4 步。若角色卡要先捏人或选世界，先回聊天完成开场。'}</p>`+
           multiWorldAside+
           steps('点下方「打开世界线工作台」，在「素材」里点 <b>世界书解析</b>。它会在本机扫描世界书，也就是卡作者写的设定集。','点 <b>粗读世界书</b>，选你想玩的时间，点「加入精读范围」。没有日期就点「看未定时间」，也可回到「全书精读」选单段。','在「解析结果」选一段有剧情的原文，点 <b>仅处理此段</b>。先看用哪个模型、发哪些内容、要发几次，再决定是否确认。')+
-          note('本机粗读免费。「AI 粗读未定资料」和「解析并终审」会把资料发给模型，可能收费。先把「这轮最多处理几组」填 1。看不懂的选项，点「用法说明」再点它。',true)+
+          note('本机粗读免费。「AI 粗读未定资料」和「解析并终审」会把资料发给模型，可能收费。先把「这轮最多处理几组」填 1。可在主控台顶部点「任务」查看进度和费用。网页任务请保留当前标签页。任务已完成但未保存时，先补存，避免重复付费。看不懂的选项，点「用法说明」再点它。',true)+
           `<div class="cg-actions">${button('studio','打开世界线工作台')}</div>
           <details><summary>试读之后怎么做成历史包？</summary><p>把结果和原文对照，点「保存并确认本段」。继续处理所选范围里的待办，核对「需要核对」的片段，最后点「生成世界线草稿」。再到工作台检查推定时间和人物，点「检查与导出 → 存入历史包库」。可直接进入启用向导，或关闭工作台回到教程。</p></details>
           <details><summary>没有找到世界书怎么办？</summary><p>检查角色卡有没有绑定世界书。也可以回到「素材」，粘贴故事梗概并点「添加文字素材」，或在「时间线」点「＋ 新事件」手动填写。先保存草稿再关闭工作台。</p></details>`;
@@ -164,8 +159,8 @@ export function createGuide(host:StHost,engine:CanonEngine,a:Actions){
           const packs=listLibrary();
           heading='把历史包用到这段聊天';
           body=multiWorldAside+
-            steps('选对应作品的历史包。列表里可能还有其他角色卡的资料，请核对名称和版本。','预览时检查开局时间。选<b>这段聊天开始时</b>的故事时间，不是今天的现实日期。第 0 天通常不用改。','准备好后点「确认绑定」。看完结果再选「保留绑定」。只保存草稿或存入资料库不会开启引擎。')+
-            note((old?`本局已有 ${count} 条旧消息：点下方按钮预览后，绑定窗会默认选中「仅从当前最新楼层起跑（0 历史回填调用）」，不会自动重跑旧楼，也可按需改为仅补最近一段或完整回填。`:'确认绑定会在本聊天保存进度，首轮新聊天不会自动回填旧楼。')+'「只用聊天建档」可跳过历史包，之后再补原作线。点预览不会绑定。',false,true)+
+            steps('想先玩可以点「只用聊天建档」。用已有历史包时，先核对作品和世界观档案。','预览时检查开局时间。跳过旧楼时核对当前剧情时间。补读时核对从哪一段开始，别把现实日期填进去。','准备好后点「确认绑定」。看完结果再选「保留绑定」。只保存草稿或存入资料库不会开启引擎。')+
+            note((old?`本局已有 ${count} 条旧消息：点下方按钮预览后，绑定窗会默认选中「仅从当前最新楼层起跑（0 历史回填调用）」，不会自动重跑旧楼，也可按需改为仅补最近一段或完整回填。`:'确认绑定会保存本局。只有一条开场白时默认跳过。若是正式剧情，可选择付费读取，选单或说明可直接跳过。')+'以后可在「世界资料」点「补充原作资料」，核对人物和时间，保存备份后再应用。点预览不会绑定。',false,true)+
             (packs.length?`<label>历史包库<select id="cg-pack"><option value="">请选择本卡的历史包</option>${packs.map(p=>`<option value="${escape(p.hash)}">${escape(p.title)} · v${escape(p.version)}</option>`).join('')}</select></label>`:'<p>历史包库里还没有作品。可回第 3 步制作，或选本地的 .canon.json 文件。</p>')+
             `<div class="cg-actions">${packs.length?button('pack','预览所选历史包'):''}${button('file','选本地历史包')}${button('sandbox','只用聊天建档')}<input type="file" accept=".json,application/json" hidden></div>`+
             (!settings.taskProfileId?'<p>请先在第 2 步保存分析连接。</p>':'');
@@ -179,7 +174,7 @@ export function createGuide(host:StHost,engine:CanonEngine,a:Actions){
       }else{
         heading=camp?.enabled?'试一轮，看看有没有记住':'开启后怎样检查？';
         body=note(camp?.enabled?'引擎已开启，仍需检查下方状态和实际回复。':paused?'本局已暂停。第 4 步有恢复方法。':'本局还没启用。看完教程不会自动开启，请在第 4 步完成绑定。')+
-          steps('输入框附近出现 <b>世界织机</b> 状态栏后，等到「就绪」。若提示冲突、缺少资料或保存失败，先照提示处理。','在副本发一句简单的话，例如「我把信放在桌上，等她回来。」等生成结束，在「世界线」里找这件事。','再检查原卡状态栏和背包，确认没有扣两次钱。出错时打开「详情」或「运行监控」，复制诊断报告，分享前检查是否有私密剧情。')+
+          steps('输入框附近出现 <b>世界织机</b> 状态栏后，等到「就绪」。若提示冲突、缺少资料或保存失败，先照提示处理。','在副本发一句简单的话，例如「我把信放在桌上，等她回来。」等生成结束，在「世界线」里找这件事。','再检查原卡状态栏和背包，确认没有扣两次钱。正文已经生成却提示没保存时，先在「本局 → 存档与维护 → 保护正文与恢复」保留文字，别刷新或重发。要保留另一个设备的进度时，先核对，再另存独立副本。其他错误可打开「详情」或「运行监控」，复制诊断报告，分享前检查是否有私密剧情。')+
           note(matches(host)?'本局可以核对数据库。在「世界织机 → 记忆协作」选择连接并试查，再按需开启自动检索。专项请求会计费。':'开启世界织机不等于接通独立数据库。普通聊天也能使用历史包和世界线。请检查服务端与当前账户授权。');
       }
       el('section').innerHTML=`<h2 tabindex="-1" id="cg-title">${heading}</h2>${body}`;

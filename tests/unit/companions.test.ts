@@ -14,7 +14,7 @@ async function setup(knows: boolean | null) {
   const x = makeEngine();
   if (knows !== null) x.model.on('foreknow', null, { judgements: [{ id: 'k1', knows, how: knows ? 'her own errand' : 'chance' }] });
   await x.engine.bind(demo, { startTick: tick(1, 8, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: X, user: string, draft: string, evalPatch: any = {}, extract?: any) {
@@ -96,7 +96,7 @@ describe("companions' next events", () => {
     const x = makeEngine();
     x.model.on('foreknow', null, { judgements: [{ id: 'k1', knows: false, how: 'chance' }] });
     await x.engine.bind(JSON.stringify(wide), { startTick: tick(1, 8, 30), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     await turn(x, 'I walk with Mira.', 'Mira walks beside me. [CP7a]', { scene_entities: ['mira'] });
     x.host.addUser('We walk on until noon.');
     x.model.draft('It is 12:00 when Mira and I reach the square. [CP7b]');

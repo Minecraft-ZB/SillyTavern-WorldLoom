@@ -8,6 +8,9 @@ export type World=Omit<CanonPack,'events'> & {events:Scene[]};
 export interface Passage {
   id:string; source:string; chapter:string; offset:number; body:string; hash:string;
   creative:boolean; status:'ready'|'done'|'failed'; error?:string; count?:number;
+  chapterStart?:number;chapterTitle?:string;skipped?:boolean;
+  eventIds?:string[];hasClues?:boolean;
+  identity?:{from:string;as:string};
 }
 export interface Draft {
   world:World; passages:Passage[]; pending:string[]; fresh:boolean; expand?:boolean;
@@ -16,6 +19,8 @@ export interface Draft {
   checks?:Record<string,TimeCheck>;
   // Author-only deep synthesis clue accumulator. Never exported directly into .canon.json.
   dossier?:NovelDossier;
+  synthesis?:Record<string,Record<string,unknown>>;
+  lastPackage?:{hash:string;where:'library'|'mother'|'download'};
 }
 export function emptyWorld():Draft{
   const start={day:-1,minute:1439};
@@ -212,7 +217,7 @@ export function splitBook(raw:string,source:string,creative=false):Passage[]{
         if(/[\uD800-\uDBFF]/.test(text[stop-1]))stop--;
       }
       const body=text.slice(start,stop);
-      if(body.trim())out.push({id:sha256([hash,start,creative].join('/')),source,hash,chapter:marks[i].name+(part?' · '+(part+1):''),offset:start,body,creative,status:'ready'});
+      if(body.trim())out.push({id:sha256([hash,start,creative].join('/')),source,hash,chapterStart:marks[i].pos,chapterTitle:marks[i].name,chapter:marks[i].name+(part?' · '+(part+1):''),offset:start,body,creative,status:'ready'});
       start=stop;part++;
     }
   }

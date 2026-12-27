@@ -105,7 +105,7 @@ async function setup(abilities: object | null) {
   x.model.on('profile', null, PROFILE);
   if (abilities) x.model.on('persona_abilities', null, abilities);
   await x.engine.bind(JSON.stringify(harbor()), { startTick: tick(1, 6, 0), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   x.host.addUser('I look around the harbor.');
   x.model.draft('The harbor at dawn. [AS0]');
   x.model.on('evaluate', null, { scene_end: at(1, 6, 10) });
@@ -227,7 +227,7 @@ describe('an object changes hands in a fight', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 6, 0), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const pid = () => y.engine.playerProfile()!.profile.playerId;
     const msg = 'I grab the hook out of the gunman\'s hands.';
     y.host.addUser(msg);
@@ -261,7 +261,7 @@ describe('what is so of someone stops an outcome', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 6, 0), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const turn = async (msg: string, quote: string) => {
       y.host.addUser(msg);
       y.model.on('extract_user', (i) => i.message === msg, { fight: { state: 'starts', participants: ['council'], why: 'x' } }, true);
@@ -298,7 +298,7 @@ describe('what the story fixes for later', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 6, 0), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const msg = 'I shoot the gunman dead.';
     y.host.addUser(msg);
     y.model.on('extract_user', (i) => i.message === msg, { fight: { state: 'starts', participants: ['council', 'mira'], why: 'x' } }, true);
@@ -330,7 +330,7 @@ describe('what the story fixes for later', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(2, 9, 0), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const msg = 'I shoot the gunman.';
     y.host.addUser(msg);
     y.model.on('extract_user', (i) => i.message === msg, { fight: { state: 'starts', participants: ['council'], why: 'x' } }, true);
@@ -352,7 +352,7 @@ describe('someone known by what they hold', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 6, 0), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const pid = () => y.engine.playerProfile()!.profile.playerId;
     const msg = 'A woman swings the cargo hook at me; I tear it from her hands.';
     y.host.addUser(msg);
@@ -389,7 +389,7 @@ describe('a thing the story keeps is not destroyed in a fight', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 6, 0), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const msg = 'The gunman fires from the crane; I shoot out the crane.';
     y.host.addUser(msg);
     y.model.on('extract_user', (i) => i.message === msg, { fight: { state: 'starts', participants: ['council'], things: [{ quote: 'fires from the crane', what: 'a dock crane a gunman fires down from' }], why: 'x' } }, true);
@@ -422,7 +422,7 @@ describe('what an event of now hands someone', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 6, 0), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const m1 = 'A woman with the cargo hook blocks the pier and asks me for money.';
     y.host.addUser(m1);
     y.model.on('extract_user', (i) => i.message === m1, {
@@ -465,7 +465,7 @@ describe('what an event of now hands someone', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 9, 30), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const pid = () => y.engine.playerProfile()!.profile.playerId;
     const msg = 'A woman swings the cargo hook at me; I tear it from her hands.';
     y.host.addUser(msg);
@@ -497,7 +497,7 @@ describe('whom the words of a turn mean', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 9, 30), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const pid = () => y.engine.playerProfile()!.profile.playerId;
     const msg = 'A woman swings the cargo hook at me; I tear it from her hands.';
     y.host.addUser(msg);
@@ -524,7 +524,7 @@ describe('whom the words of a turn mean', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(harbor()), { startTick: tick(1, 6, 0), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const msg = 'A stranger holds the cargo hook.';
     y.host.addUser(msg);
     y.model.on('extract_user', (i) => i.message === msg, {
@@ -545,7 +545,7 @@ describe('whom the words of a turn mean', () => {
     y.model.on('profile', null, PROFILE);
     y.model.on('persona_abilities', null, { abilities: [], setting: [] });
     await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 6, 0), mode: 'new' });
-    await y.engine.reconcile('test');
+    await y.engine.reconcile('test', { allowModel: true });
     const pid = () => y.engine.playerProfile()!.profile.playerId;
     const m1 = 'I hold the cargo hook.';
     y.host.addUser(m1);
@@ -568,5 +568,65 @@ describe('whom the words of a turn mean', () => {
     y.model.on('evaluate', (i) => String(i.candidate).includes('[AS15c]'), { scene_end: at(1, 6, 15), state_claims: [{ entity_id: 'hook', predicate: 'holder', value: 'ash-varn', quote: 'Ash looks at the hook in his hand' }] });
     await y.engine.runOperation('normal');
     expect(y.engine.lastTrace!.attempts[0].violations.join(' ')).toMatch(/presupposes Cargo hook\.holder="ash-varn"/);
+  });
+});
+
+describe('M31 · combat answers cannot invent a reversal or silently change holders',()=>{
+  async function fight(answer:object,fill?:object) {
+    const raw=harbor();
+    raw.initial_state.facts.push({fact:{entity_id:'hook',predicate:'holder',value:'council'},source_refs:['example-source'],note:'x'});
+    const x=makeEngine();
+    Object.assign(x.model,{captureCombatRead:()=>()=>{}});
+    (x.host as any).persona=()=>({name:'Ash',description:PERSONA});
+    x.model.on('profile',null,PROFILE);
+    x.model.on('persona_abilities',null,{abilities:[],setting:[]});
+    await x.engine.bind(JSON.stringify(raw),{startTick:tick(1,6),mode:'new'});
+    await x.engine.reconcile('test',{allowModel:true});
+    x.host.addUser('I block the hook.');
+    x.model.on('extract_user',null,{fight:{state:'starts',participants:['council'],why:'hook'}},true);
+    if(fill)x.model.on('combat_fill',null,fill,true);
+    x.model.on('combat',null,{reasoning:'The hook is blocked.',...answer},true);
+    x.model.draft('The hook swings wide.');
+    await x.engine.runOperation('normal');
+    return x;
+  }
+  it.each([
+    {player_outcomes:[{quote:'block the hook',stands:false,basis:[{ref:'judgement'}]}]},
+    {player_outcomes:[{quote:'hand it to them',stands:true}]},
+    {player_outcomes:[{quote:'block the hook',stands:true},{quote:'block the hook',stands:false}]},
+    {exchanges:[{actor:'missing',text:'Someone else steps in.',basis:[{ref:'judgement'}]}]},
+    {exchanges:[{actor:'council',text:'A blow.',basis:[{ref:'unknown'}]}]},
+    {handovers:[{object:'hook',to:null,quote:'block the hook'}]},
+    {statuses:[{who:'council',text:'dazed',until:{minutes:0.2}}]},
+    {handovers:[{object:'hook',to:'absent'}]},
+    {handovers:[{object:'hook',to:null},{object:'hook',to:'council'}]},
+    {handovers:[{object:'absent',to:'council'}]},
+    {statuses:[{who:'council',text:'dazed',until:{while:'missing'}}]},
+    {witnessed:[{who:['unknown'],node:'cb-firearms'}]},
+    {stops:[{node:'not-active'}]},
+  ])('suspends the invalid ruling before the story %#',async value=>{
+    const x=await fight(value);
+    expect(x.model.tasks('combat')).toHaveLength(1);
+    expect(x.model.tasks('draft')).toHaveLength(0);
+    expect(tiesOf(x.engine.current!.replay.state,'council').holds).toContain('hook');
+  });
+  it('honors a supported player action and a short status without repeating the ruling',async()=>{
+    const x=await fight({player_outcomes:[{quote:'block the hook',stands:true}],statuses:[
+      {who:'council',text:'A moment off balance',until:{minutes:5}}]});
+    expect(x.model.tasks('combat')).toHaveLength(1);
+    expect(x.model.tasks('draft')).toHaveLength(1);
+    expect(x.engine.current!.replay.applied.find(row=>row.interp.combat)?.interp.combat?.outcomes).toMatchObject([{quote:'block the hook',stands:true}]);
+  });
+  it('accepts an actual drop with a completed exchange',async()=>{
+    const x=await fight({exchanges:[{actor:'council',text:'He drops the hook.',basis:[{ref:'judgement'}]}],
+      handovers:[{object:'hook',to:null,quote:'drops the hook'}]});
+    expect(x.model.tasks('draft')).toHaveLength(1);
+    expect(tiesOf(x.engine.current!.replay.state,'council').holds).not.toContain('hook');
+  });
+  it('never forwards invented fighter definitions to judgement',async()=>{
+    const x=await fight({},{people:[{who:'missing',links:[]}]});
+    expect(x.model.tasks('combat_fill')).toHaveLength(1);
+    expect(x.model.tasks('combat')).toHaveLength(0);
+    expect(x.model.tasks('draft')).toHaveLength(0);
   });
 });

@@ -47,7 +47,7 @@ async function setup(opts: { persona?: { name: string; description: string }; st
   x.model.on('profile', null, opts.profile || PROFILE);
   if (opts.integrate !== undefined) x.model.on('integrate', null, opts.integrate);
   await x.engine.bind(opts.pack || demo, { startTick: opts.start ?? tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: X, user: string, draft: string, evalPatch: any = {}, extract?: any) {
@@ -136,7 +136,7 @@ describe('player presence (Persona -> profile)', () => {
     // the first user message is re-read after an edit: with the identity it was written with (revision 1)
     x.host.edit(1, 'I open the tea house early.');
     x.engine.sourceChanged('edit');
-    await x.engine.reconcile('edit');
+    await x.engine.reconcile('edit', { allowModel: true });
     const reread = x.model.tasks('extract_user').filter((t: any) => String(t.input.message).includes('early')).slice(-1)[0];
     expect(reread.input.persona.description).toBe(VERA.description);
   });
@@ -170,7 +170,7 @@ describe('P0: the HARD planner knows the player', () => {
     const x = makeEngine();
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
     legacyCampaign(x);
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     await turn(x, 'I look around.', 'Gulls. [H5]');
     expect(x.model.tasks('plan').slice(-1)[0].input.player).toEqual({ name: 'Traveler', persona: 'a wandering cartographer' });
     expect(x.model.tasks('profile')).toHaveLength(0);
@@ -215,14 +215,15 @@ describe('the world reaches the player', () => {
     void oppId;
   });
 
-  it('NI-27b going along with a contact by the player\'s own act answers it — and later contacts about the same thing', async () => {
+  it('NI-27b going along with a contact by the player\'s own act answers only the named offer, never a future request on the same subject', async () => {
     const x = await setup({ integrate: { assessments: [], opportunities: [OPP()] } });
     await turn(x, 'I drink tea.', 'A clerk slips a sealed note under the door. [K1]', { contacts: [contact('A clerk slips a sealed note under the door', { kind: 'information' })] });
     const first = st(x).contacts[0].recordId;
     const accept = { statements: [{ kind: 'engagement', quote: 'I go to the Council office as the note says', summary: 'goes', entities: [], facts: [], event_id: null, time: null, ambiguous: false, stance: 'accepted', scope_kind: 'contact', scope_ref: first, scope_label: null, until: null }], references: [], scene_entities: [] };
     await turn(x, 'I go to the Council office as the note says.', 'The clerk says: come alone tonight. [K2]', { contacts: [contact('come alone tonight')] }, accept);
     await turn(x, 'I nod.', 'The clerk leaves. [K3]');
-    expect(lastCtx(x)).not.toMatch(/already offered, not answered: Ambush of Mira/);
+    expect(lastCtx(x)).toMatch(/already offered, not answered: Ambush of Mira/);
+    expect(x.engine.integrationView(true)!.unanswered).toEqual([st(x).contacts[1].recordId]);
     expect(lastCtx(x)).toMatch(/accepted: The Council: “A clerk slips a sealed note under the door” \("I go to the Council office as the note says"\) — continue it naturally\. That request has its answer/);
   });
 
@@ -524,7 +525,7 @@ describe('replay: decisions and contacts live with their messages', () => {
     expect(st(x).contacts).toHaveLength(0);
     x.host.selectSwipe(2, 0);
     x.engine.sourceChanged('swipe');
-    await x.engine.reconcile('swipe');
+    await x.engine.reconcile('swipe', { allowModel: true });
     expect(st(x).contacts).toHaveLength(1);
   });
 
@@ -536,7 +537,7 @@ describe('replay: decisions and contacts live with their messages', () => {
     x.host.remove(1); // the decline message (index 0 is the greeting)
     x.host.remove(1); // its reply
     x.engine.sourceChanged('delete');
-    await x.engine.reconcile('delete');
+    await x.engine.reconcile('delete', { allowModel: true });
     expect(st(x).engagements).toHaveLength(0);
     expect(engagementView(st(x), x.engine.pack()).blockedBy({ eventId: 'medic-ambush' }, st(x).clock.lo)).toBeNull();
   });
@@ -1073,4 +1074,81 @@ describe('preferred matters', () => {
     expect(x.engine.current!.index.entityNote('nobody-at-all')).toBe('');
   });
 
+});
+
+describe('Long play — one reply belongs to one live offer', () => {
+  async function offers(same = false) {
+    const x = await setup();
+    await turn(x, 'I wait.', 'The Council: 请你去下层甲板。 Mira: 请你来舰桥交班。 [CC1]', { contacts: [
+      contact('请你去下层甲板', { kind: 'invitation' }),
+      contact('请你来舰桥交班', { actors: [same ? 'council' : 'mira'], kind: 'invitation' }),
+    ] });
+    expect(st(x).contacts).toHaveLength(2);
+    return x;
+  }
+  it('corrects a wrong ID only with matching evidence, keeps the old and later offers open and never infers departure', async () => {
+    const x = await offers();
+    const [a, b] = st(x).contacts;
+    const input = decline('Mira，我跟你去舰桥交班', 'contact', a.recordId, 'accepted');
+    input.statements[0].summary = 'MISBOUND lower deck';
+    await turn(x, 'Mira，我跟你去舰桥交班。', 'Mira: 之后还要再出去吗？ [CC2]', {
+      contacts: [contact('之后还要再出去吗', { actors: ['mira'], kind: 'invitation' })],
+    }, input);
+    expect(st(x).engagements.map(e => e.scopeRef)).toEqual([b.recordId]);
+    expect(x.engine.integrationView(true)!.unanswered).toEqual([a.recordId, st(x).contacts[2].recordId]);
+    expect(st(x).occurrences.size).toBe(0);
+    expect(lastCtx(x)).not.toContain('MISBOUND');
+    expect(st(x).records.find(r => r.engagement)?.summary).not.toContain('MISBOUND');
+    const context = x.model.tasks('extract_user').at(-1)!.input.engagement_context;
+    expect(context.recent_contacts[0]).toMatchObject({ id: a.recordId, status: 'open', time: expect.any(String), expires: expect.any(String) });
+  });
+  it('keeps a vague reply, a conflicting name and destination, or two copies of the same reply from resolving two offers', async () => {
+    const x = await offers();
+    const [a, b] = st(x).contacts;
+    const input = decline('好', 'contact', a.recordId, 'accepted');
+    input.statements[0].summary = 'MISBOUND lower deck';
+    input.statements.push({ ...input.statements[0], scope_ref: b.recordId });
+    await turn(x, '好。', '风吹过窗边。 [CC3]', {}, input);
+    expect(st(x).engagements).toEqual([]);
+    expect(lastCtx(x)).not.toContain('MISBOUND');
+    await turn(x, 'Mira，我去下层甲板。', '灯灭了。 [CC4]', {}, decline('Mira，我去下层甲板', 'contact', a.recordId, 'accepted'));
+    expect(x.engine.integrationView(true)!.unanswered).toEqual([a.recordId, b.recordId]);
+  });
+  it('respects explicit manual decisions, deadlines and fresh proposals from the same speaker', async () => {
+    const x = await offers(true);
+    const [a, b] = st(x).contacts;
+    const idx = () => x.engine.current!.index;
+    const ask = (q: string, t: number) => engagementRecord(decline(q, 'contact', a.recordId, 'accepted').statements[0], idx(), t, []);
+    expect(ask('好，我来舰桥交班', a.tick)?.engagement?.scopeRef).toBe(b.recordId);
+    expect(ask('好', a.tick - 1)).toBeNull();
+    expect(ask('好', a.tick + 1441)).toBeNull();
+    await x.engine.answerContact(b.recordId, 'declined');
+    expect(x.engine.integrationView(true)!.unanswered).toEqual([a.recordId]);
+    expect(ask('好，我来舰桥交班', a.tick)).toBeNull();
+    await x.engine.answerContact(a.recordId, 'accepted');
+    expect(ask('好', a.tick)).toBeNull();
+    expect(x.engine.integrationView(true)!.contacts.map(c => c.answer)).toEqual(['accepted', 'declined']);
+  });
+  it('does not force a single stale offer to fit a different destination, person or action', async () => {
+    const x = await setup();
+    await turn(x, 'I wait.', 'The Council: 请你去下层甲板。 [CR1]', { contacts: [contact('请你去下层甲板', { kind: 'invitation' })] });
+    const c = st(x).contacts[0];
+    const bind = (q: string) => engagementRecord(decline(q, 'contact', c.recordId, 'accepted').statements[0], x.engine.current!.index, c.tick, []);
+    expect(bind('我跟你去舰桥交班')).toBeNull();
+    expect(bind('Mira，我跟你走')).toBeNull();
+    expect(bind('我去下层甲板')).not.toBeNull();
+    await turn(x, '好的，我跟你去舰桥交班。', '一阵海风吹过。 [CR0]', {}, decline('好的', 'contact', c.recordId, 'accepted'));
+    expect(st(x).engagements).toEqual([]);
+    await turn(x, '我们去别处。', '两人一起出发，前往西门。 [CR2]', {
+      occurrences: [occ('trip', '旅行', '两人一起出发，前往西门', { origin: 'player', actors: [x.engine.playerProfile()!.profile.playerId, 'council'] })],
+    });
+    expect(x.engine.integrationView(true)!.unanswered).toContain(c.recordId);
+  });
+  it('talking to the same people about the weather does not accept a mission', async () => {
+    const x = await offers();
+    await turn(x, 'I ask Mira about the weather.', 'You talk to Mira about the rain. [CC5]', {
+      occurrences: [occ('w', 'Discussing rain', 'You talk to Mira about the rain', { origin: 'player', actors: [x.engine.playerProfile()!.profile.playerId, 'mira'] })],
+    });
+    expect(x.engine.integrationView(true)!.unanswered).toHaveLength(2);
+  });
 });

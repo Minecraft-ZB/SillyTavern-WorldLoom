@@ -1,3 +1,6 @@
+import {openTasks} from './task-center';
+import {pageBusy,registerPageTask,type PageHandle} from './page-tasks';
+import {localPhase} from './task-progress';
 import {lineEditor,referenceDraft} from './atlas-line-editor';
 import {chapterOrder,classifyEntries,preserveApplied} from './atlas-order';
 import {lineBook,linePrompt,linePending,lineAudit,type PartMap} from './atlas-sequence';
@@ -13,7 +16,7 @@ import {options,help,limits,safeguards,channelPanel,attachInlineValidation,type 
 import {ensureFeedbackStyle,classifyError,renderErrorCard,renderEmptyState,renderPartialBanner,setFieldError,clearFieldErrors,type FeedbackAction} from './ui-feedback';
 import {atlasPreferences,preferencePanel} from './atlas-preferences';
 import {dashboard,panel} from './atlas-dashboard';
-import {newId,sha256,validatePackText,buildWorldbookBaseline,sanitizeWorldbookBaseline,diffWorldbookBaseline,computeBaselineRestorePlan,entryCompositeKey,type CanonEngine,type WorldbookBaseline,type WorldbookDiff,type BaselineRestorePlan} from '../../core';
+import {newId,sha256,buildWorldbookBaseline,baselineForProfile,computeBaselineRestorePlan,entryCompositeKey,type CanonEngine,type WorldbookBaseline,type WorldbookDiff,type BaselineRestorePlan} from '../../core';
 import type {StHost} from './st';
 import {symbol} from './symbol';
 import {mountWorkspaceNav} from './workspace-nav';
@@ -23,10 +26,16 @@ import {deepseekCost} from './inference-cost';
 import {clean} from './monitor-model';
 import {modelChoices,openAI} from './workshop-model';
 import {names,loadWorld,encodeWorld,type Draft} from './world-draft';
-import {account,localRecord,timeIndex} from './world-files';
-import {baseCardKey,booksForCard,cardKey,scanBooks,lanes,type Scan,type Unit,type Lane} from './atlas-source';
+import type {AtlasRun,Status} from './atlas-run';
+import {WorkSteps,WorkPaused} from './work-steps';
+import {account,localRecord,timeIndex,downloadPack} from './world-files';
+import {activeWorldProfileId,baseCardKey,booksForCard,cardKey,scanBooks,lanes,type Scan,type Unit,type Lane} from './atlas-source';
+import {ambiguous,changeRows,changeSummary,compareBooks,planBookDelta,scanStamp,mountedBaseline,matchingEntries} from './book-delta';
+import {linkedBooks,materialTarget,rememberBinding,booksDigest,confirmCatalog} from './material-review';
+import {loadMountedLoreEntries} from './lore-manager';
+import {saveToLibrary,probeLibraryFile} from './library';
 import {plan,possibleRevisions,execute,needsCheck,crossIndex,peers,kinds,item,problems,requestCount,type Size,type Cache,type Item,type Batch,type Block} from './atlas-pipeline';
-import {axes,customRange,formatRange,readOutline,periods,chooseDetail,emptyFocus,overviewRows,matches,possible,dateText,type Axis,type Focus,type Range} from './atlas-outline';
+import {axes,customRange,formatRange,readOutline,periods,chooseDetail,emptyFocus,overviewRows,matches,possible,dateText,type Axis,type Range} from './atlas-outline';
 import {atlasDraft,blockingProblems,included} from './atlas-pack';
 import {addAliasMerge,computeSourceAutoAliases,dismissAliasPair,emptyAliasConfig,findDuplicatePersonCandidates,isHighConfidenceAliasCandidate,mergeHighConfidenceCandidates,normalizeAliasConfig,readCardPeriodState,removeAliasMerge,removeAllAutoAliasRules,removeAutoIdentityLinks,removeIdentityLink,removeRejectedIdentityLink,resolveCanonicalName,syncWorldProfilesWithFocus,undismissAliasPair,updateCardPeriodState,upsertIdentityLink,type AliasIdentityLink,type AliasMergeConfig,type CardPeriodState,type DuplicateScanResult,type IdentityLinkMode,type IdentityLinkSecrecy,type SourceAutoAliasResult} from './atlas-aliases';
 import {aliasReviewMessages,applyAliasReviewDecisions,buildAliasReviewBatches,formatAliasAiSummary,parseAliasReviewResponse,type AliasReviewDecision,type AliasReviewPlan} from './atlas-alias-ai';
@@ -458,8 +467,12 @@ const fields=(r:Item,i:number)=>{
   <small>缺失的时间在生成草稿时补全，只在工作台内标记来源。</small></details></div>`;
 };
 
-export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)=>void,supplement?:{hash:string;base:Draft},preserveBooks?:Set<string>,onSavedToDb?:(text:string,meta?:{profileId?:string;baseline?:WorldbookBaseline})=>void,openOpts?:{initialView?:'aliases'|'profiles';profileId?:string;autoIncremental?:boolean;onProfilesChanged?:()=>void;onOpenConvergence?:(handoff:AtlasSplitConvergenceHandoff)=>void}){
-  if(document.getElementById('ce-atlas'))return;
+export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)=>void,supplement?:{hash:string;base:Draft},preserveBooks?:Set<string>,onSavedToDb?:(text:string,meta?:{profileId?:string;baseline?:WorldbookBaseline;verifyBooks?:()=>Promise<void>})=>void,openOpts?:{initialView?:'aliases'|'profiles';profileId?:string;autoIncremental?:boolean;onProfilesChanged?:()=>void;onOpenConvergence?:(handoff:AtlasSplitConvergenceHandoff)=>void}){
+  if(document.getElementById('ce-atlas')){document.getElementById('ce-atlas-resume')?.click();return;}
+  const initialCampaign=host.getCampaign?.();
+  const initialWorld=initialCampaign?.worldProfileId;
+  const initialBranch=initialCampaign?.branchId;
+  const initialEpoch=engine.getBindingEpoch?.();
   const owner=account(),chat=host.chatId(),set=await booksForCard(openOpts?.profileId);
   const activeProfileId=normalizeWorldProfileId(set.profileId||openOpts?.profileId||DEFAULT_WORLD_PROFILE_ID);
   const baseCard=set.baseCard||baseCardKey();
@@ -478,7 +491,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   const prefs=await readCardPeriodState(owner,set.card);
   let focus=supplement?{...emptyFocus(),enabled:true}:prefs?.focus??emptyFocus();
   let aliases:AliasMergeConfig=normalizeAliasConfig(prefs?.aliases);
-  let currentWorldBaseline:WorldbookBaseline|undefined=sanitizeWorldbookBaseline(prefs?.worldBaseline);
+  let currentWorldBaseline:WorldbookBaseline|undefined=baselineForProfile(prefs?.worldBaseline,activeProfileId);
   let lastAliasScan:DuplicateScanResult={candidates:[],persons:[],directRelations:{}};
   let lastSourceAuto:SourceAutoAliasResult={autoMerges:[],effectiveConfig:emptyAliasConfig(),entityExtraAliases:new Map(),skippedConflicts:[],unmergedPersonPairs:new Map()};
   let lastSourceIdLinks:SourceIdentityLinkRow[]=[];
@@ -647,8 +660,8 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   </section><section class="ws-edit"></section></main>
   ${panel}
   <footer><progress max="1" value="0" hidden></progress><span role="status"></span>
-    <button data-do="report" hidden>本轮报告</button><button class="ws-primary" data-do="fold" hidden>收起继续跑</button>
-    <button data-do="pause" hidden>暂停派发</button><button data-do="stop" hidden>停止</button></footer>
+    <button data-do="saveResults" hidden>只补存到本机</button><button data-do="exportResults" hidden>导出成果</button><button data-do="report" hidden>本轮报告</button><button class="ws-primary" data-do="fold" hidden>收起</button>
+    <button data-do="tasks" hidden>任务</button><button data-do="pause" hidden>暂停派发</button><button data-do="stop" hidden>停止</button></footer>
   <div class="ws-layer" hidden><article><h3></h3><div class="ws-message"></div><div class="ws-options"><button data-do="back">返回</button><button class="ws-primary" data-do="yes"></button></div></article></div>`;
   const find=<T extends HTMLElement=HTMLElement>(sel:string)=>dialog.querySelector<T>(sel)!;
   const value=(name:string)=>find<HTMLInputElement>('#at-'+name).value;
@@ -739,16 +752,79 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   const suggested=new Set<string>(),doubt=new Set<string>(),core=new Set<string>();
   const scoutFilters=['suggest','doubt','core','read','pending'];
   const note=(u:Unit)=>hintFor(pool?.get(u.hash),notes);
-  const valid=()=>dialog.isConnected&&account()===owner&&host.chatId()===chat&&cardKey(activeProfileId)===set.card;
-  const task=dashboard(dialog,valid);
+  const valid=()=>dialog.isConnected&&account()===owner&&host.chatId()===chat&&cardKey(activeProfileId)===set.card
+    &&engine.getBindingEpoch?.()===initialEpoch&&host.getCampaign?.()===initialCampaign&&initialCampaign?.worldProfileId===initialWorld&&initialCampaign?.branchId===initialBranch;
+  const task=dashboard(dialog,valid,()=>!initialCampaign||!!initialCampaign.uiPreferences?.spoilers);
   const live=()=>valid()&&(dialog.open||task.folded);
   const status=(s:string,bad=false)=>{const msg=find('footer span');msg.textContent=s;msg.classList.toggle('ws-error',bad);};
   const job=sync?.card.manifest?.jobs?background(dialog,owner,set.card,valid,ask):undefined;
   async function submit(plan:object){
+    requireSaved();
     const revisions=await sync!.backgroundReady();check();
     await job!.start({title:set.title,...plan},revisions);
     step('run');
     status('服务器已接单，可以关闭网页。切换设备后打开同一张卡查看进度。');
+  }
+  let pendingSave=false, ledger:WorkSteps|undefined;
+  let work:PageHandle|undefined;
+  const currentKey=()=>key==='atlas-v1:'+account()+':'+cardKey(activeProfileId);
+  function requireSaved(){
+    if(pendingSave)throw Error('本轮成果还未确认保存，请先补存或导出，未重新调用模型。');
+  }
+  function markUnconfirmed(){
+    pendingSave=true;
+    btn('saveResults').hidden=btn('exportResults').hidden=false;
+  }
+  async function saveResults(){
+    if(!pendingSave||!live()||!currentKey())return;
+    const put=async(k:string,data:unknown)=>{
+      check();
+      await localRecord(owner,k,'write',data);
+    };
+    await put(key,cache);
+    await put(scoutKey,notes);
+    await put(failedKey,[...errors.keys()]);
+    await put('sync-errors:'+key,Object.fromEntries(errors));
+    await put('sync-doubt:'+key,Object.fromEntries(scoutErrors));
+    check();
+    const confirmed=[...Object.keys(notes),...Object.keys(cache)].filter(id=>!errors.has(id)&&!scoutErrors.has(id));
+    await ledger?.settle(confirmed);
+    pendingSave=false;work?.save();
+    btn('saveResults').hidden=btn('exportResults').hidden=true;
+    clearErrorBanner();
+    status('本机补存成功，未调用模型。'+(sync?'服务器同步仍需在同步栏核对，未覆盖远端。':''));
+  }
+  function registerWork(run:AtlasRun,signal:AbortSignal){
+    requireSaved();
+    const controller=ac!,started=Date.now();
+    const steps=ledger=new WorkSteps(owner,key,signal,()=>live()&&currentKey(),run.policy.calls);
+    run.ledger=steps;steps.hold=run.hold;
+    steps.beforeDispatch=()=>run.check();
+    work=registerPageTask('atlas',host,{
+      valid,open:task.restore,stop:()=>controller.abort(),
+      toggle:()=>{if(live()&&currentKey()){run.toggleDispatch();work?.save();}},
+      snapshot:()=>{
+        const counts=steps.counts(),{total,done,failed,scouting}=task.progress();
+        return {...counts,kind:scouting?'scout':'atlas',started,limit:run.policy.calls,
+          phase:localPhase(counts,task.running,run.hold.paused,signal.aborted,pendingSave,
+            !run.reason&&!steps.reason&&done===total&&!failed),
+          total,done,failed,saved:counts.states.succeeded_valid??0};
+      },
+    });
+    steps.onDispatch=work.save;
+    return async(kind:string,notify:Status|undefined,input:unknown,send:Parameters<WorkSteps['request']>[3])=>{
+      if(!notify?.units?.length)throw Error('缺少原文标识，未发送。');
+      const ids=notify.units;
+      try{
+        const raw=await steps.request(kind,ids,input,send);
+        notify.invalidate=()=>steps.settle(ids,false);
+        if(steps.reason)run.pause(steps.reason);
+        return raw;
+      }catch(e){
+        if(e instanceof WorkPaused)run.pause(e.message);
+        throw e;
+      }
+    };
   }
   const persist=async(hashes:string[],stage?:'extract'|'review'|'check',failed=false)=>{
     if(!failed)await localRecord(owner,key,'write',cache);
@@ -762,6 +838,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       }
       await sync.save(changes,stage,hashes,failed||stage==='review'?hashes.length:0);
     }
+    if(stage)await ledger?.settle(hashes,!failed);
   };
   function lock(){
     for(const el of dialog.querySelectorAll<HTMLElement>('header,nav,main'))el.inert=!!ac||!layer.hidden;
@@ -887,6 +964,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   }
   function dismiss(){
     const cb=onLayerDismiss;onLayerDismiss=undefined;cb?.();
+    layer.classList.remove('at-cost');
     layer.hidden=true;action=undefined;btn('yes').hidden=false;layer.querySelector('.ws-options [role=alert]')?.remove();layer.querySelector('.at-line')?.remove();layer.querySelector('.at-coverage-panel')?.remove();layer.querySelector('.at-alias-panel')?.remove();layer.querySelector('.at-profiles-layer')?.remove();lock();
   }
   function guard(fn:()=>unknown){
@@ -898,9 +976,11 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     try{
       ac=new AbortController();lock();await fn();
     }catch(e){
-      if(ac?.signal.aborted){
+      if(pendingSave){
+        status('成果未确认保存。请先只补存到本机或导出，再核对服务器进度。',true);
+      }else if(ac?.signal.aborted){
         clearErrorBanner();
-        status('已停止 · 已完成的进度保留，可继续解析。',true);
+        status('已停止。已发请求仍可能计费，请核对已存进度后再继续。',true);
       }else{
         showErrorBanner(e,'操作未能完成');
         status(formatFooterError(e),true);
@@ -908,7 +988,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     }finally{
       const ran=task.running;
       if(sync)await sync.end();
-      task.finish(find('footer span').textContent||'');ac=undefined;bar.hidden=true;lock();
+      task.finish(find('footer span').textContent||'');if(ran)work?.finish();ac=undefined;bar.hidden=true;lock();
       if(ran&&live()&&preset.finish()){schedule();coverage();}
     }
   }
@@ -918,8 +998,58 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   }
   let revised=new Set<string>();
   let currentDiff:WorldbookDiff|undefined;
+  let linkReference:Awaited<ReturnType<typeof linkedBooks>>;
+  let baseIssue='',sourceStamp='',referenceStamp='';
+  const optionsNow=()=>({
+    includeDisabled:!!dialog.querySelector<HTMLInputElement>('#at-include-disabled')?.checked,
+    includeInitVar:!!dialog.querySelector<HTMLInputElement>('#at-extract-initvar')?.checked,
+    includeEjsReferenced:!!dialog.querySelector<HTMLInputElement>('#at-include-ejs')?.checked,
+  });
+  const selectedBooks=()=>set.books.filter(b=>b.selected).map(b=>b.name);
+  const referenceKey=()=>JSON.stringify([resolveActiveBaseline(),linkReference?.revision]);
+  const selectedSource=(s:Scan)=>scanStamp(s.rawEntries??[],selectedBooks(),optionsNow());
+  const preserveHashes=()=>new Set([...Object.keys(cache),...Object.keys(notes),...focus.pins,...(focus.adopted||[])]);
+  const mounts=(source:typeof set)=>JSON.stringify(source.books.map(b=>[b.name,b.role]));
+  const originScope=materialTarget(valid);
+  const activeOrigin=()=>originScope.current() && activeWorldProfileId()===activeProfileId;
+  async function loadReference(){
+    linkReference=undefined;baseIssue='';
+    if(initialCampaign?.enabled || supplement || !activeOrigin())return;
+    try{
+      linkReference=await linkedBooks(originScope,activeProfileId);
+      if(linkReference && !linkReference.baseline)
+        baseIssue='旧关联没有可靠的逐条记录。请核对旧版，确认与当前资料一致后再到「世界资料」重新确认归属。';
+    }catch{baseIssue='无法核实归属和旧版文件，请到「世界资料」重新核对。未把整本当作新增。';}
+  }
+  async function verifyScan(){
+    check();requireSaved();
+    const stale=()=>Error('世界书、资料归属或当前范围已变化。请重新扫描并核对，原记录保留。');
+    if(!scan || !activeOrigin() || referenceStamp!==referenceKey() || sourceStamp!==selectedSource(scan))throw stale();
+    if(!initialCampaign?.enabled){
+      const latest=await linkedBooks(originScope,activeProfileId);
+      if(latest?.revision!==linkReference?.revision)throw stale();
+      if(!latest){
+        const state=await readCardPeriodState(owner,set.card);
+        if(JSON.stringify(baselineForProfile(state?.worldBaseline,activeProfileId))!==JSON.stringify(resolveActiveBaseline()))throw stale();
+      }
+    }
+    await verifySource(ac!.signal);
+    check();
+    if(!activeOrigin() || referenceStamp!==referenceKey())throw stale();
+  }
+  // The final pack confirmation may outlive the Atlas dialog and its abort controller.
+  async function verifySource(signal:AbortSignal){
+    const stale=()=>Error('世界书来源或处理范围已变化。请重新扫描，原记录保留。');
+    const fresh=await booksForCard(activeProfileId);
+    if(fresh.card!==set.card || mounts(fresh)!==mounts(set))throw stale();
+    const chosen=new Set(selectedBooks());
+    for(const book of fresh.books)book.selected=chosen.has(book.name);
+    const checked=await scanBooks(fresh,signal,preserveHashes(),undefined,optionsNow());
+    if(checked.errors.length || selectedSource(checked)!==sourceStamp)throw stale();
+  }
   let swapConfirmed=false;
   let swapRestorePlan:BaselineRestorePlan|null=null;
+  let restoreSource='';
   let modifiedBypassHashes=new Set<string>();
   let groupSummary:WorldbookGroupSummary|undefined;
   let splitGroupSummary:MultiWorldSplitGroupSummary|undefined;
@@ -953,11 +1083,14 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   updateProfileButton();
   function resolveActiveBaseline():WorldbookBaseline|undefined{
     const camp=engine.campaign?.()??host.getCampaign?.();
-    if(camp&&normalizeWorldProfileId(camp.worldProfileId)===activeProfileId&&camp.worldBaseline){
-      const cleanCamp=sanitizeWorldbookBaseline(camp.worldBaseline);
-      if(cleanCamp)return cleanCamp;
+    // A shared library snapshot is not proof that this chat has adopted it.
+    if(camp?.enabled){
+      if((camp.worldProfileId??DEFAULT_WORLD_PROFILE_ID)!==activeProfileId)return;
+      return baselineForProfile(camp.worldBaseline,activeProfileId);
     }
-    return sanitizeWorldbookBaseline(currentWorldBaseline);
+    if(baseIssue)return;
+    if(linkReference)return linkReference.baseline;
+    return baselineForProfile(currentWorldBaseline,activeProfileId);
   }
   function buildCurrentBaseline(includedUnits:readonly Unit[]):WorldbookBaseline|undefined{
     if(!scan)return undefined;
@@ -977,6 +1110,10 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     });
   }
   async function persistBaselineToPeriod(nextBaseline:WorldbookBaseline):Promise<WorldbookBaseline>{
+    const verifyOwner=()=>{
+      if(!valid()||nextBaseline.profileId!==activeProfileId)throw Error('世界观档案已变化，请重新扫描。');
+    };
+    verifyOwner();
     const canRemote=!!sync&&!sync.warning&&!sync.card.blocked;
     let saved:CardPeriodState;
     try{
@@ -985,9 +1122,11 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
         syncSave:state=>sync!.save({focus:state}),
       }:{});
     }catch{
+      verifyOwner();
       saved=await updateCardPeriodState(owner,set.card,{worldBaseline:nextBaseline});
     }
-    currentWorldBaseline=sanitizeWorldbookBaseline(saved.worldBaseline)??nextBaseline;
+    verifyOwner();
+    currentWorldBaseline=baselineForProfile(saved.worldBaseline,activeProfileId)??nextBaseline;
     return currentWorldBaseline;
   }
   function recomputeModifiedBypass(){
@@ -1011,39 +1150,50 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     }
     const activeBase=baselineOverride!==undefined?baselineOverride:resolveActiveBaseline();
     const selectedBookNames=set.books.filter(b=>b.selected).map(b=>b.name);
-    currentDiff=diffWorldbookBaseline(activeBase,scan.rawEntries??[],{
-      currentBooks:selectedBookNames,
-      unreadableBooks:scan.errors,
-      currentActiveUnitHashes:scan.units.map(u=>u.hash),
-    });
+    currentDiff=compareBooks(activeBase,scan.rawEntries??[],selectedBookNames,scan.errors,scan.units.map(u=>u.hash));
+    referenceStamp=referenceKey();
+    sourceStamp=selectedSource(scan);
     recomputeModifiedBypass();
   }
   function computeIncrementalDelta(){
-    if(!currentDiff?.hasBaseline)return {changedKeys:new Set<string>(),modifiedKeys:new Set<string>(),deltaUnits:[] as Unit[],unapprovedDelta:[] as Unit[]};
-    const changedKeys=new Set<string>([
-      ...currentDiff.addedOrEnabled.map(i=>i.key),
-      ...currentDiff.modified.map(i=>i.key),
-    ]);
-    const modifiedKeys=new Set<string>(currentDiff.modified.map(i=>i.key));
-    const touchesChanged=(u:Unit)=>u.refs.some(r=>changedKeys.has(entryCompositeKey(r.book,r.uid)));
-    const deltaUnits=units.filter(u=>touchesChanged(u)&&!cache[u.hash]?.reviewed&&!sync?.blocked(u.hash));
-    const unapprovedDelta=units.filter(u=>touchesChanged(u)&&!!cache[u.hash]?.reviewed&&!cache[u.hash]?.approved&&!cache[u.hash]?.omitted&&!sync?.blocked(u.hash));
-    return {changedKeys,modifiedKeys,deltaUnits,unapprovedDelta};
+    return planBookDelta(currentDiff!,scan!.units,units,cache,h=>!!sync?.blocked(h));
+  }
+  function readingIssue(){
+    if(baseIssue)return baseIssue;
+    if(!activeOrigin())return '当前世界与正在查看的档案不一致。请先切回对应的世界。';
+    if(scan?.errors.length)return '有世界书读取失败，未当作移除。请检查后重新扫描。';
+    if(ambiguous(scan?.rawEntries??[]))return '同一本书内有重复编号，无法可靠区分。请核对来源。';
+    if(currentDiff?.missingBooks.length)return '旧书未挂载或没有勾选。请先检查来源，不会按删除处理。';
+    if(optionsNow().includeDisabled)return '请关闭「包含停用条目」并重新扫描。只处理变动时不会发送停用资料。';
+    if(supplement)return '补全草稿时请使用工作台的补全流程。';
+    return '';
+  }
+  function detailsHtml(){
+    const rows=changeRows(currentDiff!);
+    if(!rows.length)return '';
+    return `<details class="at-delta-list" data-delta-details><summary>逐条查看 · ${rows.length} 条</summary>
+      <div>仅保留旧标题和校验值，可定位变动条目，不保留整本旧正文。</div>
+      <ol>${rows.map(({what,item})=>{
+        const from=item.base?.title,to=item.current?.title;
+        const label=from&&to&&from!==to?from+' → '+to:to||from||'未命名';
+        return `<li><b>${esc(what)}</b> ${esc(label)}<small>${esc(item.book)} · #${esc(item.uid)}</small></li>`;
+      }).join('')}</ol></details>`;
   }
   function renderDiffBanner(){
     const banner=dialog.querySelector<HTMLElement>('#at-diff-banner');
     if(!banner)return;
-    if(!scan||!currentDiff||!currentDiff.hasBaseline||(currentDiff.changeCount===0&&currentDiff.missingBooks.length===0)){
-      banner.hidden=true;
+    const issue=readingIssue(),prompted=openOpts?.autoIncremental;
+    const changed=!!currentDiff?.changeCount||!!currentDiff?.missingBooks.length;
+    if(!scan||!currentDiff?.hasBaseline||(!changed&&!issue)){
+      banner.hidden=!(scan && (prompted||baseIssue));
       banner.classList.remove('at-diff-swap','is-highlighted');
-      banner.replaceChildren();
+      banner.textContent=banner.hidden?'':issue||(!currentDiff?.hasBaseline
+        ?'没有可核对的逐条记录。先确认资料归属，不会自动解析。'
+        :'启用的条目没有内容变化，无需重新解析。来源顺序或其他设置可单独核对。');
       return;
     }
     banner.hidden=false;
-    const addedN=currentDiff.addedOrEnabled.length;
-    const modN=currentDiff.modified.length;
-    const remN=currentDiff.disabledOrRemoved.length;
-    const summaryLine=`+${addedN} 新增/新开启 · ~${modN} 内容修改 · -${remN} 停用/移除`;
+    const summaryLine=changeSummary(currentDiff);
     const missingLine=currentDiff.missingBooks.length
       ?`<small class="at-diff-warn">缺失原基线世界书：${esc(currentDiff.missingBooks.join('、'))}</small>`
       :'';
@@ -1067,7 +1217,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       </div>`:'';
       banner.innerHTML=`<div class="at-diff-head"><strong>⚠ 疑似切换了其他世界观或世界书开关（已暂停直接增量同步）</strong></div>
         <div class="at-diff-summary">相对基线（${currentDiff.baselineActiveCount} 条启用）检测到 ${esc(summaryLine)}（约 ${pct}% 变动）。为防止误混入另一套世界观，请先选择：</div>
-        ${missingLine}${unreadableLine}
+        ${missingLine}${unreadableLine}${detailsHtml()}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestore">一键恢复本局世界书开关</button>
           <button type="button" data-do="swapProfile">新建 / 切换独立世界观档案</button>
@@ -1077,16 +1227,24 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       return;
     }
     banner.classList.remove('at-diff-swap');
-    const {deltaUnits,unapprovedDelta}=computeIncrementalDelta();
-    const costHint=deltaUnits.length>0
-      ?`仅增量解析 ${deltaUnits.length} 段新增/修改片段（未变条目 0 费用命中缓存）。`
-      :unapprovedDelta.length>0
-        ?`新增/修改的 ${unapprovedDelta.length} 段已终审，请确认后即可 0 费用完成入库与热更新。`
-        :'未变条目 0 费用命中缓存（无需调用模型），可直接清理移除项并热更新本局。';
-    banner.innerHTML=`<div class="at-diff-head"><strong>世界书变动检测（0 费用基线对比）</strong><span>${esc(summaryLine)}</span></div>
-      <small class="at-diff-summary">${esc(costHint)}</small>
+    const plan=computeIncrementalDelta();
+    const {deltaUnits,unapprovedDelta,cached,missing,conflicts,outside,noSource,ignored}=plan;
+    const deferred=missing+conflicts+outside+noSource+ignored;
+    const label=deltaUnits.length?'只处理变动 · '+deltaUnits.length+' 段':unapprovedDelta.length?'核对待确认结果':
+      initialCampaign?.enabled?'预览本局更新':'另存新版资料包';
+    const costHint=deltaUnits.length
+      ? '待处理 '+deltaUnits.length+' 段，确认后可能计费。只发送变化的片段。':'当前不需要发送原文。';
+    const estimates=['未变 '+currentDiff.unchanged.length+' 条','复用 '+cached+' 段','待核对 '+unapprovedDelta.length+' 段'];
+    const limits=[missing?'缺少旧成果 '+missing+' 段':'',outside?'范围外 '+outside+' 段':'',conflicts?'冲突 '+conflicts+' 段':'',
+      noSource?'没有可解析原文 '+noSource+' 条':'',ignored?'已排除 '+ignored+' 段':''].filter(Boolean);
+    banner.innerHTML=`<div class="at-diff-head"><strong>世界书变动 · 免费核对</strong><span>${esc(summaryLine)}</span></div>
+      <div class="at-diff-summary">${esc(estimates.join(' · '))}</div>${detailsHtml()}
       ${missingLine}${unreadableLine}
-      <div class="at-diff-actions"><button type="button" class="ws-primary" data-do="incrementalSync">仅解析变动并热更新本局</button></div>`;
+      ${limits.length?`<small class="at-diff-warn">${esc(limits.join(' · '))}。仍可核对变动，不会用残缺的资料替换原包。</small>`:''}
+      <div class="at-diff-summary">${esc(issue||costHint)}</div>
+      ${!issue && changed && (deltaUnits.length||unapprovedDelta.length||!deferred&&plan.ready.length)
+        ?`<div class="at-diff-actions"><button type="button" class="ws-primary" data-do="incrementalSync">${esc(label)}</button></div>`
+        :!issue?'<small>请检查范围和原有成果。需要部分内容可在第 4 步另建草稿。</small>':''}`;
   }
   function renderEjsBar(){
     const barEl=dialog.querySelector<HTMLElement>('#at-ejs-bar');
@@ -1690,7 +1848,16 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     const includeDisabled=!!dialog.querySelector<HTMLInputElement>('#at-include-disabled')?.checked;
     const includeInitVar=!!dialog.querySelector<HTMLInputElement>('#at-extract-initvar')?.checked;
     const includeEjsReferenced=!!dialog.querySelector<HTMLInputElement>('#at-include-ejs')?.checked;
-    scan=await scanBooks(set,ac!.signal,new Set([...Object.keys(cache),...Object.keys(notes),...focus.pins,...(focus.adopted||[])]),undefined,{includeDisabled,includeInitVar,includeEjsReferenced});check();
+    const fresh=await booksForCard(activeProfileId);check();
+    if(fresh.card!==set.card || mounts(fresh)!==mounts(set)){
+      scan=undefined;renderDiffBanner();
+      throw Error('挂载的世界书变了，请关闭后重新打开解析页，核对来源。');
+    }
+    const chosen=new Set(selectedBooks());
+    Object.assign(set,fresh);
+    for(const book of set.books)book.selected=chosen.has(book.name);
+    await loadReference();check();
+    scan=await scanBooks(set,ac!.signal,preserveHashes(),undefined,{includeDisabled,includeInitVar,includeEjsReferenced});
     revised=possibleRevisions(scan.units,cache);
     const isolated=find<HTMLDetailsElement>('#at-isolated');
     isolated.hidden=!scan.warnings.length&&!scan.held.length;
@@ -1756,7 +1923,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     const rows=batches.flat(),refs=rows.reduce((n,c)=>n+c.anchors.length,0);
     const remote=job?.enabled()?{scout:jobRoute(model,settings.channels.scout)}:undefined;
     ask(remote?'确认交给服务器粗读':'确认 AI 粗读范围',[
-      ...(remote?[backgroundNotice]:[]),
+      remote?backgroundNotice:'只在本页运行。收起后继续，刷新、关页或切换聊天会中断。',
       '使用设置 · '+preset.label(),
       name+' · '+batches.length+' 组。',routeInfo(ctx(),model,settings.channels.scout).info,settings.summary,
       ...(rows.some(c=>c.unit.gate)?['含解锁条件及对应剧情，仅交给粗读模型分析，不含当前变量值。']:[]),
@@ -1766,23 +1933,25 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       (sync?'粗读建议与引文会同步到本账户的私人解析进度。':'')+'建议仅供选段。请核对引文，采纳后仍需单独精读、审查和确认。'
     ].join('\n'),'开始 AI 粗读',async()=>{
       const center=monitorCenter(host),camp=host.getCampaign(),signal=ac!.signal;
-      if(engine.isBusy()||engine.status.phase==='reconciling'||center?.current&&!center.current.entry.ended)throw Error('请等待当前任务结束。');
+      if(pageBusy()||engine.isBusy()||engine.status.phase==='reconciling'||center?.current&&!center.current.entry.ended)throw Error('请等待当前任务结束。');
       if(label(model)!==name)throw Error('粗读模型已切换，请重新确认。');
       if(remote)return submit({kind:'scout',routes:remote,settings:{...settings,channels:{scout:settings.channels.scout}},
         batches:batches.map(b=>b.map(({unit,stamp,anchors})=>({unit,stamp,anchors:anchors.map(a=>({
           hash:a.unit.hash,title:a.unit.refs[0].title,when:a.mark.label,line:a.mark.line
         }))})))});
+      requireSaved();
       await sync?.begin('scout',rows.length,rows.map(c=>c.unit.hash),signal);check();
       const revision=camp?.revision??0;
       const rec=center?.begin({id:newId('atlas'),op:'studio',started:Date.now(),messages:camp?.manifest.length??0,revision,pack:camp?.packVersion??''});
       let done=0,failed=0,reason='',saving=Promise.resolve();
       const run=task.start({...settings,summary:'粗读模型 · '+name+'\n'+settings.summary},signal,batches.map(b=>b.length),true);
+      const request=registerWork(run,signal);
       bar.hidden=false;bar.max=rows.length;bar.value=0;status('正在准备 AI 粗读…');
       try{
         const send=await openAI(signal,rec,{model,mode:'json'},false,{timeout:settings.policy.timeout,charge:run.charge,record:run.record,channels:settings.channels});
         await scout({batches,parallel,model:name,signal,run,
           send:async(messages,notify)=>{
-            const call=()=>{check();return send('atlas_scout',messages,settings.output,undefined,notify);};
+            const call=()=>request('scout',notify,messages,bill=>{check();return send('atlas_scout',messages,settings.output,undefined,notify,bill);});
             const raw=await (sync?sync.send('scout',notify,run,call):call());check();return raw;
           },
           record:async(batch,hints,error,group)=>{
@@ -1800,8 +1969,8 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
             saving=saving.then(async()=>{
               if(Object.keys(valid).length){
                 const updated={...notes,...valid};
-                await localRecord(owner,scoutKey,'write',updated);
                 Object.assign(notes,valid);
+                await localRecord(owner,scoutKey,'write',updated);
                 for(const k of Object.keys(valid))scoutErrors.delete(k);
               }
               const hashes=batch.map(c=>c.unit.hash);
@@ -1815,11 +1984,12 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
                 await sync.save(changes,'scout',hashes,hashes.length);
               }
               const lost=batch.length-Object.keys(valid).length;
+              await ledger?.settle(hashes,!lost);
               task.record(group,'scout',batch.length,lost,stage,error);
               done+=batch.length;failed+=lost;bar.value=done;
               status('粗读通过 '+(done-failed)+' 段 · 失败 '+failed+' 段');
             });
-            await saving;
+            await saving.catch(e=>{markUnconfirmed();run.pause('粗读成果尚未确认保存');throw e;});
           }
         });
         check();
@@ -1863,7 +2033,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     if(refresh&&!job?.enabled())throw Error('请先启用服务器后台任务。');
     const source=customSource?customSource:refresh?units.filter(u=>refreshable(u)&&(!proof||evidenceIssue(u)&&!retryable(u))&&(recover?retryable(u):!picked.size||picked.has(u.hash))):one?[one]:targeted?units.filter(u=>cache[u.hash]&&errors.has(u.hash)):mode==='review'?units.filter(u=>cache[u.hash]):mode==='failed'?units.filter(u=>errors.has(u.hash)):units;
     const prior=refresh?Object.fromEntries(Object.entries(cache).filter(([,b])=>!b.reviewed)):cache;
-    const batches=plan(source.filter(u=>(!!one||!heldBack(u))&&!sync?.blocked(u.hash)),prior,refresh?'quality':size(),errors).slice(0,config.limit('limit',true));
+    const batches=plan(source.filter(u=>(!!one||extraOpts?.incremental||!heldBack(u))&&!sync?.blocked(u.hash)),prior,refresh?'quality':size(),errors).slice(0,config.limit('limit',true));
     if(!batches.length||scan?.errors.length)throw Error('没有可处理的片段，请检查勾选范围、来源和隔离状态。');
     const fresh=batches.filter(b=>!b.reviewOnly),review=value('review');
     const fill=!proof&&(refresh||mode==='normal')&&tick('fill').checked;
@@ -1874,7 +2044,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     const count=batches.reduce((n,b)=>n+b.units.length,0),chars=batches.flatMap(b=>b.units).reduce((n,u)=>n+u.body.length,0);
     const settings=config.config(requestCount(batches,targeted?1:config.merge()),false,requestCount(batches),proof?0:work.length,targeted);
     settings.fill=fill;
-    const purpose=extraOpts?.incremental?'增量解析模式 · 仅发送新增或修改的 '+count+' 段（未变片段 0 费用命中缓存）；终审并确认后，再点第 1 步「仅解析变动并热更新本局」或第 4 步保存即可完成入库与热更新。':proof?'只修正引文或必填内容不合格的资料 · 发送对应原文和待核对项。原有合格项保留，无法确认的留待核对。':recover?'仅重试失败的片段 · 复用上次有效提取，直接补审。无可复用结果时才重新提取。以下为最大范围。':refresh?'逐段重读'+(picked.size?'所选片段':'精读范围')+' · 重新提取未确认的旧终审结果，会重新计费。待终审的直接补审。新结果通过终审前保留旧结果。':targeted?'只补失败终审 · 复用提取，按小组单独审，不重做已通过的片段。':mode==='review'?'仅补做终审 · 不提取，不补查。':mode==='failed'?'仅重试失败片段 · 已提取的直接补审，不补查。':'';
+    const purpose=extraOpts?.incremental?'本轮只处理变动的 '+count+' 段。停用、移除和未改动的内容不会发送。'+(source.length>count?'本轮达到分组上限，完成后还有 '+(source.length-count)+' 段待处理。':'')+'处理完请核对结果，再回第 1 步预览。不会自动更新本局。':proof?'只修正引文或必填内容不合格的资料 · 发送对应原文和待核对项。原有合格项保留，无法确认的留待核对。':recover?'仅重试失败的片段 · 复用上次有效提取，直接补审。无可复用结果时才重新提取。以下为最大范围。':refresh?'逐段重读'+(picked.size?'所选片段':'精读范围')+' · 重新提取未确认的旧终审结果，会重新计费。待终审的直接补审。新结果通过终审前保留旧结果。':targeted?'只补失败终审 · 复用提取，按小组单独审，不重做已通过的片段。':mode==='review'?'仅补做终审 · 不提取，不补查。':mode==='failed'?'仅重试失败片段 · 已提取的直接补审，不补查。':'';
     const details=settings.summary;
     if(purpose)settings.summary=purpose+'\n'+details;
     const remote=job?.enabled()?{
@@ -1887,30 +2057,42 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       ?`实际使用模型 · 提取「${extractNames.join('、')}」 / 终审「${reviewName}」`
       :`实际使用模型 · 终审「${reviewName}」`;
     ask(remote?'确认交给服务器解析与终审':'确认发送给所选模型',[
-      ...(remote?[backgroundNotice]:[]),
+      remote?backgroundNotice:'只在本页运行。收起后继续，刷新、关页或切换聊天会中断。',
       '使用设置 · '+preset.label(),
       activeModelLine,
       ...(one&&heldBack(one)?['本段与旧缓存引文重复，仍将重新提取并计费。']:[]),
       ...(purpose?[purpose]:[]),
-      focus.enabled?'本轮只发精读范围内的片段。范围外简线不会提供给模型。':'全书精读 · 按本轮组数上限发送。',
+      ...(extraOpts?.incremental?[]:[focus.enabled?'本轮只发精读范围内的片段。范围外简线不会提供给模型。':'全书精读 · 按本轮组数上限发送。']),
       count+' 段原文，共 '+chars+' 字符。提取 '+fresh.length+' 组，终审 '+batches.length+' 组，预计 '+(requestCount(batches,settings.merge)-fresh.length)+' 批。',details,
-      (()=>{const totalReq=requestCount(batches,settings.merge),namesList=[...new Set(models.values())],estModel=namesList.find(n=>/pro/i.test(n))||namesList[0]||'';return estimateRunCost(estModel,chars*(fresh.length&&totalReq>fresh.length?2:1),totalReq).note;})(),
+      (()=>{const totalReq=requestCount(batches,settings.merge),namesList=[...new Set(models.values())],estModel=namesList.length===1?namesList[0]:'';return estimateRunCost(estModel,chars*(fresh.length&&totalReq>fresh.length?2:1),totalReq).note;})(),
       ...(batches.some(b=>b.units.some(u=>u.gate))?['包含尚未解锁的作者资料及条件，确认后会发给解析模型。不会发送当前变量值。']:[]),
       ...[...routes].map(([l,m])=>l+' · '+models.get(m)+' · '+routeInfo(ctx(),m,settings.channels.extract).info),
       '终审 · '+models.get(review)+' · '+routeInfo(ctx(),review,settings.channels.review).info,
-      (work.length?'提取模型会收到对应片段、标题和关键词。终审还会收到':'终审会收到对应片段、标题、关键词、')+'候选资料和所选来源中的同名摘要。'+(sync?'结果、引文与审查意见会同步到本账户的私人解析进度。未确认的内容不会进入成品资料库或剧情检索。':'结果与引文缓存在本机，未确认的内容不会存入数据库。')
-    ].join('\n'),'开始解析',()=> {
+      (work.length?'提取模型会收到对应片段、标题和关键词。终审还会收到':'终审会收到对应片段、标题、关键词、')+(extraOpts?.incremental?'本次变动内的候选资料。':'候选资料和所选来源中的同名摘要。')+(sync?'结果、引文与审查意见会同步到本账户的私人解析进度。未确认的内容不会进入成品资料库或剧情检索。':'结果与引文缓存在本机，未确认的内容不会存入数据库。')
+    ].join('\n'),'开始解析',async()=> {
+      if(extraOpts?.incremental){
+        await verifyScan();
+        const pending=new Set(computeIncrementalDelta().deltaUnits.map(u=>u.hash));
+        if(batches.some(b=>b.units.some(u=>!pending.has(u.hash)||b.reviewOnly!==!!cache[u.hash])))
+          throw Error('本次片段或审核进度已变，请重新核对。');
+      }
       if(!remote)return analyze(batches,models,settings,!!extraOpts?.incremental);
       const center=monitorCenter(host);
       if(engine.isBusy()||engine.status.phase==='reconciling'||center?.current&&!center.current.entry.ended)throw Error('请等待当前任务结束。');
-      return submit({kind:'read',routes:remote,batches:batches.map(b=>b.units),peers:units.map(({hash,gate})=>({hash,gate})),
+      return submit({kind:'read',routes:remote,batches:batches.map(b=>b.units),peers:(extraOpts?.incremental?batches.flatMap(b=>b.units):units).map(({hash,gate})=>({hash,gate})),
         settings:{...settings,...(refresh?{refresh:true,...(recover?{failedOnly:true}:{}),...(proof?{repairEvidence:true}:{})}:{}),channels:{extract:settings.channels.extract,review:settings.channels.review}}});
     });
+    if(extraOpts?.incremental){
+      layer.classList.add('at-cost');
+      find('.ws-message').scrollTop=0;
+      layer.querySelector('article')!.scrollTop=0;
+    }
   }
   async function analyze(batches:Batch[],models:Map<string,string>,settings:ReturnType<typeof config.config>,incrementalRun=false){
     const center=monitorCenter(host),camp=host.getCampaign(),signal=ac!.signal;
-    if(engine.isBusy()||engine.status.phase==='reconciling'||center?.current&&!center.current.entry.ended)throw Error('请等待当前任务结束。');
+    if(pageBusy()||engine.isBusy()||engine.status.phase==='reconciling'||center?.current&&!center.current.entry.ended)throw Error('请等待当前任务结束。');
     const hashes=batches.flatMap(b=>b.units.map(u=>u.hash));
+    requireSaved();
     await sync?.begin('read',hashes.length,hashes,signal);check();
     const rec=center?.begin({id:newId('atlas'),op:'studio',started:Date.now(),messages:camp?.manifest.length??0,revision:camp?.revision??0,pack:camp?.packVersion??''});
     const revision=camp?.revision??0;
@@ -1921,11 +2103,12 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     const modelInfo=[...new Set(batches.filter(b=>!b.reviewOnly||settings.fill&&b.units.some(u=>needsCheck(u,cache[u.hash]))).map(b=>b.lane+' · '+models.get(route(b.lane))))];
     const summary=[...modelInfo,'终审 · '+models.get(reviewer),settings.summary].join('\n');
     const run=task.start({...settings,summary},signal,batches.map(b=>b.units.length),false,batches.filter(b=>b.reviewOnly).reduce((n,b)=>n+b.units.length,0));
+    const request=registerWork(run,signal);
     bar.hidden=false;bar.max=total;bar.value=0;status('已开始处理，可收起查看进度。');
     let saving=Promise.resolve();
     try{
-      const failed=await execute({batches,cache,all:units,fill:settings.fill,
-        checkpoint:async targets=>{check();saving=saving.then(()=>persist(targets.map(u=>u.hash),'check'));await saving;},
+      const failed=await execute({batches,cache,all:incrementalRun?batches.flatMap(b=>b.units):units,fill:settings.fill,
+        checkpoint:async targets=>{check();saving=saving.then(()=>persist(targets.map(u=>u.hash),'check'));await saving.catch(e=>{markUnconfirmed();run.pause('补查成果尚未确认保存');throw e;});},
         parallel:settings.counts.extract,reviewParallel:settings.counts.review,merge:settings.merge,reviewChars:settings.reviewChars,signal,run,
         model:l=>models.get(route(l))!,reviewer:models.get(reviewer)!,
         send:async(stage,lane,messages,notify)=>{
@@ -1935,8 +2118,10 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
           if(!senders.has(m))senders.set(m,openAI(signal,rec,{model:m,mode:'json'},false,{timeout:settings.policy.timeout,charge:run.charge,record:run.record,channels:settings.channels}));
           const send=await senders.get(m)!;
           check();
-          const call=()=>{check();return send(stage,messages,stage==='atlas_extract'?settings.output:settings.audit,undefined,notify);};
           const kind=stage==='atlas_review'?'review':notify?.check?'check':'extract';
+          const call=()=>request(kind,notify,messages,bill=>{
+            check();return send(stage,messages,stage==='atlas_extract'?settings.output:settings.audit,undefined,notify,bill);
+          });
           const raw=await (sync?sync.send(kind,notify,run,call):call());
           check();return raw;
         },
@@ -1947,7 +2132,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
           if(error&&!first)first=stage+' · '+error;
           for(const u of b.units)if(error)errors.set(u.hash,clean(error));else errors.delete(u.hash);
           rec?.add('atlas_check',error?'failed':'ok',stage+(error?' · '+clean(error):''));
-          saving=saving.then(async()=>{await persist(b.units.map(u=>u.hash),phase,!!error);});await saving;
+          saving=saving.then(async()=>{await persist(b.units.map(u=>u.hash),phase,!!error);});await saving.catch(e=>{markUnconfirmed();run.pause('解析成果尚未确认保存');throw e;});
           task.record(group,phase,b.units.length,error?b.units.length:0,stage,error);
           if(error||phase==='review')done+=b.units.length;
           bar.value=done;status(stage+' · '+(error?'失败':'完成')+' '+b.units.length+' 段');
@@ -1962,7 +2147,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       }else{
         clearErrorBanner();
       }
-      status(failed?'失败 '+failed+' 组 · '+friendlyStageSummary(first)+'。可选「仅重试失败片段」。':incrementalRun?'增量解析终审完成 · 请确认变动片段，再点第 1 步「仅解析变动并热更新本局」完成热更新。':'本轮终审完成 · 请查看解析结果并确认。',!!failed);
+      status(failed?'失败 '+failed+' 组 · '+friendlyStageSummary(first)+'。可选「仅重试失败片段」。':incrementalRun?'本轮变动已处理。请核对结果，再回第 1 步查看剩余变动或预览新版。':'本轮终审完成 · 请查看解析结果并确认。',!!failed);
     }catch(e){
       rec?.finish({outcome:signal.aborted?'cancelled':'failed',where:'atlas_check',reason:clean((e as Error).message),notes:[],revision});throw e;
     }finally{
@@ -2077,7 +2262,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       status('已一键通过 '+toApprove.length+' 段（保留 '+keptItems+' 条'+(droppedItems?'，排除 '+droppedItems+' 条缺陷单项':'')+(emptySkip.length?'，排除 '+emptySkip.length+' 段空段':'')+(reviewIssues.length?'，跳过 '+reviewIssues.length+' 段待复核终审异议':'')+'）。');
     });
   }
-  function close(){if(findTimer!==undefined){clearTimeout(findTimer);findTimer=undefined;}job?.stop();sync?.destroy();dialog.close();dialog.remove();}
+  function close(){work?.dispose();if(findTimer!==undefined){clearTimeout(findTimer);findTimer=undefined;}job?.stop();sync?.destroy();dialog.close();dialog.remove();}
   async function reopen(targetProfileId?:string){
     const switchTo=typeof targetProfileId==='string'?targetProfileId:undefined;
     const selectedNames=switchTo&&switchTo!==activeProfileId?undefined:new Set(set.books.filter(b=>b.selected).map(b=>b.name));
@@ -2490,6 +2675,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     if(!activeBase||!scan)return;
     const editableBookSet=new Set(set.books.filter(b=>b.selected&&!b.embedded&&b.role!=='角色卡').map(b=>b.name));
     const selectedBookNames=set.books.filter(b=>b.selected).map(b=>b.name);
+    restoreSource=JSON.stringify(activeBase);
     swapRestorePlan=computeBaselineRestorePlan(activeBase,scan.rawEntries??[],editableBookSet,{currentBooks:selectedBookNames});
     renderDiffBanner();
     const dlg=dialog.querySelector<HTMLElement>('.at-swap-restore-dialog');
@@ -2499,112 +2685,97 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   async function confirmSwapRestore(){
     if(!swapRestorePlan||!swapRestorePlan.hasChanges)return;
     const planToRun=swapRestorePlan;
-    const res=await restoreBooksFromBaselinePlan(planToRun);
+    const res=await restoreBooksFromBaselinePlan(planToRun,{assertCurrent:()=>{
+      check();
+      if(host.isWriter?.()===false||restoreSource!==JSON.stringify(resolveActiveBaseline())||swapRestorePlan!==planToRun)
+        throw Error('当前档案或世界书快照已变化，请重新扫描。');
+    }});
     check();
     swapRestorePlan=null;
     await rescan();
     status(`已自动导出备份并恢复 ${res.restoredBooks.length} 本世界书（共调整 ${res.totalUpdated} 条开关），已重新扫描校验。`);
   }
-  async function finalizeIncrementalSync(force=false){
-    if(!scan||!currentDiff?.hasBaseline)return;
-    if(scan.errors.length)throw Error('有世界书读取失败，请先修复或取消勾选失败书源后再同步。');
-    const approvedActiveUnits=approvedUnits();
-    if(!approvedActiveUnits.length){
-      throw Error('当前启用范围没有已确认的有效片段，无法热更新资料包。请先确认片段或恢复世界书开关。');
-    }
-    // Step B: Ghost eviction — prune stale unit hashes from focus pins/adopted while keeping cache warm and never deleting line.*.
-    const staleSet=new Set(currentDiff.staleUnitHashes);
-    if(staleSet.size>0){
-      const nextPins=focus.pins.filter(h=>!staleSet.has(h));
-      const nextAdopted=(focus.adopted||[]).filter(h=>!staleSet.has(h));
-      if(nextPins.length!==focus.pins.length||nextAdopted.length!==(focus.adopted||[]).length){
-        focus.pins=nextPins;
-        focus.adopted=nextAdopted;
-        await remember();
+  function previewDelta(plan:ReturnType<typeof computeIncrementalDelta>){
+    const bound=!!initialCampaign?.enabled;
+    if(!plan.ready.length || plan.missing || plan.noSource || plan.conflicts || plan.outside || plan.ignored)
+      throw Error('资料不完整，不会用部分结果覆盖原包。请核对范围、冲突和未变条目的旧成果。');
+    const baseline=buildCurrentBaseline(plan.ready);
+    if(!baseline || baseline.entries.length!==scan?.rawEntries?.length)
+      throw Error('本次来源未能完整记录，请按世界拆分后再核对。');
+    const draft=buildPackDraft(plan.ready,[],undefined),text=encodeWorld(draft);
+    const summary=engine.previewPack(text);
+    if(!summary.ok || !summary.summary)throw Error('候选资料包校验未通过，请核对审核结果。');
+    const meta=summary.summary;
+    const hashes=plan.ready.map(u=>u.hash);
+    const fingerprint=()=>sha256(JSON.stringify(hashes.map(h=>cache[h])));
+    const initial=fingerprint();
+    ask(bound?'准备预览本局更新':'另存新版资料包',[
+      changeSummary(currentDiff!),
+      '采用 '+plan.ready.length+' 段已确认资料，共 '+meta.events+' 个事件。停用和移除的片段不再参与打包。',
+      '这是按世界书重建的候选版本。原包中单独补录或来自其他来源的内容不一定包含在内。',
+      bound?'下一步先核对本局差异。内容相同只会记录这次比较结果。不会直接覆盖聊天或数据库。':
+        '另存到账号资料库，保留旧版。保存后可自行决定是否作为本世界的新推荐。',
+    ].join('\n'),bound?'继续核对本局':'确认另存新版',async()=>{
+      await verifyScan();
+      await sync?.beforeEdit(hashes);check();
+      if(initial!==fingerprint() || JSON.stringify(computeIncrementalDelta().ready.map(u=>u.hash))!==JSON.stringify(hashes))
+        throw Error('已确认的内容发生变化，请重新预览。');
+      if(bound){
+        if(!onSavedToDb || host.isWriter?.()===false || initialCampaign?.worldProfileId && initialCampaign.worldProfileId!==activeProfileId)
+          throw Error('当前页面不能更新本局，请回到原来的聊天。');
+        const scope=materialTarget(()=>account()===owner&&host.chatId()===chat&&activeWorldProfileId()===activeProfileId
+          &&initialCampaign===host.getCampaign() && referenceStamp===referenceKey());
+        const verifyBooks=async()=>{
+          if(!scope.current())throw Error('当前世界或本局资料已变，请重新核对。');
+          await verifySource(new AbortController().signal);
+          if(!scope.current())throw Error('当前世界或本局资料已变，请重新核对。');
+        };
+        close();onSavedToDb(text,{profileId:activeProfileId,baseline,verifyBooks});return;
+      }
+      const entry=await saveToLibrary(text,meta);check();
+      if((await probeLibraryFile(entry.file,meta.hash)).status!=='ok')
+        throw Error('资料包写入后无法核实。原关联和比较记录保持不变。');
+      check();
+      if(!await confirmCatalog(originScope,meta.hash,entry.file)){
+        status('新版文件已上传。酒馆未返回目录保存确认，请稍后在「世界资料」核对归属。原推荐保留。',true);return;
+      }
+      check();
+      status('新版已单独保存。原资料和聊天都保留。');
+      ask('新版已保存','要让本卡的这个世界以后优先推荐新版吗？返回会保留原推荐，不影响已保存的新版。','确认推荐新版',async()=>{
+        const mounted=await loadMountedLoreEntries();
+        await verifyScan();
+        const receipt=mountedBaseline(mounted,activeProfileId);
+        if(!booksDigest(mounted) || !receipt || !matchingEntries(receipt,baseline) ||
+          (await probeLibraryFile(entry.file,meta.hash)).status!=='ok')
+          throw Error('当前世界书范围与打包范围不同或文件未核实。已保留新版，请到世界资料核对归属。');
         check();
-      }
-    }
-    // Step C: Fresh pack from active approved units -> validate -> PG /atlas -> persist refreshed baseline -> hot-update chat.
-    const include=!supplement&&focus.enabled&&tick('brief').checked?brief:[];
-    const d=buildPackDraft(approvedActiveUnits,include,undefined);
-    const text=encodeWorld(d);
-    const checkedPack=validatePackText(text);
-    if(!checkedPack.ok){
-      throw Error('资料包校验未通过 · '+checkedPack.errors.slice(0,3).map(e=>e.path+' '+e.message).join(' / '));
-    }
-    const pgConnected=!!sync||!!memoryBinding();
-    let savedToPg=false;
-    try{
-      await sync?.beforeEdit(approvedActiveUnits.map(u=>u.hash));check();
-      if(new Blob([text]).size>64*1024*1024)throw Error('资料包超过 64 MiB，请缩小来源后再保存。');
-      const res=await database(force?{action:'save',text,force:true}:{action:'save',text});
-      if(res.digest!==sha256(JSON.stringify(text)))throw Error('数据库返回的校验值不一致，请重新载入核对。');
-      try{await timeIndex(owner,text,d.checks);}catch{/* timeIndex failure should not block baseline/hot-update */}
-      savedToPg=true;
-    }catch(e){
-      if(!force&&isAtlasDowngradeError(e)){
-        const cur:AtlasPackCounts|undefined=e.current??(e.data?.current as AtlasPackCounts|undefined);
-        const inc:AtlasPackCounts|undefined=e.incoming??(e.data?.incoming as AtlasPackCounts|undefined);
-        const reasonText=e.serverMessage||(typeof e.data?.message==='string'&&e.data.message)||'新资料包比当前数据库版本明显更小，已触发防降级保护。';
-        status('增量同步已暂停：检测到资料库降级风险，请核对新旧条数后确认是否强制覆盖。',true);
-        ask('检测到资料库降级风险 · 确认覆盖？',[
-          reasonText,
-          formatPackCounts('当前数据库版本',cur),
-          formatPackCounts('本次准备写入',inc),
-          '如确系有意精简世界书或停用部分条目，可点击下方按钮强制覆盖并继续热更新；否则请返回取消，数据库保持原完整版本。'
-        ].join('\n'),'确认强制覆盖数据库',()=>finalizeIncrementalSync(true));
-        return;
-      }
-      if(pgConnected){
-        showErrorBanner(e,'增量同步保存到数据库失败',[{label:'改为生成本地草稿',attr:'data-do="draftQuick"',primary:true}]);
-        status(formatFooterError(e),true);
-        return;
-      }
-    }
-    const nextBaseline=buildCurrentBaseline(approvedActiveUnits);
-    let savedBaseline=nextBaseline;
-    if(nextBaseline){
-      savedBaseline=await persistBaselineToPeriod(nextBaseline);
-      swapConfirmed=false;
-      swapRestorePlan=null;
-      computeDiffForCurrentScan(savedBaseline);
-      draw();
-    }
-    clearErrorBanner();
-    if(host.getCampaign()?.enabled&&onSavedToDb){
-      close();
-      onSavedToDb(text,{profileId:activeProfileId,baseline:savedBaseline});
-      return;
-    }
-    status(savedToPg
-      ?`增量同步已完成（0 费用热更新）并保存至数据库 · 共 ${d.world.entities.length-1} 个实体、${d.world.events.length} 个事件，基线已刷新。`
-      :`增量同步已完成（0 费用打包）并刷新世界书基线 · 共 ${d.world.entities.length-1} 个实体、${d.world.events.length} 个事件。`);
+        if(!await rememberBinding(originScope,meta.hash,mounted,linkReference?.revision))
+          throw Error('资料已保存，推荐未确认。请核对归属。');
+        await rescan();
+        status('已记住新版推荐，原包仍在。回到「本局」可预览开局。');
+      });
+    });
   }
+
   async function runIncrementalSync(){
-    if(!scan||!currentDiff?.hasBaseline)return;
-    if(scan.errors.length)throw Error('有世界书读取失败，请先修复或取消勾选失败书源后再同步。');
+    if(!scan || !currentDiff?.hasBaseline)return;
+    const problem=readingIssue();
+    if(problem)throw Error(problem);
     if(currentDiff.suspectedWorldSwap&&!swapConfirmed){
-      pane(0);
-      const banner=dialog.querySelector<HTMLElement>('#at-diff-banner');
-      banner?.scrollIntoView({block:'nearest',behavior:'smooth'});
-      banner?.querySelector<HTMLButtonElement>('[data-do="swapRestore"]')?.focus();
-      status('检测到疑似切换世界观，已拦截直接增量同步，请先在上方横幅中选择处理方式。',true);
-      return;
+      pane(0);status('变动较多，请先确认世界书和档案。',true);return;
     }
-    recomputeModifiedBypass();
-    const {deltaUnits,unapprovedDelta}=computeIncrementalDelta();
-    if(deltaUnits.length>0){
-      prepare(undefined,'normal',deltaUnits,{incremental:true});
-      return;
-    }
-    if(unapprovedDelta.length>0){
+    if(!currentDiff.changeCount){status('没有需要重新解析的变动。');return;}
+    await verifyScan();
+    const plan=computeIncrementalDelta();
+    if(plan.deltaUnits.length){prepare(undefined,'normal',plan.deltaUnits,{incremental:true});return;}
+    if(plan.unapprovedDelta.length){
       showFilter('todo');
-      selected=unapprovedDelta[0];
-      drawList();drawEditor();
-      status(`变动片段中有 ${unapprovedDelta.length} 段已完成终审但尚未确认，请点击「一键通过已终审」或逐段确认后再热更新。`);
+      selected=plan.unapprovedDelta[0];
+      drawList();drawEditor();pane(2);
+      status('还有 '+plan.unapprovedDelta.length+' 段待确认。请核对原文和结果，再回第 1 步。');
       return;
     }
-    await finalizeIncrementalSync(false);
+    previewDelta(plan);
   }
   async function database(body:{action:'read'|'save';text?:string;force?:boolean}){
     check();status('正在连接本机资料库…');
@@ -3531,7 +3702,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       if(res.digest!==sha256(JSON.stringify(text)))throw Error('数据库返回的校验值不一致，请重新载入核对。');
       try{await timeIndex(owner,text,d.checks);}catch{status('资料已入库，本机未能保存时间来源标记。',true);return;}
       let savedBaseline:WorldbookBaseline|undefined;
-      if(!supplement){
+      if(!supplement && !subset && selectedUnits.length===scan?.units.length && !isGroupFilterActive()){
         const nextBaseline=buildCurrentBaseline(selectedUnits);
         if(nextBaseline){
           try{
@@ -3544,12 +3715,12 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       }
       clearErrorBanner();
       status('资料已保存到数据库 · 可在本角色卡点击「载入已有资料库」，或同步到当前聊天。');
-      if(host.getCampaign()?.enabled&&onSavedToDb){
+      if(valid()&&host.getCampaign()?.enabled&&onSavedToDb){
         ask('已保存到数据库 · 是否同步到当前聊天？',[
           '本次共保存 '+(w.entities.length-1)+' 个实体、'+(w.relations?.length||0)+' 组关系、'+w.events.length+' 个历史事件到 PostgreSQL 资料库。',
           '当前聊天绑定的仍是旧历史包，所以世界线里的原作人物/关系和查库结果还看不到新保存的设定。',
           '点击「同步设定与人物到当前聊天」将打开安全差异预览并先导出备份，不会覆盖已游玩的聊天记录或原作顺位。不点则仅保留在数据库中。'
-        ].join('\n'),'同步设定与人物到当前聊天',()=>{close();onSavedToDb(text,{profileId:activeProfileId,baseline:savedBaseline});});
+        ].join('\n'),'同步设定与人物到当前聊天',()=>{if(!valid())return;close();onSavedToDb(text,{profileId:activeProfileId,baseline:savedBaseline});});
       }
     };
     ask(save?'保存此卡资料到 PostgreSQL':'送入世界线工作台',[
@@ -3564,10 +3735,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       '不会替换当前聊天、改写角色卡或原世界书。'
     ].join('\n'),supplement?'确认补入':include.length?(save?'确认含简线保存':'生成含简线草稿'):save?'确认保存':'生成草稿',()=>{
       if(!save){
-        if(!supplement){
-          const nextBaseline=buildCurrentBaseline(selectedUnits);
-          if(nextBaseline)void persistBaselineToPeriod(nextBaseline).catch(()=>{/* non-blocking */});
-        }
+        // A draft may be discarded. It isn't proof that a new reference was saved.
         close();receive(d);return;
       }
       return performSave(false);
@@ -3898,7 +4066,15 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     const el=(e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if(!el)return;
     const {do:op,pane:n,unit}=el.dataset;
+    if(op==='tasks'){openTasks(host,engine);return;}
     if(el.dataset.job){void run(()=>job?.command(el.dataset.job!));return;}
+    if(op==='saveResults'){void run(saveResults);return;}
+    if(op==='exportResults' && pendingSave && live()){
+      ask('导出解析成果','包含原文引文、解析和审查记录，请私下保管。此文件用于抢救，不是历史包。','下载到本机',()=>{
+        downloadPack('世界书解析成果',JSON.stringify({version:1,cache,notes,errors:[...errors],scoutErrors:[...scoutErrors]}),'.worldloom-results.json');
+        status('已请求下载，请确认文件完整后再离开。');
+      });return;
+    }
     if(op==='stop'){ac?.abort();status('正在停止，等待已完成的结果保存…');return;}
     if(op==='dismissError'){clearErrorBanner();return;}
     if(op==='help'||task.handle(op))return;
@@ -3930,7 +4106,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   };
   dialog.oncancel=e=>{e.preventDefault();if(task.running)task.fold();else if(ac)ac.abort();else if(!layer.hidden)dismiss();else void run(()=>guard(close));};
   dialog.onclose=()=>{if(!task.folded&&!dialog.open){onLayerDismiss?.();onLayerDismiss=undefined;ac?.abort();}};
-  dialog.addEventListener('ce-leave',()=>{onLayerDismiss?.();onLayerDismiss=undefined;ac?.abort();});
+  dialog.addEventListener('ce-leave',()=>{work?.dispose();onLayerDismiss?.();onLayerDismiss=undefined;ac?.abort();});
   mountWorkspaceNav(dialog.querySelector<HTMLElement>('.ce-ws-slot'),'atlas');
   document.body.append(dialog);dialog.showModal();pane(0);await run(rescan);
   if(openOpts?.initialView==='aliases'&&live()){step('apply');openAliasesModal();}

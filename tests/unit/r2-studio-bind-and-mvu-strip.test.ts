@@ -942,7 +942,7 @@ describe('Fix 2: lowercase MVU <update><update_analysis>...<json_patch>...</json
     const x = makeEngine({ maxRepairs: 2 });
     Object.assign(x.host, { reviewText: StHost.prototype.reviewText });
     await x.engine.bind(JSON.stringify(demo), { startTick: tick(1, 8), mode: 'new' });
-    await x.engine.reconcile('start');
+    await x.engine.reconcile('start', { allowModel: true });
     x.model.calls.length = 0;
 
     const prose = '铃声在雾气弥漫的码头响起，她放下手中的铜制仪器。';

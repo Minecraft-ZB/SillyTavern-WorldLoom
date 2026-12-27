@@ -530,7 +530,7 @@ describe('M28.12 per-turn auto-gear extraction, rollback & HUD merge', () => {
     ordinary(raw);
     const x = makeEngine();
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(2, 8, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     // Turn 1: gear succeeds and writes player + Mira facts (0 assetJournal items!)
     x.model.on('evaluate', null, {
@@ -556,8 +556,8 @@ describe('M28.12 per-turn auto-gear extraction, rollback & HUD merge', () => {
         ],
       };
     });
-    x.host.addUser('我扣紧风衣走进码头，看见米拉正擦着扳手。');
-    x.model.draft('米拉穿着沾满油渍的帆布背带裤，随手把铜制扳手别在腰间，怀表链在胸口轻晃。[T1]');
+    x.host.addUser('我扣紧风衣走进码头，装备制式战术刀、夜视目镜，随身携带港区通行证、折叠手电，看见米拉正擦着扳手。');
+    x.model.draft('Mira 穿着沾满油渍的帆布背带裤，随手把铜制扳手别在腰间，随身带着怀表、港区地图。[T1]');
     expect(await x.engine.runOperation('normal'), x.engine.status.message).toBe(true);
     const playerId = x.engine.current!.index.playerId!;
     expect(playerId).toBeTruthy();
@@ -657,7 +657,7 @@ describe('M28.12 per-turn auto-gear extraction, rollback & HUD merge', () => {
     const x = makeEngine();
     x.engine.settings.gearSyncEnabled = false;
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(2, 8, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
     x.host.addUser('我打了个招呼。');
     x.model.draft('米拉点点头。[OFF]');
     expect(await x.engine.runOperation('normal')).toBe(true);
@@ -937,7 +937,7 @@ describe('M28.12 selectMindPlanTargets() free-exploration & runtime fallback wit
     // 4. End-to-end engine turn verifies planMinds accepts character name in `out.minds[].id` without silently dropping it
     const x = makeEngine();
     await x.engine.bind(chatOnlyWorld(), { startTick: tick(0, 8, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
     // Inject a runtime named character via turn 1 evaluate, then verify turn 2 planMinds matches by name
     x.model.on('evaluate', null, {
       new_entities: [{ ref: 'n1', name: '能天使', kind: 'person', description: '企鹅物流信使', quote: '能天使' }],
@@ -1404,7 +1404,7 @@ describe('M28.12 mobile 12px touch drag threshold & peek one-tap minimize', () =
       ordinary(raw);
       const x = makeEngine();
       await x.engine.bind(JSON.stringify(raw), { startTick: tick(2, 8, 0), mode: 'new' });
-      await x.engine.reconcile('init');
+      await x.engine.reconcile('init', { allowModel: true });
       x.model.on('evaluate', null, { present: ['mira'], scene_entities: ['mira', 'harbor'] });
       x.model.on('gear', null, (inp: any) => {
         const pTarget = (inp.targets || []).find((t: any) => t.role === 'player')?.entity_id;
@@ -1416,7 +1416,7 @@ describe('M28.12 mobile 12px touch drag threshold & peek one-tap minimize', () =
         };
       });
       x.host.addUser('我们在码头碰面。');
-      x.model.draft('米拉披着灰褐色工装外套走过来。[M1]');
+      x.model.draft('你穿着深蓝雨衣，手持信号枪，随身带着钥匙串。Mira 披着灰褐色工装外套走过来，手持扳手，随身带着零钱包。[M1]');
       expect(await x.engine.runOperation('normal'), x.engine.status.message).toBe(true);
 
       const hud = mountOverview(x.engine, () => {});

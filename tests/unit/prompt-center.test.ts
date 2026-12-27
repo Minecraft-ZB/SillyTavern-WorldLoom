@@ -150,7 +150,7 @@ describe('prompt center',()=>{
     const policy:PromptPolicy=resolvePolicy(true,[{writing:'VOICE MARKER',rules:{repair:{note:'REPAIR MARKER'},extract_user:{note:'INPUT MARKER'}}}]);
     Object.assign(host,{promptPolicy:()=>policy,reviewText:storyForReview,recallForTurn:async()=>'\n\nRECALL MARKER'});
     await engine.bind(pack,{mode:'new',startTick:tick(1,8)});
-    await engine.reconcile('start');model.calls.length=0;
+    await engine.reconcile('start', { allowModel: true });model.calls.length=0;
     host.addUser('I listen.');
     const raw='<story_scene>The bell rang.</story_scene><status>Panel</status>';
     model.draft('<story_scene>[CANON ENGINE] leaked</story_scene>',raw);

@@ -22,7 +22,6 @@ function readLayout(key:string):Layout{
 }
 const action=(id:string,label:string,extra='')=>`<button type="button" data-wo="${id}" ${extra}>${safe(label)}</button>`;
 export const labelOf=(l:OverviewLane)=>l.title.replace(' · 可加入顺位',' · 可加入');
-const titleOf=(n:OverviewNode)=>[n.caption,n.title].filter(Boolean).join(' · ');
 const phaseTitle={next:'下一幕',before:'起点前暂放',pending:'待推进',done:'已推进'};
 const desc=(kind:string,back:boolean)=>kind==='enacted'?(back?'对应原作':'本局证据'):
   kind==='related'?'相关':kind==='precedes'?(back?'在此之前':'在此之后'):back?'前因':'后续';

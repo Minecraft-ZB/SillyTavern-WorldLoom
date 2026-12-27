@@ -20,7 +20,7 @@ const candidates = (input: { plan_steps: { step_id: string; action: string }[] }
 async function setup(ordered = true) {
   const x = makeEngine();
   // The guessed dates have both passed long before the player arrives.
-  await x.engine.bind(chatOnlyWorld(), { startTick: tick(12, 9), mode: 'new' });
+  await x.engine.bind(chatOnlyWorld(), { startTick: tick(12, 9), mode: 'existing', takeoverScope: 'latest' });
   await x.engine.reconcile('ready', { allowModel: false });
   await x.engine.setOriginalLine([first, second], x.engine.campaign()!, undefined,
     ordered ? { version: 1, ids: [first.id, second.id], startId: first.id } : undefined);

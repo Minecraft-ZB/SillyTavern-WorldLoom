@@ -19,7 +19,7 @@ async function setup() {
   (x.host as any).persona = () => ({ name: 'Ash', description: 'Ash, a dock worker.' });
   x.model.on('profile', null, PROFILE);
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 const st = (x: X) => x.engine.current!.replay.state;

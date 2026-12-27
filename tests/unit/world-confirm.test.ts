@@ -33,7 +33,7 @@ async function game(confirm: (i: any) => unknown) {
       : it.title === '旧研究所' ? { ref: it.ref, action: 'disable', reason: '不存在' } : { ref: it.ref, action: 'keep' }), additions: [] }));
   x.model.on('world_confirm', null, confirm);
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   x.host.addUser('I look around.');
   x.model.draft('Academy City. [WCF]');
   expect(await x.engine.runOperation('normal')).toBe(true);
@@ -55,13 +55,14 @@ describe('a second look at each rewrite of this game world', () => {
     expect(asks.find((a) => a.input.text.title === '白井黑子')!.input.untrue).toEqual(['是御坂美琴的室友']);
   });
 
-  it('WCF2 a yes that quotes no change is no yes; a second look that fails leaves the verdict', async () => {
+  it('WCF2 discards a false quote and leaves a failed review unchecked', async () => {
     const x = await game((i: any) => {
       if (i.text.title === '白井黑子') return { about: '', change_says: '美琴没有室友', ok: true, why: '' };
       if (i.text.title === '旧研究所') throw new Error('provider down');
       return { about: '', change_says: '第八位Level 5', ok: true, why: '' };
     });
-    expect(ws(x).overrides.map((o) => o.title).sort()).toEqual(['Level 5', '旧研究所']);
+    expect(ws(x).overrides.map(o => o.title)).toEqual(['Level 5']);
+    expect(ws(x).unchecked?.map(o => o.title)).toEqual(['旧研究所']);
     expect(ws(x).rejected?.map((r) => r.title)).toEqual(['白井黑子']);
   });
 

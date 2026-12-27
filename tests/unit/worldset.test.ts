@@ -75,7 +75,7 @@ describe('in the game', () => {
     x.model.on('profile', null, PROFILE());
     x.model.on('world_changes', null, { world_changes: world });
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     return x;
   }
 
@@ -170,7 +170,7 @@ describe('in the game', () => {
     x.model.on('world_changes', null, { world_changes: [{ text: 'The Council is taking Ash on as a clerk', terms: ['conflict'] }] });
     x.model.on('world_check', null, (i: any) => ({ items: i.items.filter((it: any) => ['The harbor conflict begins', 'Union victory'].includes(it.title)).map((it: any) => ({ ref: it.ref, action: 'replace', untrue: [it.text.slice(-12)], content: `${it.text}!`, reason: 'r' })), additions: [] }));
     await x.engine.bind(demo, { startTick: tick(2, 12, 0), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('I look around.');
     x.model.draft('The harbor. [W8]');
     expect(await x.engine.runOperation('normal')).toBe(true);
@@ -217,7 +217,7 @@ describe('in the game', () => {
     expect(nonLocal('The Council has seven elders. It meets weekly.', 'The Council has eight elders. It meets daily.', ['seven elders'])).toMatch(/does not touch: “It meets weekly/);
     expect(PROMPTS.world_check).toMatch(/A newcomer leaves everyone else's standing as it was/);
   });
-  it('WS11 a part of the check that fails is tried once more; failing twice it is left unchecked and listed, and the turn goes on', async () => {
+  it('WS11 unknown provider failure stays unchecked until explicit review, then recovers', async () => {
     const x = await setup([{ text: '身份：第8位Level 5', terms: ['Level 5', '第七位', '超能力者'] }]);
     expect(x.engine.campaign()!.worldSettings).toBeUndefined();
     x.model.failTask.world_check = 1;
@@ -225,15 +225,16 @@ describe('in the game', () => {
     x.host.addUser('I look around.');
     x.model.draft('Academy City. [W11]');
     expect(await x.engine.runOperation('normal')).toBe(true);
-    expect(x.model.tasks('world_check')).toHaveLength(2);
-    let ws = x.engine.campaign()!.worldSettings!;
-    expect(ws.overrides.map((o) => o.title)).toEqual(['Level 5']);
-    expect(ws.unchecked).toBeUndefined();
-    x.model.failTask.world_check = 2;
-    await x.engine.recheckWorld();
-    ws = x.engine.campaign()!.worldSettings!;
+    expect(x.model.tasks('world_check')).toHaveLength(1);
+    const ws = x.engine.campaign()!.worldSettings!;
     expect(ws.unchecked!.map((u) => u.title)).toEqual(['Level 5', '削板军霸', '御坂美琴']);
-    expect(ws.unchecked![0].why).toMatch(/simulated provider failure/);
+    expect(ws.unchecked![0].why).toMatch(/模型请求失败|Model request failed/);
+    expect(ws.unchecked![0].why).not.toContain('simulated provider failure');
     expect(x.engine.worldView()!.unchecked).toHaveLength(3);
+    await x.engine.recheckWorld();
+    const checked = x.engine.campaign()!.worldSettings!;
+    expect(x.model.tasks('world_check')).toHaveLength(2);
+    expect(checked.overrides.map(o => o.title)).toEqual(['Level 5']);
+    expect(checked.unchecked).toBeUndefined();
   });
 });

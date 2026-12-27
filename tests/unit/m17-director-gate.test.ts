@@ -448,7 +448,7 @@ describe('M17 Engine — Pacing, Dual runGate Alignment, Clock Anti-Rollback, To
     (x.host as any).persona = () => ({ name: 'Ash', description: 'Ash, a dock worker.' });
     x.model.on('profile', null, PROFILE);
     await x.engine.bind(demo, { startTick: opts.startTick ?? tick(1, 8, 30), originDate: opts.originDate ?? null, mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     return x;
   }
 

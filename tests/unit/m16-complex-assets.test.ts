@@ -460,7 +460,7 @@ describe('M16 complex assets: holds, external loans/borrow, forgive, CardBridge 
     const { engine, host, model } = makeEngine();
     await engine.bind(readFileSync(join(ROOT, 'examples', 'demo', 'demo.canon.json'), 'utf8'), {
       startTick: tick(1, 9, 30),
-      mode: 'new',
+      mode:'existing', takeoverScope:'latest',
     });
     host.addUser('我先向港务商行赊账50元，同时把20元作为押金暂扣给码头。');
     model.draft('好的，商行登记了你的欠款条款：十日内结清。');

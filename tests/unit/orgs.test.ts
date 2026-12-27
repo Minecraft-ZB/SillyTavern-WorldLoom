@@ -44,7 +44,7 @@ async function setup(pack: string, profile: any, start = tick(1, 9, 30)) {
   (x.host as any).persona = () => ({ name: 'Ash', description: 'Ash.' });
   x.model.on('profile', null, profile);
   await x.engine.bind(pack, { startTick: start, mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: X, user: string, ...drafts: string[]) {

@@ -477,7 +477,7 @@ describe('U-09: BackfillProgress math, Chinese/English formatting & engine lifec
     });
 
     try {
-      const res = await x.engine.reconcile('binding');
+      const res = await x.engine.reconcile('binding', { allowModel: true });
       expect(res!.issue).toBeNull();
     } finally {
       unsub();
@@ -509,7 +509,7 @@ describe('U-09: BackfillProgress math, Chinese/English formatting & engine lifec
     const seen: BackfillProgress[] = [];
     const unsub = subscribeBackfillProgress((bp) => { if (bp) seen.push(bp); });
     try {
-      await x.engine.reconcile('binding');
+      await x.engine.reconcile('binding', { allowModel: true });
     } finally {
       unsub();
     }
@@ -523,7 +523,7 @@ describe('U-09: BackfillProgress math, Chinese/English formatting & engine lifec
     seedChat(errX, 4);
     await errX.engine.bind(demo, { startTick: START, mode: 'existing' });
     errX.model.failTask.evaluate = 10;
-    await expect(errX.engine.reconcile('binding')).rejects.toThrow();
+    await expect(errX.engine.reconcile('binding', { allowModel: true })).rejects.toThrow();
     expect(errX.engine.status.phase).toBe('error');
     expect(errX.engine.status.backfill).toBeUndefined();
     expect(currentBackfillProgress()).toBeUndefined();
@@ -542,7 +542,7 @@ describe('U-09: BackfillProgress math, Chinese/English formatting & engine lifec
       }
       return origCancelRun(task, messages);
     };
-    await expect(cancelX.engine.reconcile('binding')).rejects.toMatchObject({ kind: 'cancelled' });
+    await expect(cancelX.engine.reconcile('binding', { allowModel: true })).rejects.toMatchObject({ kind: 'cancelled' });
     expect(cancelX.engine.status.phase).toBe('idle');
     expect(cancelX.engine.status.backfill).toBeUndefined();
     expect(currentBackfillProgress()).toBeUndefined();
@@ -558,7 +558,7 @@ describe('U-09: BackfillProgress math, Chinese/English formatting & engine lifec
         enMsgs.push(enX.engine.status.message);
       }
     });
-    await enX.engine.reconcile('binding');
+    await enX.engine.reconcile('binding', { allowModel: true });
     expect(enMsgs.some((m) => m.startsWith('Examining message 1/3 (GM)') && m.includes('checking consistency'))).toBe(true);
     expect(enMsgs.some((m) => m.startsWith('Examining message 2/3 (player)') && m.includes('reading the player message'))).toBe(true);
     expect(enX.engine.status.backfill).toBeUndefined();
@@ -660,7 +660,7 @@ describe('U-09: monitor-model view & #ce-monitor real-time backfill banner', () 
     };
 
     try {
-      await x.engine.reconcile('binding');
+      await x.engine.reconcile('binding', { allowModel: true });
 
       // Verify live DOM banner rendered and updated across floors 1..4
       expect(observedDomSteps.length).toBeGreaterThanOrEqual(4);

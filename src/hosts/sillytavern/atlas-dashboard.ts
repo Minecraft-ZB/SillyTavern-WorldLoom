@@ -16,7 +16,7 @@ export const panel=`<section id="at-dashboard" hidden>
   <small>“模型处理中”表示酒馆已接单，可能仍在排队。仅显示请求进度，不读取模型思考内容。</small></div><h3>处理记录</h3>
   <p id="at-last"></p><pre id="at-log"></pre><small>复制前请核对，报错中可能有剧情片段。只列最近 20 条，复制包含本轮全部错误。</small></div></div>
   </section>`;
-export function dashboard(d:HTMLDialogElement,valid:()=>boolean){
+export function dashboard(d:HTMLDialogElement,valid:()=>boolean,mayOpen=()=>true){
   ensureFeedbackStyle();
   const find=<T extends HTMLElement=HTMLElement>(s:string)=>d.querySelector<T>(s)!;
   const button=(op:string)=>find<HTMLButtonElement>('[data-do='+op+']');
@@ -73,7 +73,7 @@ export function dashboard(d:HTMLDialogElement,valid:()=>boolean){
     const bad=[...outcomes.values()].filter(x=>x.bad).length;
     return '成功 '+done+' 组 · 有失败 '+bad+' 组 · 未结 '+(groups-done-bad)+' 组'+
       (scouting?'':'\n已发终审 '+q.audits.length+' 批'+(q.audits.length?' · '+q.audits.at(-1):''))+
-      '\n已尝试 '+q.attempted+' / '+q.policy.calls+' 次请求 · 异常 '+q.errors+' 次 · 拆分 '+q.splits+' 次 · 重试 '+q.retries+' 次'+
+      (q.ledger?'\n'+q.ledger.summary():'')+'\n已尝试 '+q.attempted+' / '+q.policy.calls+' 次请求 · 异常 '+q.errors+' 次 · 拆分 '+q.splits+' 次 · 重试 '+q.retries+' 次'+
       '\n'+(q.unknown&&q.unknown>=q.receipts.length&&q.spent===0?'费用未知，未收到报价':!q.receipts.length&&!q.spent?'等待用量回报':'已知费用或估算 $'+q.spent.toFixed(5))+(q.unknown?' · '+q.unknown+' 次无报价':'')+'\n'+q.usage();
   }
   const counts=()=>scouting?'粗读通过 '+passed+' 段 · 失败 '+failed+' 段':
@@ -81,7 +81,7 @@ export function dashboard(d:HTMLDialogElement,valid:()=>boolean){
     '\n补查完成 '+((queue?.checkDone??0)-(queue?.checkFailed??0))+' 段 · 补查失败 '+(queue?.checkFailed??0)+' 段'+
     '\n终审完成 '+passed+' 段 · 终审失败 '+(failed-skipped)+' 段 · 待终审 '+(extracted-passed-failed+skipped)+' 段'+
     (queue?.partial?'\n终审部分答复异常累计 '+queue.partial+' 段次，补审通过后不再算失败。':'');
-  const stamp=()=> (running?(queue?.reason?'正在暂停':'正在处理'):(result||'本轮结束'))+' · 已结算 '+(passed+failed)+' / '+total+' 段'+(failed?'（含失败）':'');
+  const stamp=()=> (running?(queue?.reason?'等待收尾':queue?.hold.paused?'已暂停派发':'正在处理'):(result||'本轮结束'))+' · 已结算 '+(passed+failed)+' / '+total+' 段'+(failed?'（含失败）':'');
   function update(){
     if(!queue||!d.isConnected)return;
     const q=queue;
@@ -92,7 +92,7 @@ export function dashboard(d:HTMLDialogElement,valid:()=>boolean){
         ok:passed,
         failed,
         total,
-        running,
+        running,paused:q.hold.paused,
         retryAttr:!running&&failed>0&&!scouting?'data-do="retryFailed"':undefined,
         retryLabel:failed>0?`仅重试失败片段（${failed} 段）`:'仅重试失败片段',
       });
@@ -124,8 +124,9 @@ export function dashboard(d:HTMLDialogElement,valid:()=>boolean){
       why.innerHTML='';lastWhyHtml='';
     }
     find('#at-last').textContent=latest||(q.attempted?'正在等模型返回第一批结果…':'正在准备模型连接…');
-    find('#at-log').textContent=clean(q.log.slice(-20).reverse().join('\n'))||'目前没有错误。';
+    find('#at-log').textContent=[clean(q.log.slice(-20).reverse().join('\n'))||'目前没有错误。',q.ledger?.detail()].filter(Boolean).join('\n');
     button('pause').disabled=!!q.reason;
+    button('pause').textContent=q.hold.paused?'继续派发':'暂停派发';
     bubble.textContent='世界解析 · '+stamp().slice(0,95)+'　查看';
   }
   function start(c:Config,signal:AbortSignal,batches:number[],scout=false,ready=0){
@@ -139,7 +140,7 @@ export function dashboard(d:HTMLDialogElement,valid:()=>boolean){
     readyCount=ready;
     timer=setInterval(()=>{if(!d.isConnected)clearInterval(timer);else activity();},1000);
     running=true;meter.max=Math.max(1,total);button('report').hidden=true;button('copyLog').textContent='复制诊断';
-    for(const op of ['fold','pause','stop'])button(op).hidden=false;
+    for(const op of ['tasks','fold','pause','stop'])button(op).hidden=false;
     d.querySelector('header')!.inert=false;
     d.classList.add('at-live');button('close').setAttribute('aria-label','收起并继续处理');show(true);update();
     return queue;
@@ -161,7 +162,7 @@ export function dashboard(d:HTMLDialogElement,valid:()=>boolean){
     running=false;result=queue?.reason?'已暂停':status.includes('已停止')?'已停止':failed?'有失败':passed===total?'已完成':'已中断';
     if(result!=='已完成')latest=status;
     d.classList.remove('at-live');button('close').setAttribute('aria-label','关闭');
-    button('report').hidden=false;button('fold').hidden=button('pause').hidden=true;show(false);update();
+    button('report').hidden=false;button('tasks').hidden=button('fold').hidden=button('pause').hidden=true;show(false);update();
   }
   function fold(){
     if(!running||folded)return;
@@ -171,6 +172,7 @@ export function dashboard(d:HTMLDialogElement,valid:()=>boolean){
   }
   bubble.onclick=()=>{
     if(!valid()||!folded)return;
+    if(!mayOpen()){bubble.textContent='查看解析请先在本局开启剧透';return;}
     for(const p of parents)if(p.isConnected&&!p.open)p.showModal();
     folded=false;bubble.remove();d.showModal();
   };
@@ -182,12 +184,12 @@ export function dashboard(d:HTMLDialogElement,valid:()=>boolean){
   }
   function handle(op?:string){
     if(op==='fold'||op==='close'&&running)fold();
-    else if(op==='pause')queue?.pause('已按要求暂停，调整参数后可继续');
+    else if(op==='pause')queue?.toggleDispatch();
     else if(op==='report')show(!!view.hidden);
     else if(op==='copyLog')void copy();
     else if(op==='retryFailed'){show(false);return false;}
     else return false;
     return true;
   }
-  return {start,record,finish,handle,fold,get running(){return running;},get folded(){return folded;}};
+  return {start,record,finish,handle,fold,restore:()=>bubble.click(),progress:()=>({total,done:passed,failed,scouting}),get running(){return running;},get folded(){return folded;}};
 }

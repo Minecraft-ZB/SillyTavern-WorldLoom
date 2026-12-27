@@ -62,7 +62,7 @@ async function seedPlayedCampaign(floors = 3) {
     },
   };
   await engine.bind(packJson, { startTick: T(0, 8), mode: 'new' });
-  await engine.reconcile('bind_init');
+  await engine.reconcile('bind_init', { allowModel: true });
 
   for (let i = 1; i <= floors; i++) {
     const replyText = `Harbor turn #${i}: Mira checks the tide clock at ${8 + i}:15.`;
@@ -103,7 +103,7 @@ function snapshotEverything(engine: CanonEngine, host: FakeHost, stored: Map<str
 }
 
 describe('M30.1a Block 1 & Acceptance U: True Read-Only Previews (L1-L4 separation) & 25-30 MB Large-Save Perf', () => {
-  it('U-RG (Red-then-Green proof): legacy allowModel:false + readTranscript + non-readOnly replay DO mutate state/saves, whereas L1 preview path performs 0 writes', async () => {
+  it('U-RG (Red-then-Green proof): readTranscript and non-readOnly replay can mutate state, pending local reconciliation preserves the save, whereas L1 preview path performs 0 writes', async () => {
     // 1. RED proof against legacy behavior:
     //    (a) readTranscript() stamps missing/duplicate message IDs into host.chat;
     //    (b) reconcile(..., { allowModel: false }) triggers host.save() and replaces engine.current / revision;
@@ -137,7 +137,8 @@ describe('M30.1a Block 1 & Acceptance U: True Read-Only Previews (L1-L4 separati
 
     legacyHost.edit(1, 'Edited old player message triggering local reconcile save');
     await legacyEngine.reconcile('legacy_allow_model_false_probe', { allowModel: false });
-    expect(legacyHost.saves).toBeGreaterThan(savesBeforeLegacy); // proves allowModel:false alone STILL writes to save!
+    expect(legacyHost.saves).toBe(savesBeforeLegacy);
+    expect(legacyEngine.status.errorKind).toBe('pending_backfill');
 
     // 2. GREEN proof on M30.1a L1 read-only preview primitives:
     const { engine, host, packJson, stored, getPackSaves } = await seedPlayedCampaign(2);

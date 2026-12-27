@@ -15,7 +15,7 @@ const demoWide = (() => { const j = JSON.parse(readFileSync(join(ROOT, 'examples
 async function setup(wide = false) {
   const x = makeEngine();
   await x.engine.bind(wide ? demoWide : demo, { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: ReturnType<typeof makeEngine>, user: string, draft: string, evalPatch: any) {
@@ -98,7 +98,7 @@ describe('canonical events under way', () => {
     Object.assign(e, { classification: 'SOFT' }); Object.assign(e.when, { latest: { day: 1, minute: 720 }, precision: 'range' });
     const x = makeEngine();
     await x.engine.bind(JSON.stringify(j), { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     expect(await turn(x, 'I follow Mira onto the road.', 'At 10:00 bolts start flying at Mira. [CR1a]', ambush('ongoing', 'Bolts start flying'))).toBe(true);
     expect(await turn(x, 'I stand there.', 'At 10:05 nothing changes. [CR1b]', { scene_end: at(1, 10, 5) })).toBe(true);
     const ctx = String(x.model.tasks('draft').slice(-1)[0].input.engineContext);
@@ -112,7 +112,7 @@ describe('canonical events under way', () => {
     Object.assign(e.when, { latest: { day: 1, minute: 780 }, precision: 'range' });
     const x = makeEngine();
     await x.engine.bind(JSON.stringify(j), { startTick: tick(1, 11, 50), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     const start = { scene_end: at(1, 12, 5), occurrences: [occ('o1', 'Broadcast begins', 'The Council broadcast begins', { pack_event_id: 'council-broadcast', disposition: 'ongoing', actors: ['council'] })] };
     expect(await turn(x, 'I listen to the radio.', 'At 12:00 the Council broadcast begins. [WY1a]', start)).toBe(true);
     expect(await turn(x, 'I keep listening.', 'At 12:10 it goes on. [WY1b]', { scene_end: at(1, 12, 10) })).toBe(true);
@@ -225,7 +225,7 @@ describe('greetings that are instructions', () => {
     // the reviewer keeps it but complains that it is not a story reply (blocking)
     x.model.on('evaluate', (i) => String(i.candidate).includes('已载入'), { decision: 'retain', violations: [{ code: 'not_story', quote: '用户可以直接行动', detail: 'The candidate is a meta-instruction prompt, not a story reply.', blocking: true }] });
     await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     expect(x.engine.campaign()!.recoveryState.status).toBe('ok');
     const PROMPT = PROMPTS_.evaluate;
     expect(PROMPT).toMatch(/not story text at all \(out-of-character instructions, a setup or system note/);

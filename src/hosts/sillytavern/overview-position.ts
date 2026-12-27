@@ -76,7 +76,7 @@ export function floatingPosition(root:HTMLElement){
     delete root.dataset.dragging;
     unbindDragListeners();
   }
-  function fit(){
+  function fit(measuredFormHeight?:number){
     if(root.hidden){end();return;}
     const mode=root.dataset.mode!;
     if(drag&&drag.mode!==mode)end();
@@ -97,7 +97,7 @@ export function floatingPosition(root:HTMLElement){
     }
     const {topBar}=cachedInsets;
     const narrow=vpWidth<1024;
-    const sendFormH=narrow&&mode==='tab'?(document.getElementById('send_form')?.getBoundingClientRect?.().height||0):0;
+    const sendFormH=narrow&&mode==='tab'?(measuredFormHeight??document.getElementById('send_form')?.getBoundingClientRect?.().height??0):0;
     const safeTop=mode==='tab'&&narrow?Math.max(cachedInsets.top,topBar+8):cachedInsets.top;
     const safeBottom=mode==='tab'&&narrow
       ?Math.max(cachedInsets.bottom,sendFormH>0?Math.min(Math.ceil(sendFormH)+12,Math.floor(vpHeight*0.35)):12)

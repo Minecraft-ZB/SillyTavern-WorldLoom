@@ -701,10 +701,14 @@ describe('M28.15 — Worldbook Temporal Variant Router', () => {
       const html = renderCharacterPeekHtml(peekTalulah, { spoilers: false, thoughtsRevealed: false });
       expect(html).toContain('世界书形态（仅本局生效）');
       expect(html).toContain('本局锁定');
-      expect(html).toContain(`data-peek-variant-group="${talulahGroup.groupKey}"`);
+      expect(html).not.toContain(talulahGroup.groupKey);
+      expect(html).toContain('data-peek-variant-group="current"');
+      expect(html).toContain('data-peek-variant-auto="current"');
+      const revealed = renderCharacterPeekHtml(peekTalulah, { spoilers: true, thoughtsRevealed: false });
+      expect(revealed).toContain(`data-peek-variant-group="${talulahGroup.groupKey}"`);
       expect(html).toContain('data-peek-variant-uid="102" aria-pressed="true"');
       expect(html).toContain('data-peek-variant-uid="103" aria-pressed="false"');
-      expect(html).toContain(`data-peek-variant-auto="${talulahGroup.groupKey}"`);
+      expect(revealed).toContain(`data-peek-variant-auto="${talulahGroup.groupKey}"`);
       expect(html).toContain('恢复自动');
 
       // Non-variant character -> loreVariant is null and HTML omits variant section

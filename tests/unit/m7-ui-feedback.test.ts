@@ -661,7 +661,7 @@ describe('m7 ui-feedback & inline validation', () => {
         view.appendChild(n);
       }
 
-      for (const op of ['copyLog', 'report', 'fold', 'pause', 'stop', 'close']) {
+      for (const op of ['copyLog', 'report', 'tasks', 'fold', 'pause', 'stop', 'close']) {
         addEl('button', undefined, op);
       }
       doc.body.appendChild(dialog);
@@ -682,6 +682,10 @@ describe('m7 ui-feedback & inline validation', () => {
 
       task.start(cfg, ac.signal, [1, 1, 1], false, 0);
       expect(partial.innerHTML).toContain('is-running');
+      task.handle('pause');
+      expect(partial.innerHTML).toContain('已暂停派发');
+      task.handle('pause');
+      expect(partial.innerHTML).not.toContain('已暂停派发');
       expect(partial.innerHTML).toContain('总计 <b class="ce-partial-total">3</b> 段');
 
       task.record(1, 'extract', 1, 0, '第 1 组');

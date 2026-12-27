@@ -633,7 +633,9 @@ describe('M20 host vector recall orchestrator', () => {
     // 2. Post-commit error must NEVER throw and NEVER spam console!
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    await clearVectorCache(store);
+    await expect(clearVectorCache(store)).rejects.toThrow(/清理目标/);
+    expect(await store.count()).toBe(5);
+    await store.clear(); // reset this private, in-memory fixture for the next test case
     expect(await store.count()).toBe(0);
 
     const failResult = await schedulePostCommitVectorIndex({
@@ -800,7 +802,7 @@ describe('M20 host vector recall orchestrator', () => {
       startTick: tick(1, 9, 30),
       mode: 'new',
     });
-    await engine.reconcile('t');
+    await engine.reconcile('t', { allowModel: true });
     const c = engine.campaign()!;
     const st = host as unknown as StHost;
 
@@ -884,7 +886,7 @@ describe('M20 host vector recall orchestrator', () => {
       startTick: tick(1, 9, 30),
       mode: 'new',
     });
-    await engine.reconcile('t');
+    await engine.reconcile('t', { allowModel: true });
 
     const store = new VectorStore({ idbFactory: null });
     const indexedTexts: string[][] = [];

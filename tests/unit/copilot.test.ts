@@ -30,7 +30,7 @@ const gmTexts = (x: X) => x.host.chat.filter((m) => m.role === 'gm').map((m) => 
 async function stuckTurn() {
   const x = makeEngine();
   await x.engine.bind(withBox(), { startTick: tick(4, 19, 0), mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   x.host.addUser('I look.');
   x.model.draft('Mira picks up the Tin Box. [GIVE]');
   x.model.on('evaluate', (i) => String(i.candidate).includes('[GIVE]'), give(A, 'picks up the Tin Box'));
@@ -49,7 +49,7 @@ async function stuckTurn() {
 async function stuckMessage() {
   const x = makeEngine();
   await x.engine.bind(withBox(), { startTick: tick(4, 19, 0), mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   x.host.addUser('I look.');
   x.model.draft('Mira picks up the Tin Box. [GIVE]');
   x.model.on('evaluate', (i) => String(i.candidate).includes('[GIVE]'), give(A, 'picks up the Tin Box'));
@@ -63,7 +63,7 @@ async function stuckMessage() {
   c.manualRecords = [...(c.manualRecords || []), { afterMessageId: x.host.chat[2].mid, at: 1, record: {
     recordId: 'rec_rogue', kind: 'world_event', storyTime: { lo: t, hi: t, precision: 'minute' }, sourceRefs: [], factsSetOrUnset: [{ op: 'set', entity_id: 'box', predicate: 'holder', value: B, until: 'lasting' }],
     eventOccurrenceIds: [], visibility: { mode: 'public', knower_ids: [] }, summary: 'A misread record: the box filed with Bo', evidenceKind: 'direct' } }];
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   expect(c.recoveryState.status).toBe('conflict');
   expect(x.engine.stuck()).toMatchObject({ kind: 'conflict', index: 4 });
   return x;
@@ -174,7 +174,11 @@ describe('copilot: the engine stopped at a message', () => {
     x.host.addUser('I go on.');
     expect(await x.engine.runOperation('normal')).toBe(true);
     // taken out again, the engine stops where it did
+    const calls = x.model.calls.length;
     await x.engine.undoCorrection(x.engine.corrections()[0].id);
+    expect(x.model.calls).toHaveLength(calls);
+    expect(x.engine.status.errorKind).toBe('pending_backfill');
+    await x.engine.reconcile('manual_rebuild', {allowModel:true});
     expect(x.engine.campaign()!.recoveryState.status).toBe('conflict');
   });
 
@@ -230,7 +234,7 @@ describe('copilot: what a proposal may name', () => {
   it('CP11 what a HARD event that has not happened results in is never set by a correction', async () => {
     const y = makeEngine();
     await y.engine.bind(withBox(), { startTick: tick(0, 8, 0), mode: 'new' });
-    await y.engine.reconcile('t');
+    await y.engine.reconcile('t', { allowModel: true });
     const r = checkProposal(y.engine.current!.index, { diagnosis: '', corrections: [{ entity: 'conflict', predicate: 'active', value: true }], accept_as_is: false });
     expect(r.errors[0]).toMatch(/result of the HARD event/);
     expect(r.deltas).toEqual([]);
@@ -242,7 +246,7 @@ describe('a fact corrected by hand (the inspector), without a model', () => {
   it('CP12 not stuck: recorded after the last message, by name or id, and undone whole', async () => {
     const x = makeEngine();
     await x.engine.bind(withBox(), { startTick: tick(4, 19, 0), mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look.');
     x.model.draft('Mira picks up the Tin Box. [GIVE]');
     x.model.on('evaluate', (i) => String(i.candidate).includes('[GIVE]'), give(A, 'picks up the Tin Box'));
@@ -290,4 +294,66 @@ describe('a fact corrected by hand (the inspector), without a model', () => {
     expect(holder(x)).toBe(C);
     expect(calls(x)).toBe(0);
   });
+});
+
+describe('M31 · optional copilot does not ask again or approve changes for the player',()=>{
+  async function task(){
+    const x=await stuckMessage();let active=true;
+    Object.assign(x.model,{captureCopilotRead:()=>()=>{if(!active)throw Error('changed');}});
+    return {...x,stale:()=>{active=false;}};
+  }
+  it.each([fix('unknown'),fix(C),fix(A,{accept_as_is:true}),{...fix(A),diagnosis:'   '}])('stops on one invalid or unsuccessful proposal %#',async value=>{
+    const x=await task();
+    x.model.on('copilot',null,value,true);
+    await x.engine.copilotWish('Mira has the box');
+    expect(x.model.tasks('copilot')).toHaveLength(1);
+    expect(x.engine.copilot.phase).toBe('failed');
+    expect(x.engine.corrections()).toHaveLength(0);
+  });
+  it('does not use a result from a changed profile',async()=>{
+    const x=await task();
+    x.model.on('copilot',null,()=>{x.stale();return fix(A);},true);
+    await x.engine.copilotWish('Mira has the box');
+    expect(x.engine.copilot.phase).toBe('failed');
+  });
+  it.each(['revision','manual','branch','profile'] as const)('keeps newer %s while the proposal waits for approval',async variant=>{
+    const x=await task(),c=x.engine.campaign()!;
+    x.model.on('copilot',null,fix(A));
+    await x.engine.copilotWish('Mira has the box');
+    expect(x.engine.copilot.phase).toBe('pending');
+    if(variant==='revision')c.revision++;
+    if(variant==='branch')c.branchId+='-new';
+    if(variant==='manual')c.manualRecords=[...c.manualRecords!,{...c.manualRecords![0],at:789}];
+    if(variant==='profile')x.stale();
+    const before=JSON.stringify(c.manualRecords);
+    await x.engine.copilotDecide(true);
+    expect(x.engine.copilot.phase).toBe('failed');
+    expect(JSON.stringify(c.manualRecords)).toBe(before);
+    expect(x.model.tasks('copilot')).toHaveLength(1);
+  });
+  it.each(['not_sent','readback_mismatch'] as const)('does not announce an unverified approval (%s)',async fault=>{
+    const x=await task(),c=x.engine.campaign()!;
+    const before=JSON.stringify(c.manualRecords);
+    x.model.on('copilot',null,fix(A));
+    await x.engine.copilotWish('Mira has the box');
+    x.host.saveVerifiedFault=fault;
+    await x.engine.copilotDecide(true);
+    expect(x.engine.copilot.phase).toBe('failed');
+    if(fault==='not_sent')expect(JSON.stringify(c.manualRecords)).toBe(before);
+    else expect(c.recoveryState.status).toBe('unsaved');
+  });
+});
+
+it('M31 · a changed model profile invalidates a pending turn before publication', async()=>{
+  const x=await stuckTurn();let active=true;
+  Object.assign(x.model,{captureCopilotRead:()=>()=>{if(!active)throw Error('changed');}});
+  const before=gmTexts(x);
+  x.model.on('copilot',null,fix(C));
+  const run=x.engine.copilotWish('The box is with Cy.');
+  await until(()=>x.engine.copilot.phase==='pending');
+  active=false;
+  await x.engine.copilotDecide(true);await run;
+  expect(gmTexts(x)).toEqual(before);
+  expect(x.engine.corrections()).toHaveLength(0);
+  expect(x.model.tasks('copilot')).toHaveLength(1);
 });

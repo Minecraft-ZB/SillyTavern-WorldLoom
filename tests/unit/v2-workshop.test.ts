@@ -20,8 +20,9 @@ async function setup(){
   const {engine,host,model}=makeEngine();
   await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'new'});
   host.addUser('Check the pier.');
-  await engine.reconcile('test');
+  await engine.reconcile('test', { allowModel: true });
   const c=engine.campaign()!;
+  c.uiPreferences.spoilers=true; // Full editor and NPC asset cases require explicit access.
   c.sessionId='test';c.branchId='one';c.saveToken='sv';
   const chat=host.chat.map(m=>({get mes(){return m.text;},set mes(v:string){m.text=v;}}));
   const st=host as unknown as StHost;
@@ -36,6 +37,44 @@ async function setup(){
   return {st,c,engine,host,model,store,open,session:open(),...mod};
 }
 describe('checkpoint workshop',()=>{
+  it.each([[true,true,true],[false,true,false],[true,false,false]])('only adds workbench preamble in the confirmed area %s %s',async(spoilers,enabled,wanted)=>{
+    const {c,open}=await setup();
+    c.uiPreferences.spoilers=spoilers;
+    const context=(globalThis as any).SillyTavern.getContext();
+    const send=vi.fn().mockResolvedValue({choices:[{message:{content:'{"answer":"done","edits":[]}'}}]});
+    const cfg={taskPrefixWorkshop:enabled,taskPrePrompt:{enabled:true,scope:'all',text:'WORK_FIXTURE_RULE'}};
+    vi.stubGlobal('SillyTavern',{getContext:()=>({...context,mainApi:'openai',extensionSettings:{canonEngine:cfg},generateTaskSenders:{sendOpenAIRequest:send}})});
+    const session=open();
+    await session.ask('test',[],[],signal,quiet);
+    expect(JSON.stringify(send.mock.calls[0][1]).includes('WORK_FIXTURE_RULE')).toBe(wanted);
+  });
+  it.each(['read','model','busy','reroll','blind'])('stops between lookups on %s changes and never returns a stale proposal',async reason=>{
+    const {session,c,engine,host}=await setup();
+    const ctx=(globalThis as any).SillyTavern.getContext();
+    const send=vi.fn().mockImplementationOnce(async()=>{
+      if(reason==='read')session.choice.mode='read';
+      if(reason==='model')session.choice.model='flash';
+      if(reason==='busy')vi.spyOn(engine,'isBusy').mockReturnValue(true);
+      if(reason==='reroll')host.chat[0].text+='changed';
+      if(reason==='blind')c.uiPreferences.spoilers=false;
+      return {choices:[{message:{content:JSON.stringify({read:[{id:'settings'}]})}}]};
+    }).mockResolvedValue({choices:[{message:{content:JSON.stringify({answer:'test',edits:[edit]})}}]});
+    vi.stubGlobal('SillyTavern',{getContext:()=>({...ctx,mainApi:'openai',generateTaskSenders:{sendOpenAIRequest:send}})});
+    await expect(session.ask('test',[],[],signal,quiet)).rejects.toThrow();
+    expect(send).toHaveBeenCalledOnce();
+  });
+  it('keeps a read-only request read-only even if the UI is changed before the reply',async()=>{
+    const {session}=await setup();
+    session.choice.mode='read';
+    const ctx=(globalThis as any).SillyTavern.getContext();
+    const send=vi.fn(async()=>{
+      session.choice.mode='tools';
+      return {choices:[{message:{content:JSON.stringify({answer:'test',edits:[edit]})}}]};
+    });
+    vi.stubGlobal('SillyTavern',{getContext:()=>({...ctx,mainApi:'openai',generateTaskSenders:{sendOpenAIRequest:send}})});
+    await expect(session.ask('test',['settings'],[],signal,quiet)).rejects.toThrow();
+    expect(send).toHaveBeenCalledOnce();
+  });
   it('rejects existing workshop proposals after changes to bridge settings or selected variables',async()=>{
     const {st,open,session}=await setup();
     const state={stamp:'one',money:true,items:false,context:'',rows:[],floor:0,swipe:0};

@@ -59,12 +59,22 @@ const harnessBuild = await build({
         MOTHER_PACK_DB_NAME,
         saveMotherPack,
       } from './src/hosts/sillytavern/mother-pack-store';
+      import { setUserFileTransportForTests } from './src/hosts/sillytavern/user-file-store';
       import {
         mountWorkspaceNav,
         registerWorkspaceNav,
       } from './src/hosts/sillytavern/workspace-nav';
 
       setLang('zh');
+
+      // Exercise the same account file round trip as Luker. This offline server
+      // only serves static assets and has no real user files.
+      const userFiles = new Map();
+      setUserFileTransportForTests({
+        async readText(name) { return userFiles.get(name) ?? null; },
+        async writeText(name, text) { userFiles.set(name, text); },
+        async deleteFile(name) { userFiles.delete(name); },
+      });
 
       const DAY = 1440;
       const tickOf = (day, hour = 9, minute = 0) => day * DAY + hour * 60 + minute;
@@ -254,6 +264,7 @@ const harnessBuild = await build({
       }
 
       async function wipeMotherDb() {
+        userFiles.clear();
         await new Promise((res) => {
           try {
             const req = indexedDB.deleteDatabase(MOTHER_PACK_DB_NAME);

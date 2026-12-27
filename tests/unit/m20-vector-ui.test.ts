@@ -595,6 +595,8 @@ function buildBoundFixture(opts?: { bound?: boolean }) {
 
   const host = {
     chatId: () => 'chat-vr-ui-1',
+    localMemoryScope: () => campaign ? 'ui-test-owner-1' : '',
+    isWriter: () => !!campaign,
     getCampaign: () => campaign,
   } as unknown as StHost;
 

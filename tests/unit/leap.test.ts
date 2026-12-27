@@ -14,7 +14,7 @@ const ALL = ['medic-ambush', 'council-broadcast', 'conflict-begins', 'harbor-fes
 async function setup() {
   const x = makeEngine();
   await x.engine.bind(demo, { startTick: tick(0, 8, 0), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 
@@ -102,7 +102,7 @@ describe('time leap', () => {
     x.model.draft('Days pass. [LP8]');
     expect(await x.engine.runOperation('normal')).toBe(true);
     x.host.remove(x.host.chat.length - 1);
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     const s = x.engine.current!.replay.state;
     for (const id of ALL) expect(s.dispositions.has(id), id).toBe(false);
     expect(s.clock.lo).toBe(tick(0, 8, 0));
@@ -115,7 +115,7 @@ describe('time leap', () => {
     expect(await x.engine.runOperation('normal')).toBe(true);
     x.host.edit(x.host.chat.indexOf(u), '{{time_leap:D5 08:00}}\nI wait patiently.');
     x.engine.sourceChanged('edit');
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     expect(x.model.tasks('leap')).toHaveLength(2);
     const s = x.engine.current!.replay.state;
     expect(x.engine.campaign()!.recoveryState.status).toBe('ok');

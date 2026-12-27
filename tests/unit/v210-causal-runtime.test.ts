@@ -31,7 +31,7 @@ const impactSchema = JSON.parse(readFileSync(join(ROOT, 'schemas', 'runtime', 'i
 async function setup(start = tick(1, 9, 30), raw = demo) {
   const x = makeEngine();
   await x.engine.bind(raw, { startTick: start, mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 

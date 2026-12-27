@@ -1372,9 +1372,13 @@ describe('M8 Fix #6: chat-switch cleanup of #ce-checkup / #ce-lore-manager and c
 
     // Switch back to chat-A -> clicking sync succeeds cleanly
     currentChat = 'chat-A';
+    camp.worldProfileId='world-b';
+    syncBtn.click();
+    expect(onSyncPack).not.toHaveBeenCalled();
+    delete camp.worldProfileId;
     syncBtn.click();
     expect(onSyncPack).toHaveBeenCalledTimes(1);
-    expect(onSyncPack).toHaveBeenCalledWith(demoPackText);
+    expect(onSyncPack).toHaveBeenCalledWith(demoPackText, {profileId:'default',baseline:undefined});
     expect(body.querySelector('#ce-checkup')).toBeNull();
 
     // Reset memoryBinding() so subsequent tests do not inherit stale server sync state
@@ -1684,7 +1688,7 @@ describe('M8 Round 2: atlas-background host_unsupported, atlas_downgrade force f
     let resolveIdentity!: () => void;
     const setPlayerIdentity = vi.fn(() => new Promise<void>((res) => { resolveIdentity = res; }));
     const setLocalLoreDisables = vi.fn(async () => ({ added: 1, removed: 0, total: 1 }));
-    const camp: any = { enabled: true, packHash: 'h1', worldSettings: { overrides: [] } };
+    const camp: any = { enabled: true, uiPreferences: { spoilers: true }, packHash: 'h1', worldSettings: { overrides: [] } };
     const host: any = {
       chatId: () => currentChat,
       isGroup: () => false,

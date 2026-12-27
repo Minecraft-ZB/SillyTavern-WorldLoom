@@ -17,7 +17,7 @@ async function setup(horae: { date: string; time: string } | null) {
     waitForIdle: async () => true, reanalyze: async () => undefined,
   } as any;
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), originDate: ORIGIN, mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 const clock = (x: ReturnType<typeof makeEngine>) => x.engine.current!.replay.state.clock.lo;

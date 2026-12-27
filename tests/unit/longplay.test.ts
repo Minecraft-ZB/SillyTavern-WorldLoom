@@ -95,6 +95,13 @@ describe('long games: history and contacts', () => {
     expect(renewal).toHaveLength(1);
     expect(renewal[0].id).not.toBe(firstId);
   });
+  it.each(['昨天的交接单已经补签过了','没有遗失交接单，不用补签','是否需要补签昨天的交接单？'])('does not renew a closed job from a recap: %s',title=>{
+    const first=rec(1,{contact:{...delivered.contact!,job:'补签昨天的值班交接单',expires:now}});
+    const done=rec(2,{engagement:{scopeKind:'contact',scopeRef:'r1',scopeLabel:'dock',quote:'已签',stance:'done',source:'player_message'}});
+    const idx=world(first,done,event(3,[A],{title,account:title}));
+    const again={...job,contact:'请补签昨天的值班交接单',basis_refs:['o3']};
+    expect(checkOpportunities({assessments:[],opportunities:[again]},idx,prof,[],now+1440,true).valid).toHaveLength(0);
+  });
   it('gives an accepted follow-up priority over an optional errand', () => {
     const idx = world(rec(1,{ engagement:{scopeKind:'storyline',scopeRef:'aid',scopeLabel:'aid',
       quote:'我去送药',stance:'accepted',source:'player_message'} }));
@@ -142,6 +149,23 @@ describe('long games: time and aliases', () => {
     expect(gear('白色外套（脱下后盖在毛毯上），脱靴侧卧在床上')[0]).toMatchObject({value:'白色外套（已脱下）'});
     expect(gear('黑色制服，来到走廊')[0]).toMatchObject({value:'黑色制服'});
     expect(gear('')[0]).toMatchObject({op:'unset'});
+  });
+  it('does not revive an old outfit when a different outfit expires',()=>{
+    const st=world(fact(1,'outfit','蓝色长裙'),fact(3,'outfit','白色制服',20)).state;
+    expect(factAt(st,A,'outfit',{tick:2}).value).toBe('蓝色长裙');
+    expect(factAt(st,A,'outfit',{tick:5}).value).toBe('白色制服');
+    expect(factAt(st,A,'outfit',{tick:23}).known).toBe(false);
+  });
+  it('respects a second shift at exactly the same station',()=>{
+    const first=duty(1,'set','东门值班',A,{starts:10,ends:100});
+    const second=duty(2,'set','东门值班',A,{starts:100,ends:190});
+    const raw=world(first,second);
+    const idx=projectCanonicalEntities(raw);
+    expect(raw.state.schedules[0].status).toBe('ended'); // old persisted prefix hash
+    expect(idx.state.schedules[0].status).toBe('active');
+    expect(resolveSchedulesAt(idx.state,60).active.map(d=>d.recordId)).toEqual(['r1']);
+    expect(resolveSchedulesAt(idx.state,101).active.map(d=>d.recordId)).toEqual(['r2']);
+    expect(resolveSchedulesAt(projectCanonicalEntities(world(first,second,duty(52,'end','东门值班',A,{scheduleId:'r1:sch:0'}))).state,101).active.map(d=>d.recordId)).toEqual(['r2']);
   });
   it('expires contradictory clothing while retaining history', () => {
     const st = world(fact(1, 'outfit', '外套和长裤'), fact(2, 'condition', '衣物已全部脱下', 10)).state;

@@ -690,7 +690,7 @@ describe('M19 Wave 2: CanonEngine worldProfileId, worldBaseline, diffPack deltas
     await engine.setWorldProfile('default');
     expect('worldProfileId' in engine.campaign()!).toBe(false);
 
-    await engine.setWorldProfile(SYNTH_SK);
+    await expect(engine.setWorldProfile(SYNTH_SK)).rejects.toThrow(/编号无效/);
     expect('worldProfileId' in engine.campaign()!).toBe(false);
 
     // setWorldBaseline sets and clears cleanly
@@ -840,9 +840,14 @@ describe('M19 Wave 2: CanonEngine worldProfileId, worldBaseline, diffPack deltas
     });
     expect(diffV3.relationDelta).toEqual({ before: 2, after: 0 });
 
+    await expect(engine.applyPackUpdate(packV3, { worldProfileId: 'wp_beta0000002' })).rejects.toThrow(/世界观/);
+    expect(engine.campaign()!.worldProfileId).toBe('wp_alpha000001');
+    expect(engine.campaign()!.worldBaseline?.entries).toHaveLength(4);
+    expect(engine.campaign()!.packVersion).toBe('1.1.0');
+    await engine.setWorldProfile('wp_beta0000002');
     await engine.applyPackUpdate(packV3, { worldProfileId: 'wp_beta0000002' });
     expect(engine.campaign()!.worldProfileId).toBe('wp_beta0000002');
-    // Omitted worldBaseline in opts preserves existing baseline
-    expect(engine.campaign()!.worldBaseline?.entries).toHaveLength(4);
+    expect(engine.campaign()!.worldBaseline).toBeUndefined();
+    expect(engine.campaign()!.inactiveWorldBaselines?.wp_alpha000001?.entries).toHaveLength(4);
   });
 });

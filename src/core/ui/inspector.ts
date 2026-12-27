@@ -59,10 +59,13 @@ export function createInspector(d: InspectorDeps) {
   let tab = 'overview';
   let lastHtml = '';
   let lastTab = '';
+  let lastView = '';
   let pending = false;
   const filters = new Map<string, string>();
   const scrolls = new Map<string, number>();
   const opened = new Set<string>();
+  // A topic reference can itself be a future event title. Keep it outside the searchable DOM.
+  const privateTopics = new Map<string, { ref: string; topic: string; label: string }>();
   // 战斗: the people ticked for a fight the player starts (kept while the page is rebuilt)
   const cbPicked = new Set<string>();
   // 当前事实: the fact being corrected by hand (entity id|predicate)
@@ -269,16 +272,19 @@ export function createInspector(d: InspectorDeps) {
       if (r === 'strong_dismissal' || r === 'repeat_rejection' || r === 'ooc_suppress' || r === 'ui_strong' || r === 'manual_strong') return r;
       return stance === 'ooc_suppress' ? 'ooc_suppress' : 'ui_strong';
     };
-    const safeTopicLabel = (tb: Ni['topicBlocks'][number]) => (
-      spoilers || (!tb.topicKey.startsWith('event:') && !tb.topicKey.startsWith('arc:') && tb.scopeKind !== 'event' && tb.scopeKind !== 'arc')
-        ? tb.topicLabel
-        : '•••'
-    );
+    privateTopics.clear();
+    const maskTopic = (row: { topicKey: string; scopeKind: string; scopeRef: string }, label: string) => {
+      if (spoilers || (!/^(event|arc):/.test(row.topicKey) && !['event','arc'].includes(row.scopeKind))) return null;
+      const key = 'hidden-' + privateTopics.size;
+      privateTopics.set(key, { topic: row.topicKey, ref: row.scopeRef, label });
+      return key;
+    };
     const dLine = (x: Ni['decisions'][number]) => `<div class="ci-meta">${esc(t(`niStance_${x.stance}`))} · ${esc(x.time)}${x.until ? ` · ${esc(t('niUntil').replace('{t}', x.until))}` : ''}</div>${x.quote ? `<div class="ci-quote">“${esc(x.quote)}”</div>` : ''}`;
 
     // Section 1: Topic-level BINDING blocks (pinned at top when non-empty)
     const blockedCards = topicBlocks.map((tb) => {
-      const label = safeTopicLabel(tb);
+      const masked = maskTopic(tb, tb.topicLabel);
+      const label = masked ? '•••' : tb.topicLabel;
       const rKey = reasonKeyOf(tb.bindingReason, tb.stance);
       const reasonTag = `<span class="ci-chip ci-bad ci-tag ci-tag-binding" data-reason="${esc(rKey)}">${esc(t(`niReason_${rKey}`))}</span>`;
       const countChip = tb.rejectionCount >= 2 ? chip(t('niRejectCount').replace('{n}', String(tb.rejectionCount)), 'warn') : '';
@@ -295,16 +301,16 @@ export function createInspector(d: InspectorDeps) {
       const timeLine = `<div class="ci-meta">${esc(t(`niStance_${tb.stance}`))} · ${esc(tb.time)}${tb.untilLabel ? ` · ${esc(t('niUntil').replace('{t}', tb.untilLabel))}` : ''}</div>`;
       const quoteHtml = tb.quote ? `<div class="ci-quote">“${esc(tb.quote)}”</div>` : '';
       const canDowngrade = tb.stance !== 'ooc_suppress' && ['declined', 'deferred', 'refused'].includes(tb.stance);
-      const actionsHtml = `<div class="ci-binding-actions">${btn(t('niUnblockTopic'), `data-act="ni-reopen-topic" data-topic="${esc(tb.topicKey)}" data-kind="${esc(tb.scopeKind)}" data-ref="${esc(tb.scopeRef)}" data-label="${esc(label)}"`, 'primary')}${canDowngrade ? btn(t('niDowngradeWish'), `data-act="ni-weak" data-kind="${esc(tb.scopeKind)}" data-ref="${esc(tb.scopeRef)}" title="${esc(t('niWeakTip'))}"`) : ''}</div>`;
+      const actionsHtml = `<div class="ci-binding-actions">${btn(t('niUnblockTopic'), `data-act="ni-reopen-topic" data-topic="${esc(masked ?? tb.topicKey)}" data-kind="${esc(tb.scopeKind)}" data-ref="${esc(masked ?? tb.scopeRef)}"${masked ? ' data-masked-topic="1"' : ''} data-label="${esc(label)}"`, 'primary')}${canDowngrade ? btn(t('niDowngradeWish'), `data-act="ni-weak" data-kind="${esc(tb.scopeKind)}" data-ref="${esc(masked ?? tb.scopeRef)}"${masked ? ' data-masked-topic="1"' : ''} title="${esc(t('niWeakTip'))}"`) : ''}</div>`;
       const topicHistory = ni.decisions.filter((y) => y.topicKey === tb.topicKey && y.recordId !== tb.recordId).slice().reverse();
-      const histFold = topicHistory.length ? fold(`tb-old-${tb.topicKey}`, t('niOlderDecisions').replace('{n}', String(topicHistory.length)), topicHistory.map(dLine).join('<hr class="ci-hr">')) : '';
+      const histFold = topicHistory.length ? fold(`tb-old-${masked ?? tb.topicKey}`, t('niOlderDecisions').replace('{n}', String(topicHistory.length)), topicHistory.map(dLine).join('<hr class="ci-hr">')) : '';
       return item(
-        `tb-${tb.topicKey}`,
+        `tb-${masked ?? tb.topicKey}`,
         `<span class="ci-title">${esc(label)}</span>${reasonTag}${countChip}`,
         metaHtml + timeLine + quoteHtml,
         actionsHtml + histFold,
         'ci-item-binding',
-        `data-topic-key="${esc(tb.topicKey)}"`,
+        `data-topic-key="${esc(masked ?? tb.topicKey)}"`,
       );
     });
 
@@ -319,26 +325,28 @@ export function createInspector(d: InspectorDeps) {
       if (blockedTopicKeys.has(x.topicKey)) continue;
       const older = ds.filter((y) => y !== x);
       const neg = negative.has(x.stance);
+      const masked = maskTopic(x, x.label);
+      const label = masked ? '未公开话题' : x.label;
       const acts = x.active && neg
-        ? `${x.stance === 'ooc_suppress' ? '' : btn(t(x.strong ? 'niWeak' : 'niStrong'), `data-act="${x.strong ? 'ni-weak' : 'ni-strong'}" data-kind="${esc(x.scopeKind)}" data-ref="${esc(x.scopeRef)}" title="${esc(t(x.strong ? 'niWeakTip' : 'niStrongTip'))}"`)}${btn(t('niReopen'), `data-act="ni-reopen" data-kind="${esc(x.scopeKind)}" data-ref="${esc(x.scopeRef)}" data-label="${esc(x.label)}"`)}`
+        ? `${x.stance === 'ooc_suppress' ? '' : btn(t(x.strong ? 'niWeak' : 'niStrong'), `data-act="${x.strong ? 'ni-weak' : 'ni-strong'}" data-kind="${esc(x.scopeKind)}" data-ref="${esc(masked ?? x.scopeRef)}"${masked ? ' data-masked-topic="1"' : ''} title="${esc(t(x.strong ? 'niWeakTip' : 'niStrongTip'))}"`)}${btn(t('niReopen'), `data-act="ni-reopen" data-kind="${esc(x.scopeKind)}" data-ref="${esc(masked ?? x.scopeRef)}"${masked ? ' data-masked-topic="1"' : ''} data-label="${esc(label)}"`)}`
         : '';
       if (x.active && x.stance === 'deferred') {
         const untilChip = x.until ? chip(t('niUntil').replace('{t}', x.until), 'accent') : '';
         const card = item(
-          `d-${x.scope}`,
-          `<span class="ci-title">${esc(x.label)}</span>${chip(t('niStance_deferred'), 'warn')}${untilChip}${chip(t('niWish'), 'warn')}<span class="ci-sp"></span><span class="ci-actions">${acts}</span>`,
+          `d-${masked ?? x.scope}`,
+          `<span class="ci-title">${esc(label)}</span>${chip(t('niStance_deferred'), 'warn')}${untilChip}${chip(t('niWish'), 'warn')}<span class="ci-sp"></span><span class="ci-actions">${acts}</span>`,
           dLine(x),
-          older.length ? fold(`d-old-${x.scope}`, t('niOlderDecisions').replace('{n}', String(older.length)), older.map(dLine).join('<hr class="ci-hr">')) : '',
+          older.length ? fold(`d-old-${masked ?? x.scope}`, t('niOlderDecisions').replace('{n}', String(older.length)), older.map(dLine).join('<hr class="ci-hr">')) : '',
         );
         deferred.push(card);
         continue;
       }
       const force = x.active && neg ? chip(t(x.binding ? (x.stance === 'ooc_suppress' ? 'niBindingOoc' : 'niBinding') : 'niWish'), x.binding ? 'bad' : 'warn') : (!x.active ? chip(t('ciPast'), 'muted') : '');
       const card = item(
-        `d-${x.scope}`,
-        `<span class="ci-title">${esc(x.label)}</span>${chip(t(`niStance_${x.stance}`), neg ? 'bad' : 'ok')}${force}<span class="ci-sp"></span><span class="ci-actions">${acts}</span>`,
+        `d-${masked ?? x.scope}`,
+        `<span class="ci-title">${esc(label)}</span>${chip(t(`niStance_${x.stance}`), neg ? 'bad' : 'ok')}${force}<span class="ci-sp"></span><span class="ci-actions">${acts}</span>`,
         dLine(x),
-        older.length ? fold(`d-old-${x.scope}`, t('niOlderDecisions').replace('{n}', String(older.length)), older.map(dLine).join('<hr class="ci-hr">')) : '',
+        older.length ? fold(`d-old-${masked ?? x.scope}`, t('niOlderDecisions').replace('{n}', String(older.length)), older.map(dLine).join('<hr class="ci-hr">')) : '',
       );
       (x.active ? activeOther : pastOther).push(card);
     }
@@ -379,7 +387,9 @@ export function createInspector(d: InspectorDeps) {
     if (w.checked) {
       if (!w.loreHook && w.overrides.some((o) => o.kind === 'lore')) html += `<div class="ci-banner ci-warn">${esc(t('wsNoHook'))}</div>`;
       if (w.unchecked.length) {
-        html += sec('unchecked', t('wsUnchecked').replace('{n}', String(w.unchecked.length)), `<div class="ci-banner ci-warn">${esc(w.unchecked[0].why)}</div>` + w.unchecked.map((r, i) => item(`wu-${i}`, `<span class="ci-title">${esc(r.title)}</span>${chip(t(`wsKind_${r.kind}`))}`)).join(''));
+        html += sec('unchecked', t('wsUnchecked').replace('{n}', String(w.unchecked.length)), w.unchecked.map((r, i) =>
+          item(`wu-${i}`, `<span class="ci-title">${esc(r.title)}</span>${chip(t(`wsKind_${r.kind}`))}`,
+            `<div class="ci-banner ci-warn">${esc(r.why)}</div>`)).join(''));
         secs.push({ id: 'unchecked', label: t('ciWsUnchecked') });
       }
       const hidden = w.overrides.filter((o) => o.future && !spoilers).length;
@@ -429,7 +439,7 @@ export function createInspector(d: InspectorDeps) {
     };
     const cards = [...by].sort((a, b) => a[0].localeCompare(b[0])).map(([e, fs]) => item(`f-${e}`, `<span class="ci-title">${esc(e)}</span>${chip(String(fs.length), 'muted')}`,
       `<table class="ci-kv">${fs.map(row).join('')}</table>${add(fs[0].entityId, fs)}`));
-    const fixes = E().corrections();
+    const fixes = camp()?.uiPreferences?.spoilers ? E().corrections():[];
     const done = fixes.length ? `<div class="ci-banner"><b>${esc(t('cpDone'))}</b>${fixes.map((f) => `<div class="ci-fact-fix"><span>${esc(f.statement || f.changes.join('; '))}</span>${btn(t('cpUndo'), `data-act="fact-undo" data-id="${esc(f.id)}"`)}</div>`).join('')}</div>` : '';
     return { html: `<div class="ci-meta ci-fact-hint">${esc(t('factHint'))}</div>${done}${cards.join('') || empty()}`, secs: [] };
   }
@@ -446,7 +456,7 @@ export function createInspector(d: InspectorDeps) {
   function anchors(v: NonNullable<View>, spoilers: boolean): Page {
     const tone = (s: string) => (s === 'occurred' ? 'ok' : s === 'pending' ? 'muted' : s === 'due' ? 'accent' : 'warn');
     if (!spoilers) {
-      return { html: v.anchors.map((a) => item(`an-${a.id}`, `<span class="ci-title">${esc('•••')}</span>${chip(a.status, tone(a.status))}<span class="ci-meta">${esc(a.when)}</span>`, esc(a.required))).join('') || empty(), secs: [] };
+      return { html: v.anchors.map((a,i) => item(`an-${i}`, `<span class="ci-title">${esc('•••')}</span>${chip(a.status, tone(a.status))}<span class="ci-meta">${esc(a.when)}</span>`, esc(a.required))).join('') || empty(), secs: [] };
     }
     const anchorTier = (a: (typeof v.anchors)[number]): { tier: string; label: string } | null => {
       if (!('erosionTier' in a) || !a.erosionTier) return null;
@@ -522,6 +532,8 @@ export function createInspector(d: InspectorDeps) {
 
   function page(v: NonNullable<View>, spoilers: boolean): Page {
     const ni = v.integration;
+    if(!spoilers&&['debug','world','identity','ties','contacts','names'].includes(tab))
+      return {html:'<div class="ci-empty">这里包含未公开资料。请先开启剧透，再查看原始详情。</div>',secs:[]};
     const needNi = ['identity', 'ties', 'contacts', 'decisions', 'world'];
     if (needNi.includes(tab) && !ni) return { html: `<div class="ci-empty">${esc(t('niOff'))}</div>`, secs: [] };
     switch (tab) {
@@ -576,9 +588,17 @@ export function createInspector(d: InspectorDeps) {
   function render(force = false) {
     const c = camp();
     const s = d.settings();
+    const view = JSON.stringify([c?.sessionId,c?.branchId,c?.packHash,c?.worldProfileId,!!c?.uiPreferences?.spoilers]);
+    if (lastView !== view) {
+      lastView = view;
+      // The live checkbox may already be toggled. Recreate the search input as well as its backing filter.
+      force = true;
+      lastTab = lastHtml = '';
+      filters.clear(); scrolls.clear(); opened.clear(); privateTopics.clear();
+      factEdit = null; cbFocus = ''; cbPicked.clear(); showBig(null);
+    }
     const open = !!(c?.uiPreferences.inspectorOpen ?? s.inspectorOpen) && !!c;
     if (!open) { if (el) { demoteTopLayer(el); el.remove(); } el = null; lastHtml = ''; showBig(null); return; }
-    // never rebuild under the user's hands: an edit in progress keeps the page until it loses focus
     if (el && editing() && !force) { pending = true; return; }
     pending = false;
     if (!el) mount();
@@ -587,7 +607,7 @@ export function createInspector(d: InspectorDeps) {
     const ni = v?.integration || null;
     let n = nav(v, ni);
     if (!n.ids.includes(tab)) { tab = 'overview'; n = nav(v, ni); }
-    const pg = v ? page(v, spoilers) : { html: `<div class="ci-empty">${esc(E().status.message || t('phase_reconciling'))}</div>`, secs: [] };
+    const pg = v ? page(v, spoilers) : { html: `<div class="ci-empty">${esc((spoilers&&E().status.message) || t('phase_reconciling'))}</div>`, secs: [] };
     const head = `<div class="ci-headbar"><div class="ci-heading"><b>${esc(t('inspect'))}</b>${v ? `<span class="ci-clock">⏱ ${esc(v.time)}</span>` : ''}</div>
       <div class="ci-ws-slot"${headerAddon ? '' : ' hidden'}></div>
       ${v ? `<button class="menu_button ci-btn ci-nsfw${E().nsfwMode() ? ' ci-nsfw-on' : ''}" data-act="nsfw" title="${esc(t('nsfwTip'))}">${esc(t(E().nsfwMode() ? 'nsfwOn' : 'nsfwOff'))}</button>` : ''}
@@ -733,6 +753,9 @@ export function createInspector(d: InspectorDeps) {
         if (!inSetting) el.querySelector('.ci-cbgraph-wrap')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
         return;
       }
+      const maskedTopic = b.dataset.maskedTopic ? privateTopics.get(b.dataset.ref || '') : undefined;
+      if (b.dataset.maskedTopic && !maskedTopic) return;
+      const topicRef = maskedTopic?.ref ?? b.dataset.ref ?? '';
       if (b.tagName === 'BUTTON') (b as HTMLButtonElement).disabled = true;
       if (act === 'nsfw') { run(E0.setNsfwMode(!E0.nsfwMode()).then(() => d.refreshUi())); return; }
       if (act === 'ni-prefer') run(E0.togglePreferred(b.dataset.scope || ''));
@@ -742,7 +765,9 @@ export function createInspector(d: InspectorDeps) {
         if (act === 'ws-recheck') b.textContent = t('wsBusy');
         const box = (sel: string) => (el!.querySelector(sel) as HTMLTextAreaElement | null)?.value ?? '';
         const id = b.dataset.id || '';
-        run(act === 'ws-recheck' ? E0.recheckWorld().then(() => d.toast('info', t('wsDone')))
+        run(act === 'ws-recheck' ? E0.recheckWorld().then(() => {
+          if (!E0.worldView()?.unchecked.length) d.toast('info', t('wsDone'));
+        })
           : act === 'ws-manual' ? E0.setWorldManual(box('.canon-ws-manual').split(/\r?\n/))
           : act === 'ws-save' ? E0.editWorld(id, box(`.canon-ws-edit[data-id="${CSS.escape(id)}"]`))
           : E0.editWorld(id, null));
@@ -789,19 +814,19 @@ export function createInspector(d: InspectorDeps) {
       else if (act === 'ni-update') { b.textContent = t('niBusy'); run(E0.updateIdentity()); }
       else if (act === 'ni-keep') run(E0.keepIdentity());
       else if (act === 'ni-strong' || act === 'ni-weak') {
-        run(E0.setDecisionStrong(b.dataset.kind as any, b.dataset.ref || '', act === 'ni-strong').then(() => {
+        run(E0.setDecisionStrong(b.dataset.kind as any, topicRef, act === 'ni-strong').then(() => {
           if (act === 'ni-weak') d.toast('info', t('niTopicDowngradedToast'));
           d.refreshUi();
         }));
       } else if (act === 'ni-reopen-topic') {
-        const topicKey = b.dataset.topic || '';
-        const label = b.dataset.label || '';
+        const topicKey = maskedTopic?.topic ?? b.dataset.topic ?? '';
+        const label = maskedTopic?.label ?? b.dataset.label ?? '';
         const p = topicKey && typeof E0.reopenTopic === 'function'
           ? E0.reopenTopic(topicKey, label)
-          : E0.reopenScope((b.dataset.kind || 'storyline') as any, b.dataset.ref || '', label);
+          : E0.reopenScope((b.dataset.kind || 'storyline') as any, topicRef, label);
         run(p.then(() => { d.toast('info', t('niTopicUnblockedToast')); d.refreshUi(); }));
       } else if (act === 'ni-reopen') {
-        run(E0.reopenScope(b.dataset.kind as any, b.dataset.ref || '', b.dataset.label || '').then(() => {
+        run(E0.reopenScope(b.dataset.kind as any, topicRef, maskedTopic?.label ?? b.dataset.label ?? '').then(() => {
           d.toast('info', t('niTopicUnblockedToast'));
           d.refreshUi();
         }));
@@ -818,20 +843,13 @@ export function createInspector(d: InspectorDeps) {
         return;
       }
       if (tg.classList.contains('cb-pick') && tg.dataset.entity) { if (tg.checked) cbPicked.add(tg.dataset.entity); else cbPicked.delete(tg.dataset.entity); return; }
-      if (tg.dataset.act === 'spoilers' && c) { c.uiPreferences.spoilers = tg.checked; render(true); }
-      if (tg.dataset.act === 'ho-dangers' || tg.dataset.act === 'ho-level') {
-        const st = d.settings() as any;
-        if (tg.dataset.act === 'ho-dangers') { st.dangers = tg.checked; E().settings.dangers = tg.checked; }
-        else { st.dangerLevel = (tg as unknown as HTMLSelectElement).value; E().settings.dangerLevel = st.dangerLevel; }
-        d.saveSettings();
-        render(true);
+      if (tg.dataset.act === 'spoilers' && c) {
+        tg.disabled=true;
+        run(E().setSpoilers(tg.checked),()=>d.refreshUi());
       }
-      if (tg.dataset.act === 'ni-jobs') {
-        (d.settings() as any).quietDayJobs = tg.checked;
-        E().settings.quietDayJobs = tg.checked;
-        d.saveSettings();
-        d.refreshUi();
-        render(true);
+      if (c && ['ho-dangers','ho-level','ni-jobs'].includes(tg.dataset.act||'')) {
+        const key=tg.dataset.act==='ho-level'?'dangerLevel':tg.dataset.act==='ni-jobs'?'quietDayJobs':'dangers';
+        run(E().updateLocalSetting(key,key==='dangerLevel'?tg.value:String(tg.checked)),()=>d.refreshUi());
       }
     });
   }

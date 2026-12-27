@@ -199,7 +199,7 @@ describe('M18 Wave 2 — Settings, Workshop Validation & Core Exports', () => {
 
     const { engine, host } = makeEngine();
     await engine.bind(demoText, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     const draft = library(engine, host.readTranscript());
     const settingsSheet = draft.sheets.get('settings')!;
     expect(settingsSheet.values.livingWorldMode).toBe('auto');
@@ -210,7 +210,8 @@ describe('M18 Wave 2 — Settings, Workshop Validation & Core Exports', () => {
       [{ id: 'settings', field: 'livingWorldMode', before: 'auto', after: 'manual' }],
       (e, t) => sha256(`${e.role}\u0000${t}`),
     );
-    expect(draft.data.workshopSettings?.livingWorldMode).toBe('manual');
+    expect(draft.data.livingWorldMode).toBe('manual');
+    expect(draft.data.workshopSettings?.livingWorldMode).toBeUndefined();
 
     // Invalid choice rejected
     const draft2 = library(engine, host.readTranscript());
@@ -229,7 +230,7 @@ describe('M18 Wave 2 — Cadence, Modes & NSFW Global Silence', () => {
     const { text } = makeRichPack({ calm: true });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.on('living_world', null, () => sampleTickOutput());
 
     // Turn 1: Day 1 08:00 -> 08:15 (minute-scale, 0 living_world calls!)
@@ -288,7 +289,7 @@ describe('M18 Wave 2 — Cadence, Modes & NSFW Global Silence', () => {
     const { text } = makeRichPack({ calm: true });
     const { engine, host, model } = makeEngine({ livingWorldMode: 'manual' });
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.on('living_world', null, () => sampleTickOutput({ scheduled: D(2, 14, 0) }));
 
     // Advance past midnight in manual mode -> 0 auto calls
@@ -343,7 +344,7 @@ describe('M18 Wave 2 — Cadence, Modes & NSFW Global Silence', () => {
     });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.on('living_world', null, () => sampleTickOutput({ scheduled: D(1, 14, 0) }));
 
     // Seed 1 visible pulse via manual evolve BEFORE turning on nsfwMode
@@ -387,7 +388,7 @@ describe('M18 Wave 2 — USER REFINEMENT #2 Atomic Commit, Reload, Swipe, Edit, 
     // Insert a system message at index 0 to prove system-message immunity of basisHashForAnchor!
     host.chat.unshift({ role: 'system', text: 'System preamble', mid: 'sys-0', vid: 'v0' });
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.on('living_world', null, () => sampleTickOutput({ pulseId: 'pulse_reload_1' }));
 
     // Turn 1 advances clock to Day 2 09:00
@@ -429,7 +430,7 @@ describe('M18 Wave 2 — USER REFINEMENT #2 Atomic Commit, Reload, Swipe, Edit, 
     // 3) In-place edit of anchor userMsg2 -> invalidates batch!
     const userIdx = host.chat.findIndex((m) => m.mid === userMsg2.mid);
     host.edit(userIdx, 'Actually I stayed indoors reading.');
-    await reloaded.reconcile('edited');
+    await reloaded.reconcile('edited', { allowModel: true });
     expect(reloaded.livingWorldView(false)!.pulses).toEqual([]);
 
     // 4) Message delete rollback: re-evolve anchored to latest applied message, then delete it -> rolled back!
@@ -445,7 +446,7 @@ describe('M18 Wave 2 — USER REFINEMENT #2 Atomic Commit, Reload, Swipe, Edit, 
     const { text } = makeRichPack({ calm: true });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.on('living_world', null, () => sampleTickOutput({ pulseId: 'pulse_swipe_manual' }));
 
     // Turn 1 commits m2_v1
@@ -475,7 +476,7 @@ describe('M18 Wave 2 — USER REFINEMENT #2 Atomic Commit, Reload, Swipe, Edit, 
     const { text } = makeRichPack({ calm: true });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.on('living_world', null, () => sampleTickOutput({ pulseId: 'pulse_prefix' }));
 
     // Prefix manual evolve anchored to greeting (index 0)
@@ -516,7 +517,7 @@ describe('M18 Wave 2 — USER REFINEMENT #2 Atomic Commit, Reload, Swipe, Edit, 
     const { text } = makeRichPack({ calm: true });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     // Move clock to Day 2 so next turn triggers living_world tick
     model.on('evaluate', (inp) => inp.candidate?.includes('Morning comes'), { scene_end: at(2, 9, 0) });
@@ -580,7 +581,7 @@ describe('M18 Wave 2 — Dormant Lazy Catch-Up, 0-Cost UI Actions, GM/Review/Min
     });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     // Seed player profile with 3 known acquaintances so all 3 are known relationships
     model.on('profile', null, {
@@ -643,7 +644,7 @@ describe('M18 Wave 2 — Dormant Lazy Catch-Up, 0-Cost UI Actions, GM/Review/Min
     const { text } = makeRichPack({ calm: true });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.on('living_world', null, () => sampleTickOutput({ pulseId: 'pulse_ui_1' }));
     expect((await engine.evolveLivingWorld()).ok).toBe(true);
 
@@ -683,7 +684,7 @@ describe('M18 Wave 2 — Dormant Lazy Catch-Up, 0-Cost UI Actions, GM/Review/Min
     });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     // This fixture exercises a real acquaintance. A pack entry alone must
     // not authorize an arbitrary offscreen agenda.
@@ -981,7 +982,7 @@ describe('M18 Wave 2 — Pure-Frontend In-Memory Recall & Dynamic Retroactive Ci
     expect(engine.livingWorldRecallInput()).toBeUndefined();
 
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     model.on('living_world', null, () => sampleTickOutput({ pulseId: 'pulse_recall_input' }));
     expect((await engine.evolveLivingWorld()).ok).toBe(true);
 
@@ -1009,7 +1010,7 @@ describe('M18 Polish Refinements — Engine Integration (Items #1, #4-core, #7)'
     const { engine, host, model } = makeEngine();
     const start = tick(1, 8, 0);
     await engine.bind(text, { startTick: start, mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     // Advance story clock to Day 1 20:00 (12h later) so first auto-tick triggers with a 6h stagger window [14:00, 20:00]
     model.on('evaluate', (inp) => inp.candidate?.includes('Dusk settles'), { scene_end: at(1, 20, 0) });
@@ -1156,7 +1157,7 @@ describe('M18 Polish Refinements — Engine Integration (Items #1, #4-core, #7)'
     });
     const { engine, host, model } = makeEngine();
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     // Seed a player profile so playerId is established (not yet a member of org_guild)
     model.on('profile', null, {

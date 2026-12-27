@@ -1546,7 +1546,6 @@ export function computeSourceAutoAliases(
     unmergedPersonPairs,
   };
 }
-const ALIAS_CUE_RE = /(?:原名|本名|真名|全名|全称|代号|简称|又称|亦称|别名|外号|绰号|昵称|人称|俗称|化名|实名|真名为|本名为|原名为|代号为|real\s+name|true\s+name|full\s+name|codename|code\s+name|alias|a\.k\.a\.|aka|known\s+as|nicknamed|called)/i;
 const KINSHIP_OR_DISTINCT_RE = /(?:父子|母女|父女|母子|父亲|母亲|爸爸|妈妈|女儿|儿子|兄妹|姐弟|兄弟|姐妹|哥哥|姐姐|弟弟|妹妹|双胞胎|孪生|夫妻|配偶|丈夫|妻子|师徒|师傅|师父|徒弟|上司|下属|上下级|宿敌|对手|敌对|死敌|搭档|同僚|挚友|恋人|情侣|部下|长辈|晚辈|father|mother|son|daughter|brother|sister|twin|spouse|husband|wife|mentor|apprentice|rival|enemy|boss|subordinate|partner|couple)/i;
 const PAREN_KINSHIP_RE = /^(?:之|的)?(?:父|母|兄|弟|姐|妹|子|女|妻|夫|师|徒|部下|下属|上司|对手|宿敌|朋友|挚友|搭档|儿子|女儿|父亲|母亲|哥哥|姐姐|弟弟|妹妹)/u;
 
@@ -1786,14 +1785,6 @@ function canMatchSubjectCue(sent: PreSplitSentence, alias: PreparedProfile): boo
     if (idx !== -1 && idx <= cEnd + 4) return true;
   }
   return false;
-}
-
-function isNameBoundary(str: string, start: number, end: number): boolean {
-  const prev = start > 0 ? str[start - 1] : '';
-  const next = end < str.length ? str[end] : '';
-  if (prev && NAME_CHAR_RE.test(prev)) return false;
-  if (next && NAME_CHAR_RE.test(next)) return false;
-  return true;
 }
 
 function isSlashMultiList(sent: string, name: string): boolean {

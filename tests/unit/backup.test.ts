@@ -44,22 +44,20 @@ describe('backup analysis connection', () => {
     expect(await run(m)).toBe('{"ok":true}');
     const u = m.takeUsage();
     expect(u.backup).toHaveLength(2);
-    expect(u.backup![0]).toMatch(/^evaluate: error: .*Content Exists Risk/);
-    expect(u.backup![1]).toMatch(/^evaluate: refused: "抱歉/);
+    expect(u.backup).toEqual(['evaluate: 模型明确拒答', 'evaluate: 模型明确拒答']);
     expect(m.takeUsage().backup).toBeUndefined();
   });
 
-  it('BK2 empty replies: one larger try, then the backup; without a backup the old three tries', async () => {
-    replies = { deepseek: ['', ''], venice: ['{"a":1}'] };
-    expect(await run(model())).toBe('{"a":1}');
-    expect(calls.map((c) => [c.id, c.budget])).toEqual([['deepseek', 1000], ['deepseek', 2000], ['venice', 1000]]);
-    calls = [];
-    replies = { deepseek: ['', '', ''] };
-    await expect(run(model(''))).rejects.toThrow(/empty reply 3 times/);
-    expect(calls).toHaveLength(3);
+  it('BK2 an empty response never doubles the budget or sends to a second connection', async () => {
+    for (const backup of ['', 'venice']) {
+      calls = [];
+      replies = { deepseek: ['', ''], venice: ['{}'] };
+      await expect(run(model(backup))).rejects.toThrow(/空/);
+      expect(calls.map(c => [c.id, c.budget])).toEqual([['deepseek', 1000]]);
+    }
   });
 
-  it('BK3 temporary trouble stays on the main connection (retried by the caller); a good answer never touches the backup; both failing says so', async () => {
+  it('BK3 HTTP errors stop without fallback, a valid result never touches the backup', async () => {
     replies = { deepseek: [new Error('503 Service Unavailable')], venice: ['{}'] };
     await expect(run(model())).rejects.toThrow(/503/);
     expect(calls.map((c) => c.id)).toEqual(['deepseek']);
@@ -68,8 +66,8 @@ describe('backup analysis connection', () => {
     expect(await run(model())).toBe('Here: {"a":1}');
     expect(calls.map((c) => c.id)).toEqual(['deepseek']);
     replies = { deepseek: [new Error('400 Content Exists Risk')], venice: [new Error('401 bad key')] };
-    await expect(run(model())).rejects.toThrow(/main analysis connection failed \(error: .*Content Exists Risk.*\); the backup failed too: .*401 bad key/);
-    // without a backup a refusal is returned as is (the caller's JSON repair handles it)
+    await expect(run(model())).rejects.toThrow(/400/);
+    expect(calls.map(c => c.id)).toEqual(['deepseek', 'deepseek']);
     replies = { deepseek: ['I cannot help with that.'] };
     expect(await run(model(''))).toBe('I cannot help with that.');
     expect(looksRefused('I cannot help with that.')).toBe(true);

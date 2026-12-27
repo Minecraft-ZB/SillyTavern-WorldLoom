@@ -24,7 +24,7 @@ function packWith(nature: unknown[]) {
 async function setup(nature: unknown[] = [V1, V2]) {
   const x = makeEngine();
   await x.engine.bind(JSON.stringify(packWith(nature)), { startTick: tick(2, 7, 0), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: ReturnType<typeof makeEngine>, user: string, draft: string, evalPatch: any = {}, scene: string[] = ['mira']) {

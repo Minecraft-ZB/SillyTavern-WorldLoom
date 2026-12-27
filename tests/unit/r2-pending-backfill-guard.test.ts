@@ -1,6 +1,6 @@
 // R2 P0 Billing-Safety Guard: Pending Historical Backfill Pause + One-Click Takeover Adoption
 // Verifies passive chatLoaded() pauses with 0 LLM calls when > AUTO_RECONCILE_MODEL_LIMIT messages are pending,
-// preserves short-chat auto-reconcile (<= 5), blocks operations while pending_backfill with 0 calls,
+// blocks even one unapproved historical message, blocks operations while pending_backfill with 0 calls,
 // supports adoptTakeoverScope('latest' | 'recent') and explicit retry(), and renders crisp UI controls.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,7 +44,7 @@ async function setupPartialLegacyChat(interpretedCount: number, uninterpretedCou
   seedMessages(x, Math.max(1, interpretedCount));
   await x.engine.bind(demo, { startTick: START, mode: 'existing' });
   if (interpretedCount > 0) {
-    await x.engine.reconcile('binding');
+    await x.engine.reconcile('binding', { allowModel: true });
   }
   const initialLen = x.host.chat.length;
   for (let s = 0; s < systemBetween; s++) {
@@ -58,8 +58,8 @@ async function setupPartialLegacyChat(interpretedCount: number, uninterpretedCou
 }
 
 describe('R2 P0 pending_backfill guard: engine core behavior', () => {
-  it('exports AUTO_RECONCILE_MODEL_LIMIT = 5', () => {
-    expect(AUTO_RECONCILE_MODEL_LIMIT).toBe(5);
+  it('exports AUTO_RECONCILE_MODEL_LIMIT = 0', () => {
+    expect(AUTO_RECONCILE_MODEL_LIMIT).toBe(0);
   });
 
   it('passive onChatLoaded() with > 5 un-interpreted messages fires 0 model calls, sets pending_backfill, stays read-only & non-crashing', async () => {
@@ -86,18 +86,210 @@ describe('R2 P0 pending_backfill guard: engine core behavior', () => {
     expect(c.manifest.length).toBe(x.engine.current!.replay.issue!.index);
   });
 
-  it('passive onChatLoaded() with <= 5 un-interpreted messages auto-reconciles normally (no short-chat regression)', async () => {
-    const x = await setupPartialLegacyChat(2, 5, 2); // 5 non-system + 2 system messages pending -> <= 5
-
+  it.each([0, 1, 2, 5, 6, 20, 21])('passive load of %i new messages never authorizes a call', async (n) => {
+    const x = await setupPartialLegacyChat(2, n, 2);
     await x.engine.onChatLoaded();
+    expect(x.model.calls).toHaveLength(0);
+    expect(x.engine.current!.replay.applied).toHaveLength(2);
+    if (!n) expect(x.engine.status.phase).toBe('idle');
+    else expect(x.engine.status).toMatchObject({errorKind:'pending_backfill',pendingBackfillCount:n});
+  });
 
+  it.each(['latest', 'recent'] as const)('%s keeps two confirmed messages when reviewing eight more', async scope => {
+    const x = await setupPartialLegacyChat(2, 8, 1);
+    const ids = x.host.readTranscript().filter(m => m.role !== 'system').map(m => m.messageId);
     const c = x.engine.campaign()!;
-    expect(x.model.calls.length).toBeGreaterThan(0);
-    expect(x.engine.status.phase).toBe('idle');
-    expect(x.engine.status.errorKind).toBeUndefined();
-    expect(c.recoveryState.status).toBe('ok');
+    const saved = structuredClone(c.ledgerRecords);
+    const clock = structuredClone(x.engine.current!.replay.state.clock);
+    await x.engine.onChatLoaded();
+    const r = await x.engine.adoptTakeoverScope(scope, 4);
+    const end = scope === 'latest' ? 10 : 6;
+    expect(c.binding.takeoverBaselineIds).toEqual(ids.slice(2, end));
+    expect(r!.applied.map(a => a.interp.messageId)).toEqual([...ids.slice(0,2), ...ids.slice(end)]);
+    expect(c.ledgerRecords.slice(0, saved.length)).toEqual(saved);
+    if (scope === 'latest') expect(r!.state.clock).toEqual(clock);
+    expect(x.model.tasks('extract_user').length + x.model.tasks('evaluate').length).toBe(10-end);
+    const before = structuredClone(c.binding);
+    x.model.calls.length = 0;
+    await x.engine.adoptTakeoverScope(scope, 4);
+    await x.engine.onChatLoaded();
+    expect(x.model.calls).toHaveLength(0);
+    expect(c.binding).toEqual(before);
+  });
+
+  it('keeps prior skips, a non-default clock, relationship, appointment and manual marks across repeated adoption', async () => {
+    const x = makeEngine();
+    seedMessages(x, 4);
+    await x.engine.bind(demo, {mode:'existing', startTick:START, takeoverScope:'recent', takeoverRecentCount:2});
+    x.model.on('evaluate', null, {scene_end: at(1, 9, 45)});
+    await x.engine.reconcile('binding', {allowModel:true});
+    const c = x.engine.campaign()!;
+    c.manualRecords = [{
+      afterMessageId: 'm_03', at: 101,
+      record: {recordId:'manual-01', kind:'authored_intervention', storyTime: {...x.engine.current!.replay.state.clock},
+        sourceRefs:[], factsSetOrUnset:[], eventOccurrenceIds:[], visibility:{mode:'public', knower_ids:[]},
+        summary:'Meet at the pier', evidenceKind:'direct',
+        relations:[{people:['mira','ash'], bond:'friends', views:[], quote:'friends', source:'ui'}],
+        schedules:[{action:'set', actors:['mira'], task:'Meet Ash at the pier', starts:START+60, ends:START+75, quote:'at the pier'}]},
+    }];
+    c.alignmentMarks = [{playId:'manual-01', playStamp:'stamp', kind:'aside'}];
+    await x.engine.reconcile('local');
+    const before = structuredClone(x.engine.current!.replay.state);
+    expect(before.clock.lo).toBeGreaterThan(START);
+    expect(before.relations).toHaveLength(1);
+    expect(before.schedules).toHaveLength(1);
+    const marks = structuredClone(c.alignmentMarks);
+    x.model.calls.length = 0;
+    seedMessages(x, 8, 4);
+    await x.engine.onChatLoaded();
+    await x.engine.adoptTakeoverScope('latest');
+    await x.engine.adoptTakeoverScope('recent', 2);
+    x.host.reload();
+    await x.engine.onChatLoaded();
+    expect(x.engine.current!.replay.state).toEqual(before);
+    expect(x.engine.campaign()!.alignmentMarks).toEqual(marks);
+    expect(x.engine.campaign()!.binding.takeoverBaselineIds).toEqual(
+      x.host.chat.filter((_,i) => i < 2 || i >= 4).map(m => m.mid));
+    expect(x.model.calls).toHaveLength(0);
+  });
+
+  it.each(['edit', 'swipe', 'delete', 'gap'] as const)('blocks partial takeover after a middle %s, including on repeat load', async kind => {
+    const x = await setupPartialLegacyChat(4, 3);
+    const c = x.engine.campaign()!;
+    const original = structuredClone({binding:c.binding, ledger:c.ledgerRecords, manifest:c.manifest});
+    if (kind === 'edit') x.host.edit(1, 'Edited earlier message');
+    if (kind === 'swipe') x.host.chat[2].vid = 'another-variant';
+    if (kind === 'delete') x.host.chat.splice(1, 1);
+    if (kind === 'gap') x.host.chat.splice(2, 0, {role:'gm', mid:'middle', vid:'v0', text:'Inserted in the middle.'});
+    for (const scope of ['latest','recent'] as const) {
+      await x.engine.onChatLoaded();
+      expect(x.engine.status.message).toContain('历史与存档不一致');
+      await expect(x.engine.adoptTakeoverScope(scope, 2)).rejects.toMatchObject({kind:'conflicting_transcript'});
+      expect({binding:c.binding, ledger:c.ledgerRecords, manifest:c.manifest}).toEqual(original);
+    }
+    expect(x.model.calls).toHaveLength(0);
+  });
+
+  it('does not bypass pending history via settings, generic reconciliation or an immediate send', async () => {
+    const x = await setupPartialLegacyChat(2, 1);
+    x.host.persona = () => ({name:'Ash',description:'The captain.'});
+    x.host.addUser('A new input');
+    expect(await x.engine.runOperation('normal')).toBe(false);
+    for (const reason of ['ignore_first_message','binding','message_edited','preview','manual_rebuild','retry','any_future_hook']) {
+      await x.engine.reconcile(reason);
+      expect(x.engine.status.errorKind).toBe('pending_backfill');
+    }
+    expect(x.model.calls).toHaveLength(0);
+  });
+
+  it('rejects stale choices, inactive or unsaved campaigns and read-only tabs', async () => {
+    const x = await setupPartialLegacyChat(2, 4);
+    await x.engine.onChatLoaded();
+    const c = x.engine.campaign()!;
+    const binding = structuredClone(c.binding);
+    const pending = x.engine.adoptTakeoverScope('recent', 2);
+    c.branchId = 'another-branch';
+    await expect(pending).rejects.toMatchObject({kind:'stale_response'});
+    c.enabled = false;
+    await expect(x.engine.adoptTakeoverScope('latest')).rejects.toBeDefined();
+    c.enabled = true;
+    x.host.writer = false;
+    await expect(x.engine.adoptTakeoverScope('recent', 1)).rejects.toBeDefined();
+    x.host.writer = true;
+    c.recoveryState = {status:'unsaved', reason:'disk full', at:3};
+    await expect(x.engine.adoptTakeoverScope('latest')).rejects.toBeDefined();
+    expect(c.recoveryState.status).toBe('unsaved');
+    expect(c.binding).toEqual(binding);
+    expect(x.model.calls).toHaveLength(0);
+  });
+
+  it('never expands a confirmed run when the transcript changes during analysis', async () => {
+    const x = await setupPartialLegacyChat(2, 4);
+    await x.engine.onChatLoaded();
+    const before = structuredClone(x.engine.campaign()!.binding);
+    const saves = x.host.saves;
+    x.model.taskGate.extract_user = async () => { x.host.addUser('Unconfirmed append'); };
+    await expect(x.engine.adoptTakeoverScope('recent', 3)).rejects.toMatchObject({kind:'stale_response'});
+    expect(x.engine.campaign()!.binding).toEqual(before);
+    expect(x.model.tasks('extract_user')).toHaveLength(1);
+    expect(x.model.tasks('evaluate')).toHaveLength(0);
+    expect(x.host.saves).toBe(saves);
+  });
+
+  it('reuses the verified target across Persona and history writes, without accepting external changes', async () => {
+    const x = makeEngine();
+    x.host.persona = () => ({name:'Ash',description:'A traveler'});
+    await x.engine.bind(demo, {mode:'existing',startTick:START,takeoverScope:'full'});
+    const original = x.host.save.bind(x.host);
+    const matches = x.host.matchesTarget.bind(x.host);
+    const savedTargets: unknown[] = [];
+    x.host.matchesTarget = t => matches(t) && t.integrity === x.host.integrity();
+    x.host.save = async (target?: ReturnType<typeof x.host.captureTarget>) => {
+      await original();
+      x.host.integrityValue += '-next';
+      if (target) { savedTargets.push(target); target.integrity = x.host.integrity(); }
+    };
+    await x.engine.reconcile('binding', {allowModel:true});
+    expect(savedTargets.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(savedTargets).size).toBe(1);
     expect(x.engine.current!.replay.issue).toBeNull();
-    expect(x.engine.current!.replay.applied).toHaveLength(7); // 2 prior + 5 auto-reconciled
+    x.host.addUser('Unconfirmed turn');
+    x.model.taskGate.extract_user = async () => { x.host.integrityValue = 'external-change'; };
+    await expect(x.engine.reconcile('manual_rebuild', {allowModel:true})).rejects.toMatchObject({kind:'stale_response'});
+  });
+
+  it('changing greeting visibility does not erase a confirmed opening before a decision', async () => {
+    const x = await setupPartialLegacyChat(1, 0);
+    const c = x.engine.campaign()!;
+    const original = structuredClone(c.manifest);
+    const before = x.host.saves;
+    x.host.chat[0].role = 'system';
+    await x.engine.reconcile('ignore_first_message');
+    await x.engine.onChatLoaded();
+    expect(x.engine.status.historyDivergenceIndex).toBe(0);
+    expect(c.manifest).toEqual(original);
+    expect(x.host.saves).toBe(before);
+    x.host.chat[0].role = 'gm';
+    await x.engine.reconcile('ignore_first_message');
+    expect(x.engine.current!.replay.applied).toHaveLength(1);
+    expect(x.engine.status.phase).toBe('idle');
+    expect(x.model.calls).toHaveLength(0);
+  });
+
+  it('checks the writer between discovery and evaluation, not just between messages', async () => {
+    const x = await setupPartialLegacyChat(2, 1);
+    await x.engine.onChatLoaded();
+    const before = x.host.saves;
+    x.model.taskGate.discover = async () => { x.host.writer = false; };
+    await expect(x.engine.adoptTakeoverScope('recent', 1)).rejects.toBeDefined();
+    expect(x.model.tasks('discover')).toHaveLength(1);
+    expect(x.model.tasks('evaluate')).toHaveLength(0);
+    expect(x.host.saves).toBe(before);
+  });
+
+  it('cancel stops the next request and a passive reopen cannot resume paid analysis', async () => {
+    const x = await setupPartialLegacyChat(2, 8);
+    await x.engine.onChatLoaded();
+    x.model.taskGate.discover = async () => { x.engine.cancel(); };
+    await expect(x.engine.adoptTakeoverScope('recent', 4)).rejects.toMatchObject({kind:'cancelled'});
+    expect(x.model.tasks('evaluate')).toHaveLength(0);
+    x.model.calls.length = 0;
+    await x.engine.onChatLoaded();
+    expect(x.model.calls).toHaveLength(0);
+    expect(x.engine.current!.replay.applied).toHaveLength(2);
+    expect(x.engine.status.errorKind).toBe('pending_backfill');
+  });
+
+  it('a verified skip that never left the browser cannot be reported as a successful takeover', async () => {
+    const x = await setupPartialLegacyChat(2, 8);
+    await x.engine.onChatLoaded();
+    const before = structuredClone(x.engine.campaign()!.binding);
+    x.host.saveVerifiedFault = 'not_sent';
+    await expect(x.engine.adoptTakeoverScope('latest')).rejects.toMatchObject({kind:'persistence_failure'});
+    expect(x.engine.campaign()!.binding).toEqual(before);
+    expect(x.engine.status.errorKind).toBe('pending_backfill');
+    expect(x.engine.current!.replay.applied).toHaveLength(2);
+    expect(x.model.calls).toHaveLength(0);
   });
 
   it('sending an operation while pending_backfill is active is blocked with 0 model calls (including 0 profile calls)', async () => {
@@ -129,14 +321,14 @@ describe('R2 P0 pending_backfill guard: engine core behavior', () => {
     expect(x.model.calls).toHaveLength(0);
   });
 
-  it('adoptTakeoverScope("latest") skips all historical messages with 0 model calls, restores idle/ok, and supports subsequent turn + delete + replay cleanly', async () => {
+  it('adoptTakeoverScope("latest") preserves the confirmed prefix and skips only the pending suffix with 0 model calls, restores idle/ok, and supports subsequent turn + delete + replay cleanly', async () => {
     const x = await setupPartialLegacyChat(2, 18, 1);
     await x.engine.onChatLoaded();
     expect(x.model.calls).toHaveLength(0);
     expect(x.engine.status.errorKind).toBe('pending_backfill');
 
     const savesBefore = x.host.saves;
-    const expectedNonSysIds = x.host.readTranscript().filter((e) => e.role !== 'system').map((e) => e.messageId);
+    const expectedNonSysIds = x.host.readTranscript().filter((e) => e.role !== 'system').slice(2).map((e) => e.messageId);
     const totalLen = x.host.chat.length;
 
     const r = await x.engine.adoptTakeoverScope('latest');
@@ -166,7 +358,7 @@ describe('R2 P0 pending_backfill guard: engine core behavior', () => {
     const ok = await x.engine.runOperation('normal');
     expect(ok).toBe(true);
     expect(x.engine.current!.replay.issue).toBeNull();
-    expect(x.engine.current!.replay.applied).toHaveLength(2);
+    expect(x.engine.current!.replay.applied).toHaveLength(4);
     expect(x.engine.status.phase).toBe('idle');
 
     // Deleting the 2 newly added messages rolls back cleanly with 0 LLM calls and baseline intact
@@ -175,7 +367,7 @@ describe('R2 P0 pending_backfill guard: engine core behavior', () => {
     x.engine.sourceChanged('message_deleted');
     const rDel = await x.engine.reconcile('message_deleted');
     expect(rDel!.issue).toBeNull();
-    expect(rDel!.applied).toHaveLength(0);
+    expect(rDel!.applied).toHaveLength(2);
     expect(x.model.calls).toHaveLength(callsBeforeDelete);
     expect(x.engine.campaign()!.binding.takeoverBaselineIds).toEqual(expectedNonSysIds);
     expect(x.engine.campaign()!.transcriptFingerprint).toBe(rDel!.fingerprint);
@@ -593,18 +785,26 @@ describe('R2 P0 pending_backfill guard: #canon-engine-status, #ce-hub & CSS hygi
     expect(latestBtn).toBeTruthy();
     expect(latestBtn.textContent).toBe('从最新起跑（0 调用）');
     expect(recentBtn).toBeTruthy();
-    expect(recentBtn.textContent).toBe('仅补最近 20 楼');
+    expect(recentBtn.textContent).toBe('补读最近几条（可选条数）');
     expect(retryBtn).toBeTruthy();
-    expect(retryBtn.textContent).toBe('继续补全旧楼层');
+    expect(retryBtn.textContent).toBe('补读全部待处理消息');
 
     // Click buttons on status bar
     latestBtn.click();
     await vi.waitFor(() => { expect(adoptTakeoverScope).toHaveBeenCalledWith('latest'); });
 
     recentBtn.click();
+    expect(adoptTakeoverScope).toHaveBeenCalledTimes(1);
+    body.querySelector('.ce-confirm-cancel')!.click();
+    await Promise.resolve();
+    expect(adoptTakeoverScope).toHaveBeenCalledTimes(1);
+    recentBtn.click();
+    body.querySelector('.ce-confirm-ok')!.click();
     await vi.waitFor(() => { expect(adoptTakeoverScope).toHaveBeenCalledWith('recent', 20); });
 
     retryBtn.click();
+    expect(retry).not.toHaveBeenCalled();
+    body.querySelector('.ce-confirm-ok')!.click();
     await vi.waitFor(() => { expect(retry).toHaveBeenCalledTimes(1); });
 
     // 2. Open #ce-hub and check .ch-backfill-guard buttons & click wiring
@@ -619,8 +819,8 @@ describe('R2 P0 pending_backfill guard: #canon-engine-status, #ce-hub & CSS hygi
     const hubRecent = guardBox.querySelector('[data-act="adopt-recent"]')!;
     const hubRetry = guardBox.querySelector('[data-act="retry"]')!;
     expect(hubLatest.textContent).toBe('从最新起跑（0 调用）');
-    expect(hubRecent.textContent).toBe('仅补最近 20 楼');
-    expect(hubRetry.textContent).toBe('继续补全旧楼层');
+    expect(hubRecent.textContent).toBe('补读最近几条（可选条数）');
+    expect(hubRetry.textContent).toBe('补读全部待处理消息');
 
     hubLatest.click();
     await vi.waitFor(() => { expect(adoptTakeoverScope).toHaveBeenCalledTimes(3); });

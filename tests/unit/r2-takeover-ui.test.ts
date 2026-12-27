@@ -585,7 +585,7 @@ function makeHarness(chatCount: number, overrides?: {
   const settings: any = {
     ...DEFAULT_SETTINGS,
     uiLang: 'zh',
-    taskProfileId: '',
+    taskProfileId: '__chat__',
   };
 
   return { engine, host, settings, bind, reconcile, cancel };
@@ -629,13 +629,13 @@ afterEach(() => {
 // 1. Pure Helpers
 // ===========================================================================
 describe('R2 Takeover UI: pure helpers', () => {
-  it('shouldShowTakeoverScope returns false for <= 20 and true for > 20', () => {
-    expect(LEGACY_TAKEOVER_THRESHOLD).toBe(20);
+  it('shows a choice for every nonempty story', () => {
+    expect(LEGACY_TAKEOVER_THRESHOLD).toBe(0);
     expect(shouldShowTakeoverScope(-5)).toBe(false);
     expect(shouldShowTakeoverScope(0)).toBe(false);
-    expect(shouldShowTakeoverScope(1)).toBe(false);
-    expect(shouldShowTakeoverScope(15)).toBe(false);
-    expect(shouldShowTakeoverScope(20)).toBe(false);
+    expect(shouldShowTakeoverScope(1)).toBe(true);
+    expect(shouldShowTakeoverScope(15)).toBe(true);
+    expect(shouldShowTakeoverScope(20)).toBe(true);
     expect(shouldShowTakeoverScope(Number.NaN)).toBe(false);
 
     expect(shouldShowTakeoverScope(21)).toBe(true);
@@ -672,6 +672,49 @@ describe('R2 Takeover UI: pure helpers', () => {
 // 2. #ce-binding DOM Behavior (Long Chat vs Short Chat)
 // ===========================================================================
 describe('R2 Takeover UI: #ce-binding takeover scope selector DOM behavior', () => {
+  it.each(['','missing'])('never binds, bills or overwrites the save without a known analysis profile (%s)',async(id)=>{
+    const { body } = installMiniDom(4);
+    const { engine, host, settings, bind, reconcile } = makeHarness(4);
+    settings.taskProfileId=id;
+    mountUi(engine,host,()=>settings,()=>null);
+    openBindWizard('{}');
+    const dlg=body.querySelector('#ce-binding')!;
+    dlg.querySelector('[data-takeover-card="full"]')!.click();
+    dlg.querySelector('.canon-confirm')!.click();
+    await Promise.resolve();
+    expect(dlg.querySelector('.canon-wizard-status')!.textContent).toContain('分析连接');
+    expect(bind).not.toHaveBeenCalled();
+    expect(reconcile).not.toHaveBeenCalled();
+  });
+
+  it('requires a fresh preview after a same-length edit, card switch toggle, or connection change',()=>{
+    const { body } = installMiniDom(4);
+    const { engine,host,settings,bind,reconcile } = makeHarness(4);
+    const ctx=(globalThis as any).SillyTavern.getContext();
+    const entry={id:1,enabled:true,comment:'甲',content:'开始'};
+    ctx.characters[0].data={character_book:{entries:[entry]}};
+    vi.stubGlobal('SillyTavern',{getContext:()=>ctx});
+    mountUi(engine,host,()=>settings,()=>null);
+    openBindWizard('{}');
+    const dlg=body.querySelector('#ce-binding')!;
+    const check=()=>dlg.querySelector('.canon-confirm')!.click();
+    const status=()=>dlg.querySelector('.canon-wizard-status')!.textContent;
+    const original=ctx.chat[1].mes;
+    ctx.chat[1].mes='变'+original.slice(1);
+    check();
+    expect(status()).toContain('重新打开预览');
+    ctx.chat[1].mes=original;
+    entry.enabled=false;
+    check();
+    expect(status()).toContain('重新打开预览');
+    entry.enabled=true;
+    settings.taskProfileId='';
+    check();
+    expect(status()).toContain('分析连接');
+    expect(bind).not.toHaveBeenCalled();
+    expect(reconcile).not.toHaveBeenCalled();
+  });
+
   it('defaults to latest on a 357-floor chat, shows reassuring 0-call notice, and calls E.bind with takeoverScope="latest"', async () => {
     const { body } = installMiniDom(357);
     const { engine, host, settings, bind, reconcile } = makeHarness(357);
@@ -720,7 +763,7 @@ describe('R2 Takeover UI: #ce-binding takeover scope selector DOM behavior', () 
     expect(opts.mode).toBe('existing');
     expect(opts.takeoverScope).toBe('latest');
     expect('takeoverRecentCount' in opts).toBe(false);
-    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding'); });
+    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding', {allowModel:false}); });
   });
 
   it('switches to recent, enables input, clicks 10 preset, updates estimate/notice, and calls E.bind with takeoverScope="recent" & takeoverRecentCount=10', async () => {
@@ -828,23 +871,36 @@ describe('R2 Takeover UI: #ce-binding takeover scope selector DOM behavior', () 
     expect('takeoverRecentCount' in opts).toBe(false);
   });
 
-  it('does NOT render .ce-takeover-box on a 15-floor short chat and omits takeoverScope from E.bind', async () => {
-    const { body } = installMiniDom(15);
-    const { engine, host, settings, bind } = makeHarness(15);
+  it.each([0, 1, 2, 5, 6, 15, 20, 21])('defaults to zero calls at %i messages', async n => {
+    const { body } = installMiniDom(n);
+    const { engine, host, settings, bind, reconcile } = makeHarness(n);
     mountUi(engine, host, () => settings, () => null);
-
     openBindWizard('{}');
     const modalEl = body.querySelector('#ce-binding')!;
-    expect(modalEl).toBeTruthy();
-    expect(modalEl.querySelector('.ce-takeover-box')).toBeNull();
-    expect(modalEl.querySelector('input[name="ce-takeover-scope"]')).toBeNull();
-
+    expect(modalEl.querySelectorAll('input[name="ce-takeover-scope"]').length).toBe(!n ? 0 : n === 1 ? 2 : 3);
     modalEl.querySelector('.canon-confirm')!.click();
-    await vi.waitFor(() => { expect(bind).toHaveBeenCalledTimes(1); });
-    const opts = bind.mock.calls[0][1];
-    expect(opts.mode).toBe('existing');
-    expect('takeoverScope' in opts).toBe(false);
-    expect('takeoverRecentCount' in opts).toBe(false);
+    await vi.waitFor(() => expect(reconcile).toHaveBeenCalledWith('binding', {allowModel:false}));
+    expect(bind.mock.calls[0][1].mode).toBe(n ? 'existing' : 'new');
+    expect(bind.mock.calls[0][1].takeoverScope).toBe(n ? 'latest' : undefined);
+  });
+
+  it.each([false, true])('one message requires an explicit opt in, player=%s', async player => {
+    const { body } = installMiniDom(1);
+    const c = (globalThis as any).SillyTavern.getContext();
+    c.chat[0].is_user = player;
+    vi.stubGlobal('SillyTavern', {getContext: () => c});
+    const { engine, host, settings, bind, reconcile } = makeHarness(1);
+    mountUi(engine, host, () => settings, () => null);
+    openBindWizard('{}');
+    const el = body.querySelector('#ce-binding')!;
+    const full = el.querySelector('[data-takeover-card="full"]')!;
+    expect(full.textContent).toContain(player ? '玩家消息' : '角色开场白');
+    expect(full.textContent).toContain(player ? '约 1 次' : '约 2 次');
+    expect(reconcile).not.toHaveBeenCalled();
+    full.click();
+    el.querySelector('.canon-confirm')!.click();
+    await vi.waitFor(() => expect(reconcile).toHaveBeenCalledWith('binding', {allowModel:true}));
+    expect(bind.mock.calls[0][1].takeoverScope).toBe('full');
   });
 
   it('preserves P0 in-flight E.cancel() safety on long chat when clicking 取消并停止 or pressing Escape', async () => {
@@ -858,7 +914,7 @@ describe('R2 Takeover UI: #ce-binding takeover scope selector DOM behavior', () 
     const modalEl = body.querySelector('#ce-binding')!;
     modalEl.querySelector('[data-takeover-preset="10"]')!.click();
     modalEl.querySelector('.canon-confirm')!.click();
-    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding'); });
+    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding', {allowModel:true}); });
 
     expect(modalEl.querySelector('[data-close]')!.textContent).toBe('取消并停止');
     doc.dispatchKeydown('Escape');

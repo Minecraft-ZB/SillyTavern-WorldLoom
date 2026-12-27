@@ -1,8 +1,8 @@
 import {newId,sha256} from '../../core';
-import {ctx,type StHost} from './st';
+import {type StHost} from './st';
 import {monitorCenter} from './checkpoint';
 import {clean} from './monitor-model';
-import {modelChoices,openAI} from './workshop-model';
+import {connectionStamp,modelChoices,openAI} from './workshop-model';
 
 type Message={role:string;content:string};
 type Pass='first'|'check';
@@ -13,13 +13,7 @@ export function reviewModels():{id:string;label:string}[]{return modelChoices();
 function routeStamp(model:string){
   const choices=reviewModels().filter(m=>m.id===model);
   if(choices.length!==1)throw Error('找不到唯一的核对模型，请重新选择。');
-  const c=ctx(),story=model==='story';
-  if(model==='flash')return model;
-  const cm=c.ConnectionManagerRequestService;
-  const id=story?c.extensionSettings?.connectionManager?.selectedProfile:model.slice(8);
-  const p=story?c.chatCompletionSettings:cm?.getProfile?.(id)??cm?.getSupportedProfiles?.().find((r:any)=>r.id===id);
-  return sha256(JSON.stringify([choices[0].label,id,story?c.mainApi:p?.api,p?.mode,p?.model,p?.chat_completion_source,
-    p?.base_url,p?.['base-url'],p?.custom_url,p?.responses_url,p?.['api-url'],p?.reverse_proxy,p?.proxy,p?.['secret-id']]));
+  return connectionStamp(model,choices[0].label);
 }
 
 /** One confirmed run, one connection. The caller owns durable batch receipts.

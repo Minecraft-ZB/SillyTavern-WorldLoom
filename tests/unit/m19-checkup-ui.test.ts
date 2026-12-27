@@ -577,6 +577,7 @@ describe('M19 checkup-ui static contracts', () => {
 
 describe('M19 checkup-ui runtime DOM behavior', () => {
   function setupMockEnv(opts?: {
+    spoilers?: boolean;
     worldBaseline?: WorldbookBaseline;
     worldProfileId?: string;
     profiles?: { id: string; name: string; createdAt: number; updatedAt: number }[];
@@ -604,6 +605,7 @@ describe('M19 checkup-ui runtime DOM behavior', () => {
     const camp: any = {
       storageVersion: 1,
       enabled: true,
+      uiPreferences: { spoilers: opts?.spoilers === true },
       packHash: 'h1',
       worldSettings: { overrides: [] },
       ...(opts?.worldProfileId ? { worldProfileId: opts.worldProfileId } : {}),
@@ -680,6 +682,25 @@ describe('M19 checkup-ui runtime DOM behavior', () => {
     return { body, camp, worldData, mockCtx, host, engine, deps, setWorldBaseline, confirmSpy };
   }
 
+  it('does not compare A with B even when both mount the same book and entry IDs',async()=>{
+    const foreign=buildWorldbookBaseline({profileId:'world-a',books:['主世界书'],includeDisabled:false,extractInitVar:false,
+      entries:[{book:'主世界书',uid:1,title:'城邦设定',enabled:true,content:'甲的内容',keys:[]}]});
+    const {body,camp,host,engine,deps,setWorldBaseline}=setupMockEnv({worldProfileId:'world-b',worldBaseline:foreign});
+    const {openCheckup}=await import('../../src/hosts/sillytavern/checkup-ui');
+    await openCheckup(host,engine,deps);
+    const dlg=body.querySelector('#ce-checkup')!;
+    expect(dlg.querySelectorAll('.ce-ck-card')).toHaveLength(6);
+    expect(dlg.querySelector('#ce-ck-list')!.innerHTML).toContain('已隔离');
+    expect(dlg.querySelector('[data-ck="restoreBaseline"]')).toBeNull();
+    const capture=dlg.querySelector<MiniEl>('[data-ck="captureBaseline"]')!;
+    camp.worldProfileId='world-a';
+    capture.click();
+    await Promise.resolve();
+    expect(setWorldBaseline).not.toHaveBeenCalled();
+    expect(camp.worldBaseline).toBe(foreign);
+    expect(dlg.querySelector('#ce-ck-status')!.textContent).toContain('世界观档案已变化');
+  });
+
   it('omits profile pill on single-world default, keeps 6 cards without baseline, and upgrades to 7 after captureBaseline', async () => {
     const { body, camp, host, engine, deps, setWorldBaseline } = setupMockEnv();
     const { openCheckup } = await import('../../src/hosts/sillytavern/checkup-ui');
@@ -714,6 +735,28 @@ describe('M19 checkup-ui runtime DOM behavior', () => {
     dlg.querySelector<MiniEl>('[data-ck="close"]')!.click();
   });
 
+  it('keeps blind checkup usable without revealing book or profile names or rewriting hidden books', async () => {
+    const baseline = buildWorldbookBaseline({
+      profileId: 'wp_scifi000001',
+      books: ['主世界书', '未来秘密Loom3721'], includeDisabled:false, extractInitVar:false,
+      entries: makeRawEntries(8, '主世界书', true, '本局条目'),
+    });
+    const save = vi.fn();
+    const { body, host, engine, deps } = setupMockEnv({
+      worldBaseline: baseline, onSaveBook:save, worldProfileId:'wp_scifi000001',
+      profiles:[{ id:'wp_scifi000001',name:'未来秘密Loom3721',createdAt:100,updatedAt:100 }],
+    });
+    const { openCheckup } = await import('../../src/hosts/sillytavern/checkup-ui');
+    await openCheckup(host, engine, deps);
+    const dlg = body.querySelector('#ce-checkup')!;
+    expect(dlg.querySelector('.ce-ck-profile-pill')!.textContent).toBe('档案已隐藏');
+    expect(dlg.querySelector('#ce-ck-list')!.innerHTML).not.toContain('未来秘密Loom3721');
+    dlg.querySelector<MiniEl>('[data-ck="swapRestore"]')!.click();
+    expect(dlg.querySelector('#ce-ck-confirm')).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    dlg.querySelector<MiniEl>('[data-ck="close"]')!.click();
+  });
+
   it('renders profile pill on multi-world card and wires incrementalSync on normal drift', async () => {
     const baselineEntries: WorldbookRawEntryInput[] = [
       { book: '主世界书', uid: '1', title: '城邦设定', keys: ['城邦'], content: '旧版本正文', enabled: true },
@@ -726,7 +769,7 @@ describe('M19 checkup-ui runtime DOM behavior', () => {
       extractInitVar: false,
       entries: baselineEntries,
     });
-    const { body, host, engine, deps } = setupMockEnv({
+    const { body, host, engine, deps } = setupMockEnv({ spoilers: true,
       worldBaseline: baseline,
       worldProfileId: 'wp_scifi000001',
       profiles: [{ id: 'wp_scifi000001', name: '星际远征线', createdAt: 100, updatedAt: 100 }],
@@ -791,7 +834,7 @@ describe('M19 checkup-ui runtime DOM behavior', () => {
     currentBookEntries['10'] = { uid: 99, comment: '未记录新条目', content: '未记录内容', key: [], disable: false };
 
     let savedData: any = null;
-    const { body, host, engine, deps, confirmSpy } = setupMockEnv({
+    const { body, host, engine, deps, confirmSpy } = setupMockEnv({ spoilers: true,
       worldBaseline: baseline,
       bookEntries: currentBookEntries,
       onAnchorDownload: (filename) => {
@@ -852,13 +895,13 @@ describe('M19 checkup-ui runtime DOM behavior', () => {
     dlg.querySelector<MiniEl>('[data-ck="close"]')!.click();
 
     // Step 4: Verify swapProfile & swapContinue callbacks
-    const env2 = setupMockEnv({ worldBaseline: baseline, bookEntries: currentBookEntries });
+    const env2 = setupMockEnv({ spoilers: true, worldBaseline: baseline, bookEntries: currentBookEntries });
     await openCheckup(env2.host, env2.engine, env2.deps);
     env2.body.querySelector<MiniEl>('#ce-checkup [data-ck="swapProfile"]')!.click();
     expect(env2.body.querySelector('#ce-checkup')).toBeNull();
     expect(env2.deps.openProfiles).toHaveBeenCalledTimes(1);
 
-    const env3 = setupMockEnv({ worldBaseline: baseline, bookEntries: currentBookEntries });
+    const env3 = setupMockEnv({ spoilers: true, worldBaseline: baseline, bookEntries: currentBookEntries });
     await openCheckup(env3.host, env3.engine, env3.deps);
     env3.body.querySelector<MiniEl>('#ce-checkup [data-ck="swapContinue"]')!.click();
     expect(env3.body.querySelector('#ce-checkup')).toBeNull();
@@ -884,7 +927,7 @@ describe('M19 checkup-ui runtime DOM behavior', () => {
       };
     }
 
-    const env = setupMockEnv({
+    const env = setupMockEnv({ spoilers: true,
       worldBaseline: baseline,
       bookEntries: swappedEntries,
       onSaveBook: () => {
@@ -915,7 +958,7 @@ describe('M19 checkup-ui runtime DOM behavior', () => {
       extractInitVar: false,
       entries: embEntries,
     });
-    const embEnv = setupMockEnv({ worldBaseline: embBaseline });
+    const embEnv = setupMockEnv({ spoilers: true, worldBaseline: embBaseline });
     embEnv.mockCtx.characters[0].data = {
       extensions: { world: '' },
       character_book: {

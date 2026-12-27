@@ -99,18 +99,22 @@ function send(res, status, body, headers = {}) {
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 const completion = (content, model) => ({ id: 'mock-' + Date.now(), object: 'chat.completion', created: Math.floor(Date.now() / 1000), model, choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
-function streamCompletion(res, content, model, { reasoning = null, finish = null, usage = null, includeUsage = false, toolArgs = null } = {}) {
+function replyTools({toolArgs,toolCalls}) {
+  if (toolCalls) return toolCalls;
+  return toolArgs ? [{ id: 'call_mock', type: 'function', function: { name: 'reply_tool', arguments: JSON.stringify(toolArgs) } }] : [];
+}
+function streamCompletion(res, content, model, { reasoning = null, finish = null, usage = null, includeUsage = false, toolArgs = null, toolCalls = null } = {}) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
   const chunk = (delta, fr = null) => res.write(`data: ${JSON.stringify({ id: 'mock', object: 'chat.completion.chunk', model, choices: [{ index: 0, delta, finish_reason: fr }] })}\n\n`);
   for (const c of (reasoning || '').match(/[\s\S]{1,40}/g) || []) chunk({ reasoning_content: c });
   for (const c of content.match(/[\s\S]{1,40}/g) || ['']) chunk({ content: c });
   // a reply given as a tool call (some presets make the model answer through a tool): arguments in pieces
-  if (toolArgs) {
-    const args = JSON.stringify(toolArgs);
-    chunk({ tool_calls: [{ index: 0, id: 'call_mock', type: 'function', function: { name: 'reply_tool', arguments: '' } }] });
-    for (const c of args.match(/[\s\S]{1,30}/g) || []) chunk({ tool_calls: [{ index: 0, function: { arguments: c } }] });
+  const calls = replyTools({toolArgs, toolCalls});
+  for (const [index,call] of calls.entries()) {
+    chunk({ tool_calls: [{ index, id: call.id, type: 'function', function: { name: call.function.name, arguments: '' } }] });
+    for (const c of call.function.arguments.match(/[\s\S]{1,30}/g) || []) chunk({ tool_calls: [{ index, function: { arguments: c } }] });
   }
-  chunk({}, finish || (toolArgs ? 'tool_calls' : 'stop'));
+  chunk({}, finish || (calls.length ? 'tool_calls' : 'stop'));
   // like OpenAI/Venice: the usage chunk (empty choices) only when stream_options.include_usage is set
   // like Venice: the usage chunk also carries what the request cost
   if (includeUsage) res.write(`data: ${JSON.stringify({ id: 'mock', object: 'chat.completion.chunk', model, choices: [], usage: usage || { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }, cost: { usd: 0.0005, diem: 0 } })}\n\n`);
@@ -122,7 +126,8 @@ function reply(res, body, content, extra = {}) {
   if (body.stream) return streamCompletion(res, content, body.model, { ...extra, includeUsage: !!body.stream_options?.include_usage });
   const out = completion(content, body.model);
   if (extra.reasoning) out.choices[0].message.reasoning_content = extra.reasoning;
-  if (extra.toolArgs) { out.choices[0].message.tool_calls = [{ id: 'call_mock', type: 'function', function: { name: 'reply_tool', arguments: JSON.stringify(extra.toolArgs) } }]; out.choices[0].finish_reason = 'tool_calls'; }
+  const calls = replyTools(extra);
+  if (calls.length) { out.choices[0].message.tool_calls = calls; out.choices[0].finish_reason = 'tool_calls'; }
   if (extra.finish) out.choices[0].finish_reason = extra.finish;
   if (extra.usage) out.usage = extra.usage;
   return send(res, 200, out);
@@ -188,6 +193,17 @@ const server = http.createServer(async (req, res) => {
       if (state.taskDelayMs) await sleep(state.taskDelayMs);
       const rule = findRule(state.taskRules, task, text);
       if (rule?.delayMs) await sleep(rule.delayMs);
+      if (rule?.providerReply) {
+        const status=[400,401,403,422,429,503].includes(rule.status)?rule.status:200;
+        return send(res,status,rule.providerReply);
+      }
+      if (rule?.submit && Array.isArray(body.tools) && body.tools.length) {
+        entry.submissionNames=body.tools.map(t=>t?.function?.name);
+        if(rule.rejectTools)return send(res,400,{error:{code:400,message:'This model does not support tools'}});
+        const args=JSON.stringify({content:JSON.stringify(rule.submit)});
+        return reply(res,body,null,{toolCalls:[{id:'test_submission',type:'function',
+          function:{name:entry.submissionNames[0],arguments:args}}]});
+      }
       if ((state.emptyNext[task] || 0) > 0) { state.emptyNext[task]--; entry.response = ''; entry.maxTokens = body.max_tokens; return reply(res, body, ''); }
       if ((state.malformedNext[task] || 0) > 0) { state.malformedNext[task]--; entry.response = 'not json at all'; return reply(res, body, 'Sure! Here is the analysis: not json at all'); }
       let out;
@@ -210,14 +226,18 @@ const server = http.createServer(async (req, res) => {
     else content = `默认叙事：GM 回应了「${lu.slice(0, 30)}」。`;
     state.logs.push({ type: 'main', at: Date.now(), messages, stream: !!body.stream, includeUsage: !!body.stream_options?.include_usage, response: content, model: body.model, temperature: body.temperature, venice: body.venice_parameters });
     if (state.mainDelayMs) await sleep(state.mainDelayMs);
+    if (rule?.providerReply) {
+      const status = [400,401,403,422,429,503].includes(rule.status) ? rule.status : 200;
+      return send(res, status, rule.providerReply);
+    }
     // a stream that starts and then goes silent without ever closing (a dead connection)
     if (state.mainStallNext > 0 && body.stream) { state.mainStallNext--; res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Access-Control-Allow-Origin': '*' }); res.write(`data: ${JSON.stringify({ id: 'mock', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta: { reasoning_content: 'thinking' }, finish_reason: null }] })}
 
 `); return; }
     // A queued { content, reasoning } reply carries API-level reasoning (reasoning_content), like DeepSeek/Venice.
-    let reasoning = null, finish = null, usage = null, toolArgs = null;
-    if (content && typeof content === 'object') { ({ reasoning, finish, usage, toolArgs } = content); content = content.content; }
-    return reply(res, body, content, { reasoning, finish, usage, toolArgs });
+    let reasoning = null, finish = null, usage = null, toolArgs = null, toolCalls = null;
+    if (content && typeof content === 'object') { ({ reasoning, finish, usage, toolArgs, toolCalls } = content); content = content.content; }
+    return reply(res, body, content, { reasoning, finish, usage, toolArgs, toolCalls });
   }
   send(res, 404, { error: 'not found', url });
 });

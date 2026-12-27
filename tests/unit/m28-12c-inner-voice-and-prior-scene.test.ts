@@ -127,7 +127,7 @@ describe('M28.12c Upgrade 1: first-person inner_voice schema, cache, GM isolatio
     (x.host as any).loadMindPlans = () => loadPersistedMindPlans('test-user', storage);
 
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(2, 8, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     const miraVoice = '啧，都这副模样了还硬撑着说没事……算了，先别拆穿他，替他把门闩扣严实再说。';
     const guardVoice = '夜里风这么冷，这两个年轻人怎么还不肯进屋喝口热汤。';
@@ -287,7 +287,7 @@ describe('M28.12c Upgrade 2: evaluate prior_scene object permanence', () => {
 
     const x = makeEngine();
     await x.engine.bind(JSON.stringify(raw), { startTick: tick(0, 10, 0), mode: 'new' });
-    await x.engine.reconcile('init');
+    await x.engine.reconcile('init', { allowModel: true });
 
     const capturedEvalInputs: any[] = [];
     x.model.on('evaluate', null, (inp: any) => {

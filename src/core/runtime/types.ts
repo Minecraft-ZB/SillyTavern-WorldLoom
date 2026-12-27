@@ -4,7 +4,7 @@ import type { CanonPack, FactDelta, FactValue, HardAnchorPolicy, Id, LedgerRecor
 export const STORAGE_VERSION = 1;
 /** Release version: shown to users, and written into campaigns and backups as the version that made them (kept equal
  *  to package.json/manifest.json by a unit test). */
-export const ENGINE_RELEASE = '2.2.2';
+export const ENGINE_RELEASE = '2.3.0';
 
 export type RecordDraft = Omit<LedgerRecord, 'sequence' | 'branchId' | 'commitId'>;
 
@@ -62,6 +62,8 @@ export interface PersistedTurnMindPlans {
 
 /** Persisted interpretation of one message variant (keyed by messageId:variantId:contentHash). */
 export interface Interpretation {
+  /** UI-only notes from this exact reply, never facts, assets or future model input. */
+  gearNotes?: import('./gear-evidence').GearNote[];
   key: string;
   messageId: string;
   variantId: string;
@@ -153,6 +155,7 @@ export interface PlanStep {
 }
 
 export interface PlanRevision {
+  anchorPolicy?: HardAnchorPolicy;
   planId: string;
   worldRevision: number;
   sourcePrefixHash: string;
@@ -335,6 +338,8 @@ export interface CampaignData {
   packVersion: string;
   binding: Binding;
   bootstrapRecords: RecordDraft[];
+  /** New material already past its window when this branch was updated, not lived history. */
+  referenceOnlyEventIds?: Id[];
   revision: number;
   acceptedHead: string | null;
   transcriptFingerprint: string;
@@ -351,6 +356,8 @@ export interface CampaignData {
   configRevisions: { at: number; summary: string }[];
   /** Only explicitly selected per-game gameplay options. Never connection settings. */
   workshopSettings?: Partial<import('./engine').EngineSettings>;
+  /** Options explicitly confirmed in the database-independent workshop. */
+  confirmedLocalKeys?: string[];
   workshopPanel?: {promptNotes?:import('./prompt-policy').PromptPolicy['local'];affinityTags?:string;recordPanelTies?:boolean;autoRecall?:boolean};
   /** Last durable-save verification token (adapter-owned). */
   saveToken?: string;
@@ -394,6 +401,8 @@ export interface CampaignData {
   /** 本局设定: changes the user added by hand, and the checked lorebook / pack overrides of this game. */
   worldManual?: import('./worldset').WorldChange[];
   worldSettings?: import('./worldset').WorldSettings;
+  /** Worldbook entry edits belong to a specific world even if the mounted book and uid are the same. */
+  inactiveLoreOverrides?: Record<string,import('./worldset').WorldOverride[]>;
   /** Whether a person knows in advance about a canon event they take part in ("eventId|personId"): a judgement about
    *  the pack's story, asked once per pair (companions' next events). */
   foreknowledge?: Record<string, { knows: boolean; how: string }>;
@@ -401,6 +410,10 @@ export interface CampaignData {
   worldProfileId?: string;
   /** M19 Worldbook baseline snapshot captured at bind / incremental sync for 0-cost drift & swap guard. */
   worldBaseline?: import('./world-baseline').WorldbookBaseline;
+  /** Inactive snapshots are never used for a different profile. */
+  inactiveWorldBaselines?: Record<string,import('./world-baseline').WorldbookBaseline>;
+  /** Kept verbatim on explicit recapture. Never used for automatic diff, restore or recall. */
+  unclaimedWorldBaselines?: import('./world-baseline').WorldbookBaseline[];
   /** M26 Multi-world convergence topology metadata (omitted on single-world campaigns). */
   convergence?: import('../domain/world-convergence').ConvergenceConfig;
   /** M28.15: Per-chat memory-only worldbook temporal variant routes (persisted per chat/branch, 0 disk lorebook edits). */

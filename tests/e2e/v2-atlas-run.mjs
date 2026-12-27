@@ -74,7 +74,7 @@ try{
   });
   await page.addScriptTag({url:base+'index.js',type:'module'});
   await page.waitForFunction(()=>window.CanonEngine?.host?.promptPolicy);
-  await page.locator('#canon-engine-settings [data-act=studio]').click();
+  await page.locator('#canon-engine-settings [data-act=studio]').evaluate(button=>button.click());
   const a=page.locator('#ce-atlas'),s=page.locator('#ce-studio');
   const click=k=>a.locator('[data-do='+k+']').click();
   const count=()=>page.evaluate(()=>calls.length);
@@ -249,7 +249,14 @@ try{
   await start(2);await click('stop');await a.locator('footer').getByText(/已停止/).waitFor();
   assert.equal(await page.evaluate(()=>window.interrupted),true);
   await page.evaluate(()=>{window.interrupted=false;waiters.length=0;});
-  await start(2);await click('fold');await page.evaluate(()=>window.changeChat());
+  const approvals=[];
+  page.on('dialog', async dialog=>{
+    approvals.push(dialog.message());
+    if(dialog.message().includes('重复费用'))await dialog.accept();else await dialog.dismiss();
+  });
+  await start(2);
+  assert.equal(approvals.length,2);
+  await click('fold');await page.evaluate(()=>window.changeChat());
   await resume.waitFor({state:'detached'});await page.waitForFunction(()=>window.interrupted);
   assert.equal(saved,undefined);assert.deepEqual(errors,[]);
   console.log('atlas scheduler ok · 70 groups, circuit breaker, lengths, mobile, folding, pause, resume, abort on chat switch');

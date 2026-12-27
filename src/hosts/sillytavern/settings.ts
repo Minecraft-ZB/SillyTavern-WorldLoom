@@ -39,8 +39,23 @@ export interface StSettings extends EngineSettings {
   /** Connection profile for 装束与随身物追踪 ('' = the analysis connection), and its optional extra body. */
   gearProfileId: string;
   gearExtraBody: string;
-  /** Enable one-shot structured submission tool calling for sensitive background tasks (`gear`, `mind`). */
+  /** Master switch for gear, mind and all opt-in result tools. */
   taskToolSubmit: boolean;
+  taskToolPilot: boolean;
+  taskToolTurn: boolean;
+  taskToolPersona: boolean;
+  taskToolWorld: boolean;
+  taskToolReactions: boolean;
+  taskToolImpact: boolean;
+  taskToolPlan: boolean;
+  taskToolTimeline: boolean;
+  taskToolLiving: boolean;
+  taskToolCopilot: boolean;
+  taskToolCombat: boolean;
+  taskToolStudio: boolean;
+  taskPrefixStudio: boolean;
+  taskPrefixWorkshop: boolean;
+  taskPrefixRecall: boolean;
   /** Connection profile for the copilot ('' = the analysis connection). */
   copilotProfileId: string;
   /** Optional semantic vector recall settings (non-secret; API keys stay local-only). */
@@ -59,7 +74,8 @@ export interface StSettings extends EngineSettings {
 
 export const ST_DEFAULTS: StSettings = {
   ...DEFAULT_SETTINGS, recordPanelTies:true, inspectorOpen: false, ignorePersonaSections: false, notifyDone: true, notifySound: true, taskTemperature: 0.2,
-  taskProfileId: '', taskExtraBody: '', taskBackupProfileId: '', taskBackupExtraBody: '', ignoreFirstMessage: false, mindProfileId: '', gearProfileId: '', gearExtraBody: '', taskToolSubmit: true, copilotProfileId: '',
+  taskProfileId: '', taskExtraBody: '', taskBackupProfileId: '', taskBackupExtraBody: '', ignoreFirstMessage: false, mindProfileId: '', gearProfileId: '', gearExtraBody: '', taskToolSubmit: true, taskToolPilot: false, taskToolTurn: false, taskToolPersona: false, taskToolWorld: false, taskToolReactions: false, taskToolImpact: false, taskToolPlan: false, taskToolTimeline: false, taskToolLiving: false, taskToolCopilot: false, taskToolCombat: false,
+  taskToolStudio:false, taskPrefixStudio:false, taskPrefixWorkshop:false, taskPrefixRecall:false, copilotProfileId: '',
   showBarWhenUnbound: false, livingMode: LIVING_MODE_DEFAULT, autoHideKeepFloors: DEFAULT_AUTO_HIDE_KEEP_FLOORS, preferUnifiedConsole: false,
 };
 
@@ -69,6 +85,20 @@ export function accountSettings(es:{canonEngine?:Partial<StSettings>}):StSetting
   migrateSettings(saved);
   for(const [key,value] of Object.entries(ST_DEFAULTS)){
     if(!Object.hasOwn(saved,key))Object.assign(saved,{[key]:value});
+  }
+  saved.taskToolPilot = saved.taskToolPilot === true;
+  saved.taskToolTurn = saved.taskToolTurn === true;
+  saved.taskToolPersona = saved.taskToolPersona === true;
+  saved.taskToolWorld = saved.taskToolWorld === true;
+  saved.taskToolReactions = saved.taskToolReactions === true;
+  saved.taskToolImpact = saved.taskToolImpact === true;
+  saved.taskToolPlan = saved.taskToolPlan === true;
+  saved.taskToolTimeline = saved.taskToolTimeline === true;
+  saved.taskToolLiving = saved.taskToolLiving === true;
+  saved.taskToolCopilot = saved.taskToolCopilot === true;
+  saved.taskToolCombat = saved.taskToolCombat === true;
+  for(const key of ['taskToolStudio','taskPrefixStudio','taskPrefixWorkshop','taskPrefixRecall'] as const){
+    saved[key]=saved[key]===true;
   }
   if (Object.hasOwn(saved, 'taskPrePrompt')) {
     if (saved.taskPrePrompt == null) delete saved.taskPrePrompt;

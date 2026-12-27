@@ -1,13 +1,14 @@
 // One controller per confirmed run. Counts *attempts* independently of saved
 // fragments. No unbounded retries. Draining a queue never cancels an in-flight save.
+import {DispatchHold} from './task-progress';
+import {rateLimited as limited, uncertain} from './work-policy';
 export type Stage='extract'|'review'|'scout';
 export const stageName={extract:'提取',review:'终审',scout:'粗读'};
-export type Status=((phase:'等待返回'|'模型处理中'|'解析结果'|'验证结果')=>void)&{request?:number;group?:string;units?:string[];check?:boolean;repair?:string};
+export type Status=((phase:'等待返回'|'模型处理中'|'解析结果'|'验证结果')=>void)&{request?:number;group?:string;units?:string[];check?:boolean;repair?:string;invalidate?:()=>Promise<void>};
 export type Policy={calls:number;rpm:number;usd:number;retries:number;split:boolean;timeout:number};
 export type LaneState={active:number;max:number;limit:number;good:number;last:string;consecutive:number;cool:number};
 export const truncated=(s:string)=>/答复被截断|输出被截断|finish_reason.{0,5}length/i.test(s);
-const limited=(s:string)=>/(?:^|HTTP\s*|status[:\s]+)429\b|限流|rate.limit|too many requests/i.test(s);
-const transient=(s:string)=>limited(s)||/超时|timeout|HTTP 5\d\d|failed to fetch|network error/i.test(s);
+
 export class Pause extends Error {}
 export function positive(n:number){
   if(!Number.isSafeInteger(n)||n<1)throw Error('同时处理的组数必须是正整数。');
@@ -19,6 +20,7 @@ export function allowance(base:number,limit:number,extra:boolean){
 export type Usage={request?:number;group?:string;stage:Stage;model:string;route:string;ms:number;chars:number;limit?:number;finish:string;format?:'工具参数'|'文字答复'|'结构化文字'|'普通文字'|'未识别到内容';estimated:boolean;usd?:number;
   input?:number;out?:number;reasoning?:number;visible?:number;cached?:number;off:boolean};
 export class AtlasRun{
+  ledger?:{summary:()=>string;detail:()=>string};
   readonly lanes:Record<Stage,LaneState>;
   private stamps:number[]=[];
   private wake=new Set<()=>void>();
@@ -74,14 +76,21 @@ export class AtlasRun{
       !Number.isSafeInteger(policy.retries)||policy.retries<0||policy.retries>5||!Number.isInteger(policy.timeout)||policy.timeout<1||policy.timeout>86400)
       throw Error('请检查请求次数、费用、等待时间或重试设置。');
   }
+  readonly hold=new DispatchHold();
+  toggleDispatch(){
+    if(this.reason||this.signal.aborted)return;
+    if(this.hold.paused)this.hold.resume();else this.hold.pause();
+    this.wakeAll();this.change();
+  }
   pause(reason:string){
     if(!this.reason)this.reason=reason;
+    this.hold.resume();
     this.wakeAll();
     this.change();
   }
   check(){
     this.signal.throwIfAborted();
-    if(this.reason)throw new Pause('已暂停 · '+this.reason+'。已保存的结果可复用，调整设置后再次开始。');
+    if(this.reason)throw new Pause('已暂停 · '+this.reason.replace(/。$/,'')+'。已保存的结果可复用，请核对后再继续。');
   }
   charge=(amount:number|null)=>{
     if(amount==null||!Number.isFinite(amount)||amount<0){
@@ -108,6 +117,7 @@ export class AtlasRun{
   }
   private enter(lane:LaneState){
     this.check();
+    if(this.hold.paused)return this.hold.wait(this.signal);
     if(this.attempted>=this.policy.calls){this.pause('已到本轮请求次数上限');this.check();}
     const now=Date.now(),rpm=this.policy.rpm;
     while(this.stamps.length&&now-this.stamps[0]>=60000)this.stamps.shift();
@@ -142,8 +152,10 @@ export class AtlasRun{
       }catch(e){
         this.signal.throwIfAborted();
         if(e instanceof Pause)throw e;
+        await status.invalidate?.();
         const msg=String((e as Error)?.message||'请求失败');
         const kind=truncated(msg)?'输出截断':limited(msg)?'接口限流':msg.replace(/\d+/g,'#').slice(0,80);
+        if(uncertain(e))this.pause('请求结果未知，可能已计费。请核对后再继续，未自动重发。');
         const canRetry=!this.reason&&attempt<this.policy.retries&&this.attempted<this.policy.calls;
         const correction=canRetry?this.retryFormat?.(status,msg):undefined;
         this.errors++;lane.good=0;
@@ -158,7 +170,7 @@ export class AtlasRun{
         }
         if(/Luker 实时通道未就绪|仅收到 Luker 任务回执/.test(msg))this.pause(msg);
         if(lane.consecutive>=5)this.pause(stageName[stage]+'连续 5 次出现同类错误 · '+kind);
-        if(this.reason||!canRetry||!correction&&!transient(msg))throw e;
+        if(this.reason||!canRetry||!correction&&!limited(msg))throw e;
         if(correction)repair=correction;
         this.retries++;
         // A definite, malformed response is safe to correct immediately.

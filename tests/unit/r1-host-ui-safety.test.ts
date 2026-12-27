@@ -633,7 +633,7 @@ function makeHarness(overrides?: {
   const settings: any = {
     ...DEFAULT_SETTINGS,
     uiLang: 'zh',
-    taskProfileId: '',
+    taskProfileId: '__chat__',
   };
 
   return { engine, host, settings, bind, reconcile, cancel };
@@ -757,8 +757,9 @@ describe('R1 Host UI: #ce-binding P0 billing safety (E.cancel on close/Escape)',
     expect(closeBtn.textContent).toBe(t('close'));
 
     // Start binding
+    modalEl.querySelector('[data-takeover-card="full"]')!.click();
     modalEl.querySelector('.canon-confirm')!.click();
-    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding'); });
+    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding', {allowModel:true}); });
 
     // Button label makes cancellation explicit while binding is in flight
     expect(closeBtn.textContent).toBe('取消并停止');
@@ -786,8 +787,9 @@ describe('R1 Host UI: #ce-binding P0 billing safety (E.cancel on close/Escape)',
 
     openBindWizard('{}');
     const modalEl = body.querySelector('#ce-binding')!;
+    modalEl.querySelector('[data-takeover-card="full"]')!.click();
     modalEl.querySelector('.canon-confirm')!.click();
-    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding'); });
+    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding', {allowModel:true}); });
 
     doc.dispatchKeydown('Escape');
     expect(cancel).toHaveBeenCalledTimes(1);
@@ -807,8 +809,9 @@ describe('R1 Host UI: #ce-binding P0 billing safety (E.cancel on close/Escape)',
 
     openBindWizard('{}');
     const modalEl = body.querySelector('#ce-binding')!;
+    modalEl.querySelector('[data-takeover-card="full"]')!.click();
     modalEl.querySelector('.canon-confirm')!.click();
-    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding'); });
+    await vi.waitFor(() => { expect(reconcile).toHaveBeenCalledWith('binding', {allowModel:true}); });
 
     modalEl.click();
     expect(cancel).toHaveBeenCalledTimes(1);

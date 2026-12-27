@@ -17,7 +17,7 @@ describe('audit: a game that starts on a HARD deadline', () => {
     const status = async (start: number) => {
       const x = makeEngine();
       await x.engine.bind(demo, { startTick: start, mode: 'new' });
-      await x.engine.reconcile('t');
+      await x.engine.reconcile('t', { allowModel: true });
       x.host.addUser('I look around.');
       const ok = await x.engine.runOperation('normal');
       return { recovery: x.engine.campaign()!.recoveryState.status, turn: ok };
@@ -31,7 +31,7 @@ describe('audit: a game that starts on a HARD deadline', () => {
     const x = makeEngine();
     x.host.chat.length = 0;
     await x.engine.bind(demo, { startTick: HARD_AT, mode: 'new' });
-    await x.engine.reconcile('t');
+    await x.engine.reconcile('t', { allowModel: true });
     x.host.addUser('I look around.');
     expect(await x.engine.runOperation('normal')).toBe(true);
   });

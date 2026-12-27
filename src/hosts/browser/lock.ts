@@ -1,7 +1,7 @@
 // Single-writer ownership per campaign within one browser profile, for the hosts that run in a browser.
 // Web Locks decide where the browser has them: one context holds a campaign's lock, the others are told so at once
 // (atomic across the tabs of an origin), and the browser releases it when the holder's tab goes away. Without Web
-// Locks, and until the first answer arrives, a localStorage heartbeat decides (read, then write: two tabs starting in
+// Locks, a localStorage heartbeat decides (read, then write: two tabs starting in
 // the same instant can both think they own it until the next beat).
 // This is browser-local only; it is NOT server-wide concurrency protection (see COMPATIBILITY.md).
 const PREFIX = 'canonEngine.writer.';
@@ -9,6 +9,8 @@ const STALE_MS = 6000;
 
 interface LockManagerLike { request(name: string, options: { ifAvailable: boolean }, callback: (lock: unknown) => unknown): Promise<unknown> }
 const lockManager = (): LockManagerLike | null => (typeof navigator !== 'undefined' && (navigator as unknown as { locks?: LockManagerLike }).locks) || null;
+
+export type WriterObservation = 'none' | 'mismatch' | 'waiting' | 'here' | 'other' | 'unknown';
 
 export class WriterLock {
   private instanceId: string;
@@ -66,12 +68,21 @@ export class WriterLock {
     if (fromTimer && typeof document !== 'undefined' && document.hidden && this.held === false) {
       return;
     }
-    void this.ask();
+    // The heartbeat must never grant permission while Web Locks is still deciding.
+    if (lockManager()) {
+      this.owner = false;
+      void this.ask();
+      return;
+    }
     if (this.held === false) { this.owner = false; return; }
     const cur = this.read();
     if (!cur || cur.id === this.instanceId || Date.now() - cur.ts > STALE_MS) {
-      try { localStorage.setItem(PREFIX + this.sessionId, JSON.stringify({ id: this.instanceId, ts: Date.now() })); } catch { /* storage unavailable: assume owner */ }
-      this.owner = true;
+      try {
+        if (!cur || cur.id !== this.instanceId || Date.now() - cur.ts >= 1500) {
+          localStorage.setItem(PREFIX + this.sessionId, JSON.stringify({ id: this.instanceId, ts: Date.now() }));
+          this.owner = this.read()?.id === this.instanceId;
+        } else this.owner = true;
+      } catch { this.owner = false; }
     } else {
       this.owner = false;
     }
@@ -91,8 +102,27 @@ export class WriterLock {
   /** setCampaign, and the answer once it is known (the Web Lock's where there is one). */
   async acquire(sessionId: string): Promise<boolean> {
     this.setCampaign(sessionId);
+    const epoch = this.epoch;
     await this.ask();
-    return this.isOwner();
+    return this.epoch === epoch && this.owns(sessionId);
+  }
+
+  /** Passive evidence only. Calling owns()/isOwner() here would compete for a
+   * lock or renew the fallback lease just by opening the diagnostic report. */
+  observe(key: string | null): WriterObservation {
+    if (!key) return 'none';
+    if (key !== this.sessionId) return 'mismatch';
+    if (this.held === true) return 'here';
+    if (this.held === false) return 'other';
+    if (this.asking) return 'waiting';
+    if (lockManager()) return 'unknown';
+    const cur = this.read();
+    if (!cur || !cur.id || !Number.isFinite(cur.ts) || Date.now() - cur.ts > STALE_MS) return 'unknown';
+    return cur.id === this.instanceId ? 'here' : 'other';
+  }
+
+  owns(key: string | null): boolean {
+    return !!key && key === this.sessionId && this.isOwner();
   }
 
   isOwner(): boolean {

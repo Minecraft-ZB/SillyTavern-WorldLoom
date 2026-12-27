@@ -8,6 +8,7 @@
 //     happened results in.
 //   - "Accept as it stands": the message the engine stopped at is taken as it is; where it disagrees with the books,
 //     the message's version is recorded.
+import { textGearSlot } from '../runtime/gear-evidence';
 import type { LoadedPack } from '../domain/pack';
 import { coerceClaimValue, valuesEqual } from '../domain/pack';
 import { factAt } from '../domain/reducer';
@@ -95,7 +96,20 @@ export function checkProposal(index: WorldIndex, out: CopilotOut, policy: HardAn
       continue;
     }
     let value: FactValue = coerceClaimValue(pack, c.predicate, c.value);
-    const t = p?.value_type || (Array.isArray(cur.value) ? 'entity_set' : typeof cur.value);
+    // Never relax a pack-declared entity_set. Only these undeclared runtime
+    // fields store literal item names rather than references to world entities.
+    const textList = !p && textGearSlot(c.predicate) && Array.isArray(cur.value);
+    const t = p?.value_type || (textList ? 'gear_list' : Array.isArray(cur.value) ? 'entity_set' : typeof cur.value);
+    if (t === 'gear_list') {
+      if (!Array.isArray(value) || !value.length || value.some(v => typeof v !== 'string' || !v.trim() || v.length > 120) ||
+          value.length > (c.predicate === 'equipment' ? 16 : 20)) {
+        errors.push(at + ': 请填写物品名称，清空时请用移除。'); continue;
+      }
+      value = uniq(value.map(v => v.trim()));
+    }
+    if (c.predicate === 'holder' && index.entityKind(eid) !== 'object') {
+      errors.push(at + ': 持有者应记录在物品上，不能把人物当成被持有的物品。'); continue;
+    }
     if (t === 'boolean' && typeof value !== 'boolean') { errors.push(`${at}: the value must be true or false`); continue; }
     if (t === 'number' && typeof value !== 'number') { errors.push(`${at}: the value must be a number`); continue; }
     if (t === 'string' && (typeof value !== 'string' || !value.trim())) { errors.push(`${at}: the value must be text`); continue; }

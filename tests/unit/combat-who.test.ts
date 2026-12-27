@@ -185,3 +185,19 @@ describe('who and what the message brings into a fight', () => {
     expect(names).toMatchObject([{ words: 'medic woman', id: 'mira', source: 'player' }]);
   });
 });
+
+describe('M31 · unique identification in fights',()=>{
+  it.each([
+    {people:[{name:'medic woman',id:'mira'},{name:'medic woman',id:'council'}],things:[]},
+    {people:[{name:'medic woman',id:'unknown'}],things:[]},
+    {people:[{name:'someone else',id:'mira'}],things:[]},
+    {people:[{name:'medic woman',id:'mira'}],things:[{seen:99,id:'cb-gas'}]},
+    {people:[],things:[{seen:1,id:'cb-gas'},{seen:1,id:'cb-gas'}]},
+  ])('does not mutate the roster before validating the whole answer %#',async answer=>{
+    const L=pack(),idx=new WorldIndex(L,reduce(L,[])),f=fight(),p=port(answer);
+    Object.assign(p,{captureCombatRead:()=>()=>{}});
+    await expect(identifyInFight({port:p,index:idx,fight:f,text:TEXT,timeLabel:'D0 09:00',lore:[],near:[],operationId:'trial'})).rejects.toThrow();
+    expect(f.participants).toContain('medic woman');
+    expect(p.seen).toHaveLength(1);
+  });
+});

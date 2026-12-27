@@ -140,7 +140,7 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
     expect(c.binding.takeoverBaselineIds).toEqual(x.host.chat.map((m) => m.mid));
     expect(c.binding.examinedMessages).toBe(45);
 
-    const r = await x.engine.reconcile('binding');
+    const r = await x.engine.reconcile('binding', { allowModel: true });
     expect(r).not.toBeNull();
     expect(r!.issue).toBeNull();
     expect(r!.applied).toHaveLength(0);
@@ -198,7 +198,7 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
     expect(c.binding.takeoverBaselineIds).toHaveLength(35);
     expect(c.binding.takeoverBaselineIds).toEqual(x.host.chat.slice(0, 35).map((m) => m.mid));
 
-    const r = await x.engine.reconcile('binding');
+    const r = await x.engine.reconcile('binding', { allowModel: true });
     expect(r!.issue).toBeNull();
     expect(r!.applied).toHaveLength(10);
     expect(r!.applied.map((a) => a.index)).toEqual([35, 36, 37, 38, 39, 40, 41, 42, 43, 44]);
@@ -242,7 +242,7 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
         if (s.phase === 'reconciling' && s.message.startsWith('Examining message')) enStatuses.push(s.message);
       });
       await enX.engine.bind(demo, { startTick: START, mode: 'existing', takeoverScope: 'recent', takeoverRecentCount: 10 });
-      await enX.engine.reconcile('binding');
+      await enX.engine.reconcile('binding', { allowModel: true });
       expect(enStatuses.some((m) => m.includes('1/10') && m.includes('#36/45'))).toBe(true);
       expect(enStatuses.some((m) => m.includes('10/10') && m.includes('#45/45'))).toBe(true);
     } finally {
@@ -261,7 +261,7 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
     expect(c.binding.takeoverBaselineIds).toHaveLength(25);
     expect(c.binding.takeoverBaselineIds).toEqual(x.host.chat.slice(0, 25).map((m) => m.mid));
 
-    const r = await x.engine.reconcile('binding');
+    const r = await x.engine.reconcile('binding', { allowModel: true });
     expect(r!.issue).toBeNull();
     expect(r!.applied).toHaveLength(20);
     expect(r!.applied[0].index).toBe(25);
@@ -289,9 +289,9 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
     await x.engine.bind(demo, { startTick: START, mode: 'existing', takeoverScope: 'recent', takeoverRecentCount: 2 });
     const c = x.engine.campaign()!;
     // Last 2 non-system entries are m4 (index 4) and m5 (index 5), so cutIndex = 4
-    expect(c.binding.takeoverSkipCount).toBe(4);
-    expect(c.binding.takeoverBaselineIds).toEqual(['sys_0', 'm1', 'm2', 'sys_3']);
-    const r = await x.engine.reconcile('binding');
+    expect(c.binding.takeoverSkipCount).toBe(2);
+    expect(c.binding.takeoverBaselineIds).toEqual(['m1', 'm2']);
+    const r = await x.engine.reconcile('binding', { allowModel: true });
     expect(r!.issue).toBeNull();
     expect(r!.applied.map((a) => a.interp.messageId)).toEqual(['m4', 'm5']);
 
@@ -301,7 +301,7 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
     await y.engine.bind(demo, { startTick: START, mode: 'existing', takeoverScope: 'recent', takeoverRecentCount: 20 });
     expect(y.engine.campaign()!.binding.takeoverBaselineIds).toBeUndefined();
     expect(y.engine.campaign()!.binding.takeoverSkipCount).toBeUndefined();
-    const ry = await y.engine.reconcile('binding');
+    const ry = await y.engine.reconcile('binding', { allowModel: true });
     expect(ry!.issue).toBeNull();
     expect(ry!.applied).toHaveLength(8);
   });
@@ -313,7 +313,7 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
     const c = x.engine.campaign()!;
     expect(c.binding.takeoverBaselineIds).toBeUndefined();
     expect(c.binding.takeoverSkipCount).toBeUndefined();
-    const r = await x.engine.reconcile('binding');
+    const r = await x.engine.reconcile('binding', { allowModel: true });
     expect(r!.issue).toBeNull();
     expect(r!.applied).toHaveLength(45);
     expect(x.model.tasks('extract_user')).toHaveLength(22);
@@ -327,7 +327,7 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
     expect(cy.binding.takeoverScope).toBeUndefined();
     expect(cy.binding.takeoverSkipCount).toBeUndefined();
     expect(cy.binding.takeoverBaselineIds).toBeUndefined();
-    const ry = await y.engine.reconcile('binding');
+    const ry = await y.engine.reconcile('binding', { allowModel: true });
     expect(ry!.issue).toBeNull();
     expect(ry!.applied).toHaveLength(5);
 
@@ -344,7 +344,7 @@ describe('R2 takeover scope: edit, delete, swipe, continue, branch & v2 import e
     const x = makeEngine();
     seedExistingChat(x, 45);
     await x.engine.bind(demo, { startTick: START, mode: 'existing', takeoverScope: 'latest' });
-    await x.engine.reconcile('binding');
+    await x.engine.reconcile('binding', { allowModel: true });
     expect(x.model.calls).toHaveLength(0);
 
     const ok = await runNormalTurn(
@@ -435,7 +435,10 @@ describe('R2 takeover scope: edit, delete, swipe, continue, branch & v2 import e
       occurrences: [occ('o2', 'Mira hurries past', 'Mira hurries past the quay', { actors: ['mira'] })],
     });
     x.engine.sourceChanged('message_swiped');
-    const rPost = await x.engine.reconcile('message_swiped');
+    await x.engine.reconcile('message_swiped');
+    expect(x.engine.status.errorKind).toBe('pending_backfill');
+    expect(x.model.tasks('evaluate').length).toBe(evalsBeforePostSwipe);
+    const rPost = await x.engine.reconcile('manual_rebuild', { allowModel: true });
     expect(rPost!.issue).toBeNull();
     expect(x.model.tasks('evaluate').length).toBe(evalsBeforePostSwipe + 1);
     expect(rPost!.applied).toHaveLength(2);
@@ -498,7 +501,7 @@ describe('R2 takeover scope: edit, delete, swipe, continue, branch & v2 import e
       { role: 'user', text: 'Old baseline user [B1]', mid: 'b1', vid: 'v0' },
     ];
     await x.engine.bind(demo, { startTick: START, mode: 'existing', takeoverScope: 'latest' });
-    await x.engine.reconcile('binding');
+    await x.engine.reconcile('binding', { allowModel: true });
     await runNormalTurn(x, 'New user turn [N2]', 'New GM turn [N3]', { scene_end: at(1, 9, 40) });
 
     const c = x.engine.campaign()!;

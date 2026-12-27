@@ -566,7 +566,10 @@ function createHarness(opts?: {
     notices: [],
     noticeSeq: 0,
     current: {
-      index: { playerId: 'p1', entityName: (id: string) => id, entityKind: () => 'person' },
+      index: {
+          state: { occurrences:new Map(), runtimeEntities:new Map(), recordById:new Map() },
+          pack: { pack:{sources:[]}, entities:new Map(['p1'].map(id=>[id, { id, kind:'person', source_refs:[] }])) },
+          playerId: 'p1', entityName: (id: string) => id, entityKind: () => 'person' },
       replay: { issue: null, fingerprint: 'fp-1', applied: [], state: { clock: { lo: now, hi: now } } },
     },
     campaign: () => camp,
@@ -584,6 +587,7 @@ function createHarness(opts?: {
     setPacing,
     nextDock,
     leapPlan: vi.fn((tick: number) => ({ chapters: opts?.chapters ?? [{ to: tick, after: null }] })),
+    topicBlockCount: vi.fn(() => topicBlocks.length),
     integrationView,
     worldView: () => ({ unchecked: [], overrides: [], additions: [], manual: [] }),
     inspector: () => ({
@@ -765,8 +769,11 @@ describe('M17 Host UI: #ce-hub pacing, topic-block hint & status bar invariant',
       ],
     });
     mountUi(engine, host, () => settings, () => null);
-
+    engine.integrationView.mockClear();
     body.querySelector('#canon-engine-status [data-act="hub"]')!.click();
+
+    expect(engine.topicBlockCount).toHaveBeenCalled();
+    expect(engine.integrationView).not.toHaveBeenCalled();
     const hub = body.querySelector('#ce-hub')!;
     const hintBtn = hub.querySelector('.ch-topic-hint')!;
     expect(hintBtn).toBeTruthy();

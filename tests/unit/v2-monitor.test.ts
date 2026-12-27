@@ -12,7 +12,7 @@ const success={outcome:'committed',revision:2,notes:[]};
 async function setup(){
   const x=makeEngine();
   await x.engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'new'});
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   const log:Recording[]=[];
   Object.assign(x.host,{monitor:(s:MonitorStart)=>{
     const r=new Recording(s,()=>{});log.push(r);return r;
@@ -93,7 +93,7 @@ describe('checkpoint monitoring',()=>{
   });
   it('separates rebuilds that really run analysis from no-op reloads',async()=>{
     const {engine,log}=await setup();
-    await engine.reconcile('changed');
+    await engine.reconcile('changed', { allowModel: true });
     await engine.reconcile('passive');
     expect(log).toHaveLength(1);
     expect(log[0].entry.op).toBe('rebuild');
@@ -102,7 +102,7 @@ describe('checkpoint monitoring',()=>{
   it('captures a swallowed rebuild save failure and an unsuccessful retry',async()=>{
     const {engine,host,log}=await setup();
     host.failNextSaves=2;
-    await engine.reconcile('changed');
+    await engine.reconcile('changed', { allowModel: true });
     expect(log[0].entry).toMatchObject({stop:'save',outcome:'failed'});
     await engine.retry();
     expect(log[1].entry).toMatchObject({op:'save',outcome:'failed',stop:'save'});

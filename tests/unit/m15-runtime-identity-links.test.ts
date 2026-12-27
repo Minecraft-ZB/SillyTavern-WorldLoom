@@ -1000,7 +1000,7 @@ describe('M15 engine.ts: inspector(false) anti-spoiler seal (USER REFINEMENT #1)
         }),
       },
     ];
-    await engine.reconcile('test_seed');
+    await engine.reconcile('test_seed', { allowModel: true });
 
     const blind = engine.inspector(false)!;
     const blindIds = blind.occurrences.map((o) => o.id);

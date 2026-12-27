@@ -14,7 +14,7 @@ import { nearHard, pendingHard } from '../domain/schedule';
 import { ABILITY_PARTS } from '../domain/types';
 import { normalizeName, valuesEqual } from '../domain/pack';
 import type { WorldIndex } from '../domain/world-query';
-import { quoteInText, uniq } from '../domain/util';
+import { EngineError, quoteInText, uniq } from '../domain/util';
 import { keyMatch, type LoreEntry } from '../runtime/lore';
 import { callStructured, type ModelPort } from '../runtime/model';
 import { PROMPTS } from '../runtime/prompts';
@@ -137,6 +137,8 @@ export async function judgeFight(a: {
   const describe = (id: Id) => (L.entities.get(id)?.static_description || a.index.state.runtimeEntities.get(id)?.description || '').slice(0, 600);
 
   // 1. what nothing says: filled in from the setting's concepts (lowest source, kept with the reply)
+  const verify=a.port.captureCombatRead?.();
+  const fail=(why:string):never=>{throw new EngineError('invalid_model_json',`战斗裁定未生效，${why}。请核对本轮行动。`);};
   let index = a.index;
   const filled: Ruling['filled'] = { links: [], styles: [] };
   const lacking = fighters.filter((id) => !linksOf(L, index.state, id).length || (id !== a.playerId && !styleOf(L, index.state, id)));
@@ -152,6 +154,19 @@ export async function judgeFight(a: {
       })),
       scene: a.recent.slice(-1500), player_message: a.playerMessage,
     }, { signal: a.signal, operationId: a.operationId, log: a.log });
+    if(verify){
+      verify();
+      const actors=new Set<Id>();
+      for(const p of out.people){
+        const linked=new Set(p.links.map(l=>l.node));
+        if(!lacking.includes(p.who)||actors.has(p.who)||linked.size!==p.links.length||p.links.length>3||
+          (p.links.length && linksOf(L,index.state,p.who).length)||
+          p.links.some(l=>N.get(l.node)?.kind!=='concept'||!l.label.trim())||
+          (p.style&&(p.who===a.playerId||styleOf(L,index.state,p.who)||Object.values(p.style).some(x=>!x.trim()))))
+          fail('补充信息覆盖既有人物或引用了无关资料');
+        actors.add(p.who);
+      }
+    }
     for (const p of out.people || []) {
       if (!lacking.includes(p.who)) continue;
       if (!linksOf(L, index.state, p.who).length) for (const l of (p.links || []).slice(0, 3)) {
@@ -283,10 +298,28 @@ export async function judgeFight(a: {
   // the ruling still had Alice cut it open)
   const keptNodes = new Set(fixed.filter((f) => L.entities.get(f.who)?.kind !== 'person').flatMap((f) => [f.who, ...linksOf(L, index.state, f.who).map((l) => l.node)]).filter((n) => inFight.includes(n)));
   const destroys = (o: CombatOut) => uniq((o.stops || []).filter((x) => keptNodes.has(x.node) && !['switched_off', 'carried_off', 'out_of_reach'].includes(String(x.how))).map((x) => x.node));
+  verify?.();
   let out = await ask({});
+  verify?.();
   let checked = checkOutcomes(out);
   const stands: string[] = [];
   const broken = destroys(out);
+  if(verify){
+    const quotes=checked.list.map(x=>normalizeName(x.quote));
+    if(!out.reasoning?.trim() || checked.unfounded.length || broken.length || checked.list.length!==(out.player_outcomes||[]).length ||
+      quotes.some(q=>!q) || new Set(quotes).size!==quotes.length)fail('缺少依据、玩家原话不符或试图改写受保护的结果');
+    const present=new Set([...fighters,...bystanders]);
+    for(const id of out.joins||[])if(!present.has(id))fail('加入者不在本场');
+    for(const x of out.exchanges) if(!present.has(x.actor)||!x.text.trim()||x.basis.some(b=>!basisOk(fixRef(b))))fail('行动人或引用的依据与本场不符');
+    for(const w of out.witnessed||[]){
+      if(!walk.nodes.some(n=>n.node.id===w.node)||!w.who.length||w.who.some(id=>!present.has(id)))fail('不能让场外人物知晓未目击的能力');
+    }
+    const stopped=new Set<Id>();
+    for(const x of out.stops||[]){
+      if(stopped.has(x.node)||!inFight.includes(x.node))fail('被停止的效果没有在本场生效');
+      stopped.add(x.node);
+    }
+  }
   if (checked.unfounded.length || broken.length) {
     if (checked.unfounded.length) notes.push(`ruling: stopped without an objective mechanism, so they stand: ${checked.unfounded.map((q) => `"${q}"`).join(', ')} (ruled again)`);
     if (broken.length) notes.push(`ruling: destroys ${broken.map((n) => `"${N.get(n)?.name || n}"`).join(', ')}, which only a later event of the story does (ruled again)`);
@@ -310,9 +343,16 @@ export async function judgeFight(a: {
     exchanges.push({ actor, text: String(x.text).trim().slice(0, 800), basis: basis.length ? basis : [{ ref: 'judgement' }], ...(x.unsupported || !basis.length || basis.every((b) => b.ref === 'judgement') ? { unsupported: true } : {}) });
   }
   const statuses: StatusChange[] = [];
+  const statusKeys=new Set<string>();
   for (const s of out.statuses || []) {
     const who = fighters.includes(s.who) ? s.who : (() => { const id = index.whoOne(s.who); return id && fighters.includes(id) ? id : null; })();
     const text = String(s.text || '').trim().slice(0, 120);
+    if(verify){
+      const key=JSON.stringify([who,normalizeName(text)]);
+      if(!who||!text||statusKeys.has(key)||(s.count!=null&&(!Number.isSafeInteger(s.count)||s.count<0)))fail('角色状态无效或相互矛盾');
+      statusKeys.add(key);
+      if(s.removed && !statusesOf(index.state,who!).some(old=>normalizeName(old.text)===normalizeName(text)))fail('不能移除不存在的状态');
+    }
     if (!who || !text) { notes.push(`ruling: a state of "${s.who}" left out (not a fighter)`); continue; }
     const count = typeof s.count === 'number' && Number.isFinite(s.count) ? Math.max(0, Math.round(s.count)) : null;
     let node = s.node && N.has(s.node) ? s.node : null;
@@ -324,9 +364,15 @@ export async function judgeFight(a: {
     // as long as a thing at work in the fight goes on (a headache from a jamming noise): lasting until it stops
     const w = s.until && typeof s.until === 'object' && 'while' in s.until ? String((s.until as { while: unknown }).while) : null;
     if (w && !inFight.includes(w)) notes.push(`ruling: the state "${text}" of ${name(who)} lasts while "${w}", not a thing at work in the fight (lasting)`);
-    const until = w ? 'lasting' : cleanUntil(s.until);
+    const event=verify && s.until && typeof s.until==='object' && 'event' in s.until ? String(s.until.event) : '';
+    if(verify && ((s.node && (node!==s.node || !walk.nodes.some(n=>n.node.id===node))) ||
+       (s.until && typeof s.until==='object' && 'minutes' in s.until && (!Number.isSafeInteger(s.until.minutes)||Number(s.until.minutes)<1)) ||
+       (w && !inFight.includes(w)) || (event && (index.state.dispositions.has(event)||!L.timeIndex.some(t=>t.id===event&&t.hi>at))) ||
+       (s.until!=null && !w && !event && !cleanUntil(s.until)))) fail('状态与本场能力或结束条件不符');
+    const until = w ? 'lasting' : event ? {event} : cleanUntil(s.until);
     // the state it takes the place of ends (one of theirs now, by its text)
     const old = s.replaces && !s.removed ? statusesOf(index.state, who).find((x) => normalizeName(x.text) === normalizeName(String(s.replaces)) && normalizeName(x.text) !== normalizeName(text)) : undefined;
+    if(verify && s.replaces && !old && !s.removed)fail('被替换的状态不存在');
     if (old) statuses.push({ entity: who, text: old.text, removed: true, source: 'play' });
     else if (s.replaces && !s.removed) notes.push(`ruling: the state "${text}" of ${name(who)} replaces "${String(s.replaces).slice(0, 60)}", which they do not have (kept both)`);
     statuses.push({ entity: who, text, ...(count !== null ? { count } : {}), ...(until ? { until } : {}), ...(w && inFight.includes(w) ? { while: w } : {}), ...(node ? { node } : {}), ...(s.removed ? { removed: true } : {}), source: 'play' });
@@ -339,10 +385,18 @@ export async function judgeFight(a: {
     // an object or a person by id, "id | name" or name (live, the gun was handed over as 「女式手枪」 and left out)
     const among = (v: string, ids: Iterable<Id>) => { const s = new Set(ids), w = v.split('|')[0].trim(); if (s.has(w)) return w; const hit = index.whoIs(v.split('|').pop()!.trim()).filter((id) => s.has(id)); return hit.length === 1 ? hit[0] : w; };
     const obj = among(String(x.object || ''), heldHere), to = x.to ? among(String(x.to), [...fighters, ...bystanders]) : null;
+    // A real transfer needs a completed exchange in this ruling. An attempted
+    // grab in the player message by itself is not proof that the item moved.
+    const transfer = /(?:接过|收下|接住|拿走|夺走|夺下|放手|脱手|被抢走|丢下|掉落|交给|移交|递给|松开|缴获|扔下|交出|落入|抢走|抢到|易手|取走|放下|落地|掉在|\b(?:catches|takes?|took|seize[ds]?|releases?|drops?|dropped|hands?|passed|gives?|gave|grabbed|snatch(?:es|ed)|wrench(?:es|ed)|disarms?)\b)/iu;
+    if(verify && (!heldHere.has(obj)||handovers.some(h=>h.object===obj)||
+        !x.quote?.trim()||!transfer.test(x.quote)||!out.exchanges.some(row=>quoteInText(x.quote!,row.text))||
+        (x.to!==null && (!to||(!fighters.includes(to)&&!bystanders.includes(to))||heldBy(L,index.state,to).includes(obj)))))
+      fail('移交物品、去向或引用的行动有误');
     if (!heldHere.has(obj)) { notes.push(`ruling: "${obj}" changes hands, but nobody here holds it (left out)`); continue; }
     if (to && !fighters.includes(to) && !bystanders.includes(to)) { notes.push(`ruling: "${obj}" goes to "${to}", who is not here (left out)`); continue; }
     const d: FactDelta = to ? { op: 'set', entity_id: obj, predicate: 'holder', value: to } : { op: 'unset', entity_id: obj, predicate: 'holder' };
     const by = fixed.find((f) => deltaMeets(d, f.outcome));
+    if(verify && by) fail('移交会提前完成受保护的事件');
     if (by) { notes.push(`ruling: "${obj}" goes to "${to}", which only "${L.events.get(by.event)!.title}" brings about (left out)`); continue; }
     if (!handovers.some((h) => h.object === obj)) handovers.push({ object: obj, to });
   }

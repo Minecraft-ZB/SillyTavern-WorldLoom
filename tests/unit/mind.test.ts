@@ -22,7 +22,7 @@ async function setup(pack = packWith(), settings: any = {}) {
   const x = makeEngine();
   Object.assign(x.engine.settings, settings);
   await x.engine.bind(JSON.stringify(pack), { startTick: tick(2, 7, 0), mode: 'new' });
-  await x.engine.reconcile('test');
+  await x.engine.reconcile('test', { allowModel: true });
   return x;
 }
 async function turn(x: ReturnType<typeof makeEngine>, user: string, draft: string, scene: string[]) {

@@ -38,7 +38,7 @@ const row = (id: string, extra: Partial<OriginalEvent> = {}): OriginalEvent => (
 describe('M2 independent side lines, strongly typed causal edges and state propagation', () => {
   it('injects the 7 core predicates in memory without altering packHash or packSnapshot, and suppresses coverage notices', async () => {
     const x = makeEngine();
-    await x.engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'new' });
+    await x.engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await x.engine.reconcile('ready', { allowModel: false });
     const c = x.engine.campaign()!;
     const baseHash = x.engine.basePack().hash;
@@ -90,7 +90,7 @@ describe('M2 independent side lines, strongly typed causal edges and state propa
     raw.predicates = raw.predicates.filter((p) => p.id !== 'holder' && p.id !== 'status' && p.id !== 'condition' && p.id !== 'location' && p.id !== 'members' && p.id !== 'leader');
     raw.predicates = raw.predicates.length ? raw.predicates : [{ id: 'alive', description: 'alive', value_type: 'boolean' }, { id: 'exists', description: 'exists', value_type: 'boolean' }];
     const y = makeEngine();
-    await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 9), mode: 'new' });
+    await y.engine.bind(JSON.stringify(raw), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await y.engine.reconcile('ready', { allowModel: false });
     const yHash = y.engine.campaign()!.packHash;
     expect(y.engine.pack().predicates.has('status')).toBe(false);
@@ -314,7 +314,7 @@ describe('M2 independent side lines, strongly typed causal edges and state propa
 
   it('tracks a side line through a full turn, injects EVAL_SIDE_NOTE only when active, and rolls back on swipe', async () => {
     const x = makeEngine();
-    await x.engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'new' });
+    await x.engine.bind(chatOnlyWorld(), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await x.engine.reconcile('ready', { allowModel: false });
     const c = x.engine.campaign()!;
     c.sideLines = [{
@@ -355,7 +355,7 @@ describe('M2 independent side lines, strongly typed causal edges and state propa
 
   it('blocks a subsequent ordered scene in engine when a required participant is dead and skips ahead', async () => {
     const x = makeEngine();
-    await x.engine.bind(JSON.stringify(demoRaw()), { startTick: tick(1, 9), mode: 'new' });
+    await x.engine.bind(JSON.stringify(demoRaw()), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await x.engine.reconcile('ready', { allowModel: false });
     const c = x.engine.campaign()!;
     const s1 = row('meet_mira', { title: '会见医官', summary: '在港口医馆与Mira会面商议。', participants: ['mira'] });

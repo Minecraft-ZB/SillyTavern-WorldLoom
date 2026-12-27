@@ -425,6 +425,35 @@ afterEach(async () => {
 });
 
 describe('M22 checkpoint dual-mode PG recall & grouped #ce-recall UI', () => {
+  it.each([[true,true,true],[false,true,false],[true,false,false]])('scopes the extra recall preset to explicit full access %s %s',async(spoilers,enabled,wanted)=>{
+    const {stContext,engine,cp,st,sendRequest}=await setupCheckpointEnv({
+      profiles:[{id:'lab',name:'model',model:'demo'}],
+      savedPrefs:{enabled:true,maxCalls:2,connection:'profile:lab'},
+      sendRequestImpl:async()=>({choices:[{message:{content:'{"ids":[1]}'}}]}),
+    });
+    engine.campaign()!.uiPreferences.spoilers=spoilers;
+    stContext.extensionSettings.canonEngine={taskPrefixRecall:enabled,taskPrePrompt:{enabled:true,scope:'all',text:'RECALL_FIXTURE_RULE'}};
+    await cp.runCollabRecall(st,engine,{index:makeFixtureIndex(),query:QUESTION,scene:[],signal:new AbortController().signal,operationId:'recall-lab'});
+    expect(sendRequest.mock.calls.length).toBeGreaterThan(0);
+    for(const args of sendRequest.mock.calls)expect(JSON.stringify(args[1]).includes('RECALL_FIXTURE_RULE')).toBe(wanted);
+  });
+  it.each(['profile','spoilers','preset'])('drops recall after a %s change before the reply',async kind=>{
+    const profile={id:'lab',name:'same label',model:'demo','api-url':'local-a'};
+    const {stContext,engine,cp,st,sendRequest}=await setupCheckpointEnv({
+      profiles:[profile],savedPrefs:{enabled:true,maxCalls:2,connection:'profile:lab'},
+    });
+    const settings=stContext.extensionSettings.canonEngine={taskPrefixRecall:true,taskPrePrompt:{enabled:true,scope:'all',text:'LOCAL_A'}};
+    engine.campaign()!.uiPreferences.spoilers=true;
+    sendRequest.mockImplementation(async()=>{
+      if(kind==='profile')profile['api-url']='local-b';
+      if(kind==='spoilers')engine.campaign()!.uiPreferences.spoilers=false;
+      if(kind==='preset')settings.taskPrePrompt.text='LOCAL_B';
+      return {choices:[{message:{content:'{"ids":[1]}'}}]};
+    });
+    const value=await cp.runCollabRecall(st,engine,{index:makeFixtureIndex(),query:QUESTION,scene:[],signal:new AbortController().signal,operationId:'lab-stale'});
+    expect(sendRequest).toHaveBeenCalled();
+    expect(value).toBe('');
+  });
   it('discovers and looks up ST connection profiles cleanly while ignoring invalid entries', async () => {
     const { cp, stContext } = await setupCheckpointEnv({
       profiles: [

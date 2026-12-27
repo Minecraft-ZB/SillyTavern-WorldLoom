@@ -748,7 +748,7 @@ describe('M20 CanonEngine Wiring — excludeOccurrenceIds, excludePulseIds, onTu
     expect(engine.vectorLivingWorldSource()).toBeNull();
 
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
 
     // Seed a Living World pulse so selectVisibleRumorsForContext injects it into the turn context
     model.on('living_world', null, () => ({
@@ -845,7 +845,7 @@ describe('M20 CanonEngine Wiring — excludeOccurrenceIds, excludePulseIds, onTu
     };
 
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
-    await engine.reconcile('init');
+    await engine.reconcile('init', { allowModel: true });
     // NEVER fires on reconcile() alone!
     expect(events).toHaveLength(0);
 

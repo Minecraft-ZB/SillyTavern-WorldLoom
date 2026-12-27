@@ -458,6 +458,14 @@ export interface Occurrence {
   unverified?: true;
 }
 
+// Evidence is a binding to the exact supporting event, not a copy of its text.
+export type MemoryAbility = Pick<import('./recall-strength').Profile, 'ability' | 'specialty'>;
+export type MemoryAction = 'block' | 'release' | 'protect' | 'unprotect' | 'reinforce';
+export type MemoryEdit =
+  | { kind: 'ability'; profile: MemoryAbility }
+  | { kind: 'event'; event: string; proof: string; action: MemoryAction; target?: string };
+export type MemoryAdjustment = MemoryEdit & { person: Id; identity: string };
+
 export interface LedgerRecord {
   recordId: string;
   commitId: string;
@@ -484,7 +492,7 @@ export interface LedgerRecord {
   declinedEventId?: Id;
   /** A correction of the records the player asked for (copilot): its id (one correction is undone whole), the wish
    *  and the statement of what is true. */
-  correction?: { id: string; wish: string; statement: string };
+  correction?: { id: string; wish: string; statement: string; memory?: MemoryAdjustment };
   /** Runtime entity definitions created by this record. */
   runtimeEntities?: RuntimeEntity[];
   /** Plan step ids enacted by this record. */

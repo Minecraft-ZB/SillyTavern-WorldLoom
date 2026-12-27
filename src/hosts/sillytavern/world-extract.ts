@@ -1,4 +1,6 @@
-import {isTransient,newId} from '../../core';
+import {bookUnit, isAbortLike, WorkPaused, readObject, uncertain} from './work-policy';
+import {newId} from '../../core';
+import {identityChoice} from './novel-chapters';
 import {blankScene,connect,resolveNames,type Draft,type Passage,type Scene} from './world-draft';
 import {DEEP_EXTRACT_PROMPT_ADDON,mergeParsedDossier,parseRawDossier} from './world-novel-deep';
 import {fillTime,previousTime} from './world-time';
@@ -27,16 +29,18 @@ function list(v:unknown){
   if(!Array.isArray(v)||v.length>40)throw Error('人物或地点列表无效。');
   return v.map(x=>string(x,80)).filter(Boolean);
 }
-function checkReply(raw:string){
+export function checkReply(raw:string){
   const text=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');
-  let data:Record<string,unknown>;
-  try{data=JSON.parse(text);}catch{throw Error('模型未返回完整 JSON，请检查连接或将素材拆短。');}
+  const data=readObject(text,'模型未返回完整 JSON，请检查连接或将素材拆短。');
   if(!Array.isArray(data?.events)||data.events.length>12)throw Error('需要 events 数组，每段最多 12 个事件。');
   return {events:data.events as Record<string,unknown>[],dossier:data.dossier};
 }
 // Stage a full segment before committing. A bad reply cannot leave half its names or links behind.
 export function appendReply(d:Draft,p:Passage,raw:string,opts?:{deep?:boolean}){
   if(p.status==='done')return 0;
+  if(p.skipped)throw Error('本段已略过，请先恢复。');
+  const identity=p.identity&&identityChoice(p.identity.from,p.identity.as);
+  const person=(name:string)=>identity&&name===identity.from?identity.as:name;
   const parsed=checkReply(raw),rows=parsed.events,w=d.world;
   if(p.creative&&!rows.length)throw Error('没有生成事件，请补充设想。');
   const added:Scene[]=[],proof:Draft['proof']={};
@@ -61,7 +65,7 @@ export function appendReply(d:Draft,p:Passage,raw:string,opts?:{deep?:boolean}){
     const stamp=fillTime(row,p,w.calendar.origin_label,added.at(-1)?.when??prior,rows[added.length+1]);
     ev.when=stamp.when;
     checks[ev.id]=stamp.check;
-    ev.entity_ids=resolveNames(patch,list(row.people),'person',sid);
+    ev.entity_ids=resolveNames(patch,list(row.people).map(person),'person',sid);
     ev.location_ids=resolveNames(patch,list(row.places),'place',sid);
     ev.visibility.mode=row.public===true?'public':'secret';
     proof[ev.id]={quote,offset,hash:p.hash,creative:p.creative};
@@ -73,6 +77,16 @@ export function appendReply(d:Draft,p:Passage,raw:string,opts?:{deep?:boolean}){
     }else added.push(ev);
   }
   const parsedDossier=opts?.deep&&parsed.dossier!==undefined?parseRawDossier(parsed.dossier):null;
+  if(identity&&parsedDossier){
+    for(const c of parsedDossier.characters){
+      if(c.name!==identity.from)continue;
+      c.name=identity.as;c.aliases=c.aliases.filter(a=>a!==identity.from);
+    }
+    for(const o of parsedDossier.orgs){o.leaders=o.leaders.map(person);o.members=o.members.map(person);}
+    for(const r of parsedDossier.relations){r.a=person(r.a);r.b=person(r.b);}
+    for(const sys of parsedDossier.systems)sys.holders=sys.holders.map(person);
+    for(const rule of parsedDossier.rules)rule.knowers=rule.knowers.map(person);
+  }
   let dossierRefs:string[]=[];
   if(parsedDossier&&parsedDossier.itemCount>0){
     dossierRefs=patch.sources.map(s=>s.id);
@@ -95,6 +109,7 @@ export function appendReply(d:Draft,p:Passage,raw:string,opts?:{deep?:boolean}){
   if(parsedDossier&&parsedDossier.itemCount>0){
     d.dossier=mergeParsedDossier(d.dossier,parsedDossier,dossierRefs);
   }
+  p.eventIds=added.map(e=>e.id);p.hasClues=!!parsedDossier?.itemCount;
   p.status='done';p.count=added.length;delete p.error;
   return added.length;
 }
@@ -102,7 +117,7 @@ export type Progress=(passage:Passage,status:'start'|'ok'|'error')=>void;
 // Only process the exact selection the user saw. Never retry or refill a running queue.
 export async function runSelection(d:Draft,items:Passage[],signal:AbortSignal,
   ask:(messages:ReturnType<typeof extractMessages>)=>Promise<string>,progress:Progress){
-  if(items.length>64||new Set(items).size!==items.length||items.some(p=>!d.passages.includes(p)||p.status==='done'))
+  if(items.length>64||new Set(items).size!==items.length||items.some(p=>!d.passages.includes(p)||p.skipped||p.status==='done'))
     throw Error('请选择最多 64 段尚未完成的素材。');
   let failed=0;
   for(let i=0;i<items.length;i+=2){
@@ -114,7 +129,7 @@ export async function runSelection(d:Draft,items:Passage[],signal:AbortSignal,
 }
 export async function runBatch(d:Draft,items:Passage[],signal:AbortSignal,
   ask:(messages:ReturnType<typeof extractMessages>)=>Promise<string>,progress:Progress){
-  const queue=[...new Set(items)].filter(p=>p.status!=='done');
+  const queue=[...new Set(items)].filter(p=>!p.skipped&&p.status!=='done');
   if(queue.length>8||queue.some(p=>!d.passages.includes(p)))throw Error('每批最多处理当前草稿的 8 段。');
   // Commit in source order, even when the second request completes first.
   for(let i=0;i<queue.length;i+=2){
@@ -123,7 +138,7 @@ export async function runBatch(d:Draft,items:Passage[],signal:AbortSignal,
     const responses=await Promise.allSettled(pair.map(async p=>{
       progress(p,'start');
       const prev=d.passages[d.passages.indexOf(p)-1];
-      return ask(extractMessages(p,d.world.calendar.origin_label,prev?.hash===p.hash?prev.body:''));
+      return ask(extractMessages(p,d.world.calendar.origin_label,prev?.hash===p.hash&&!prev.skipped?prev.body:''));
     }));
     signal.throwIfAborted();
     for(const [index,reply] of responses.entries()){
@@ -143,6 +158,7 @@ export async function runBatch(d:Draft,items:Passage[],signal:AbortSignal,
 export interface AutoExtractOptions {
   deep?: boolean;
   checkpointEvery?: number;
+  hold?: {readonly paused:boolean;wait(signal:AbortSignal):Promise<void>};
   maxRetries?: number;
   retryDelayMs?: (attempt: number) => number;
   maxConsecutiveFailures?: number;
@@ -158,61 +174,29 @@ export interface AutoExtractStats {
   pausedReason?: 'consecutive_failures';
 }
 
-const RETRYABLE_MSG_RE =
-  /(?:^|\b)(?:429|50[0234]|52\d)(?:\b|$)|rate\s*limit|too many requests|timeout|timed\s*out|超时|network|fetch\s*failed|econnreset|socket|模型未返回完整\s*JSON/i;
-
-function isAbortLike(err: unknown, signal: AbortSignal): boolean {
-  if (signal.aborted) return true;
-  return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
-}
-
-function isRetryableExtractError(err: unknown, signal: AbortSignal): boolean {
-  if (isAbortLike(err, signal)) return false;
-  const msg = String((err as Error)?.message ?? err ?? '');
-  if (isTransient(msg)) return true;
-  return RETRYABLE_MSG_RE.test(msg);
-}
-
-function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  if (ms <= 0) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 /**
  * Full-novel resumable extraction: up to 5000 passages, 2-way concurrency committed strictly in source order,
- * transient retry with abortable backoff, periodic non-fatal checkpointing, and graceful pause on consecutive failures.
+ * bounded rate-limit/format retries, verified checkpointing, and graceful pause on consecutive failures.
  */
 export async function runAutoExtraction(
   d: Draft,
   items: Passage[],
   signal: AbortSignal,
-  ask: (messages: ReturnType<typeof extractMessages>) => Promise<string>,
+  ask: (messages: ReturnType<typeof extractMessages>, passage:Passage) => Promise<string>,
   progress: Progress,
   options?: AutoExtractOptions,
 ): Promise<AutoExtractStats> {
+  const positions=new Map(d.passages.map((p,i)=>[p,i]));
   if (
     items.length > 5000
     || new Set(items).size !== items.length
-    || items.some((p) => !d.passages.includes(p) || p.status === 'done')
+    || items.some((p) => !positions.has(p) || p.skipped || p.status === 'done')
   ) {
     throw Error('请选择最多 5000 段尚未完成的素材。');
   }
 
   const deep = Boolean(options?.deep);
   const checkpointEvery = Math.max(1, Math.floor(options?.checkpointEvery ?? 8));
-  const maxRetries = Math.max(0, Math.floor(options?.maxRetries ?? 2));
-  const retryDelayMs = options?.retryDelayMs ?? ((attempt: number) => (attempt === 1 ? 1500 : 4000));
   const maxConsecutiveFailures = Math.max(1, Math.floor(options?.maxConsecutiveFailures ?? 4));
 
   const stats: AutoExtractStats = {
@@ -231,36 +215,27 @@ export async function runAutoExtraction(
       await options.onCheckpoint({ ...stats });
     } catch (err) {
       options.onCheckpointError?.(err);
+      throw err;
     }
   };
 
   const askPassageWithRetry = async (p: Passage): Promise<string> => {
-    const prev = d.passages[d.passages.indexOf(p) - 1];
+    const prev = d.passages[positions.get(p)! - 1];
     const messages = extractMessages(
       p,
       d.world.calendar.origin_label,
-      prev?.hash === p.hash ? prev.body : '',
+      prev?.hash === p.hash && !prev.skipped ? prev.body : '',
       { deep },
     );
-    for (let attempt = 0; ; attempt++) {
-      signal.throwIfAborted();
-      try {
-        const raw = await ask(messages);
-        signal.throwIfAborted();
-        // Pre-validate JSON completeness so truncated replies trigger backoff retry cleanly.
-        checkReply(raw);
-        return raw;
-      } catch (err) {
-        if (attempt >= maxRetries || !isRetryableExtractError(err, signal)) {
-          throw err;
-        }
-        await sleepAbortable(retryDelayMs(attempt + 1), signal);
-      }
-    }
+    return bookUnit(signal,options,()=>ask(messages,p),raw=>{checkReply(raw);return raw;});
   };
 
   for (let i = 0; i < items.length; i += 2) {
     signal.throwIfAborted();
+    if(options?.hold?.paused){
+      if(sinceCheckpoint){await fireCheckpoint();sinceCheckpoint=0;}
+      await options.hold.wait(signal);
+    }
     const pair = items.slice(i, i + 2);
     const responses = await Promise.allSettled(
       pair.map(async (p) => {
@@ -270,6 +245,7 @@ export async function runAutoExtraction(
     );
     signal.throwIfAborted();
 
+    let stopped: Error | undefined;
     for (const [index, reply] of responses.entries()) {
       const p = pair[index];
       try {
@@ -282,6 +258,7 @@ export async function runAutoExtraction(
         if (isAbortLike(e, signal)) {
           throw e;
         }
+        if (uncertain(e) || e instanceof WorkPaused) stopped = e as Error;
         p.status = 'failed';
         p.error = String((e as Error)?.message || '解析失败').slice(0, 300);
         stats.failed++;
@@ -292,6 +269,7 @@ export async function runAutoExtraction(
       sinceCheckpoint++;
     }
 
+    if (stopped) { await fireCheckpoint(); throw stopped; }
     if (consecutiveFailed >= maxConsecutiveFailures && i + 2 < items.length) {
       stats.pausedReason = 'consecutive_failures';
       await fireCheckpoint();
@@ -304,5 +282,6 @@ export async function runAutoExtraction(
     }
   }
 
+  if (sinceCheckpoint) await fireCheckpoint();
   return stats;
 }

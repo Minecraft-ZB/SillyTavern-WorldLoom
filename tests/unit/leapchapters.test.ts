@@ -73,7 +73,7 @@ describe('time leap chapters', () => {
   it('LC5 a chapter turn: the GM writes one chapter; 下一章 offers the rest with the same description; the last chapter ends it', async () => {
     const x = makeEngine();
     await x.engine.bind(bigPack(12, 50), { startTick: tick(0, 8, 0), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     const ch = x.engine.leapPlan(tick(200, 8, 0))!.chapters;
     expect(ch.length).toBeGreaterThan(1);
     x.host.addUser(`{{time_leap:D${Math.floor(ch[0].to / 1440)} 08:00 → D200 08:00}}\nI sail along the coast.`);
@@ -91,7 +91,7 @@ describe('time leap chapters', () => {
   it('LC6 the planner gets the events in batches it can read in full', async () => {
     const x = makeEngine();
     await x.engine.bind(bigPack(8, 50), { startTick: tick(0, 8, 0), mode: 'new' });
-    await x.engine.reconcile('test');
+    await x.engine.reconcile('test', { allowModel: true });
     x.host.addUser('{{time_leap:D120 08:00}}\nI wait.');
     x.model.draft('Months pass. [LC6]');
     expect(await x.engine.runOperation('normal')).toBe(true);

@@ -72,7 +72,7 @@ describe('checkpoint live recall',()=>{
   it('keeps facts, promises, recent events, restricted records, direct mentions and their causes intact',async()=>{
     const {engine}=makeEngine();
     await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'new'});
-    await engine.reconcile('t');
+    await engine.reconcile('t', { allowModel: true });
     const ix=engine.current!.index, now=ix.state.clock.lo;
     const retrieval=retrieve(ix,{refs:[],claims:[],sceneEntityIds:[],causalSeedEntityIds:[],freeText:[],checkpointTick:now});
     const ids=['ordinary','promise','recent','limited','mentioned','cause','hit','unindexed'];
@@ -99,7 +99,7 @@ describe('checkpoint live recall',()=>{
   it('uses the selected prefix for normal turns and new swipes without repeating calls on repairs or continue',async()=>{
     const {host,model,engine}=makeEngine();
     await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'new'});
-    await engine.reconcile('t');
+    await engine.reconcile('t', { allowModel: true });
     const c=engine.campaign()!;
     const st=host as unknown as StHost;
     const sent:{model:string;secret_id:string}[]=[];

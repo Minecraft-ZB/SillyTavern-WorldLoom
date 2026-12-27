@@ -139,7 +139,7 @@ describe('ledger isolation',()=>{
   });
   it('protects both AI and manual paths and exposes only shared fields during the managed turn',async()=>{
     const {host,engine,model}=makeEngine();
-    await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'new'});
+    await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'existing', takeoverScope:'latest'});
     host.addUser('Look around.');model.draft('A boat. [A]');
     const b=bridge(true,true);(host as HostPort).cardBridge=()=>b;
     expect(await engine.runOperation('normal')).toBe(true);
@@ -153,7 +153,7 @@ describe('ledger isolation',()=>{
   });
   it('rejects a stale draft when the active reply variables change during generation',async()=>{
     const {host,engine,model}=makeEngine();
-    await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'new'});
+    await engine.bind(readFileSync(join(ROOT,'examples','demo','demo.canon.json'),'utf8'),{startTick:tick(1,9,30),mode:'existing', takeoverScope:'latest'});
     const b=bridge();(host as HostPort).cardBridge=()=>b;
     host.addUser('Look around.');
     const original=host.chat.map(x=>x.text);

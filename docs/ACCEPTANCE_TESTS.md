@@ -1,5 +1,10 @@
 # Canon Engine — acceptance tests
 
+## 2.3.0 release checks · M31.5
+
+Run `npm run check:manual` to compare the reader with its Markdown, package and engine versions, links, screenshot pairs, model task table, trial controls and recovery buttons. After editing the sources, run `npm run sync:manual` and review the generated diff. `npm test` also checks the reader. Verify both device layouts, the ZIP after extraction and the current branch shown to first-time users.
+
+Use a disposable Luker with no host data mounts, synthetic conversations and a local fake provider. For `tests/e2e/luker-plan.mjs` check the default scenario, `WL_PLAN_SEPARATE=1` and `WL_PLAN_AGED=1` in separate runs. Check that a separate chance encounter does not displace a scheduled meeting, that a rescued character stays rescued, and that unaffected plans survive retries. In `luker-overview.mjs` exercise touch scrolling, focus, keyboard navigation and hidden thoughts. Check the real UI again before publishing. Automated results do not establish real provider billing or physical phone performance.
 These are the release requirements. They are implemented in `tests/unit` (controlled model fixtures) and `tests/e2e` (an actual ST/Horae installation); current results are in `TEST_REPORT.md`. A model saying a test passed is not evidence.
 
 Use `examples/demo/demo.canon.json`. Mira's original death is FREE. The conflict begins at day 2, 09:00 and ends at day 4, 18:00 with Union victory; both are HARD. All names and dates are invented.

@@ -1246,7 +1246,7 @@ function makeHarness(opts: {
   const settings: any = {
     ...DEFAULT_SETTINGS,
     uiLang: opts.uiLang ?? 'zh',
-    taskProfileId: '',
+    taskProfileId: '__chat__',
   };
 
   return { engine, host, settings, bind, reconcile };

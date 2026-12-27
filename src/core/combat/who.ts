@@ -10,7 +10,7 @@ import type { Id, NameBinding } from '../domain/types';
 import { bindingFrom, describes } from '../domain/names';
 import { normalizeName } from '../domain/pack';
 import type { WorldIndex } from '../domain/world-query';
-import { quoteInText, uniq } from '../domain/util';
+import { EngineError, quoteInText, uniq } from '../domain/util';
 import type { LoreEntry } from '../runtime/lore';
 import { callStructured, type ModelPort } from '../runtime/model';
 import { PROMPTS } from '../runtime/prompts';
@@ -166,6 +166,7 @@ export async function identifyInFight(a: {
   // live it was: the Capacity Down a gang member holds was never offered for the noise in the gang's ambush)
   const things = thingCandidates(a.index, shown.map((t) => `${t.what || ''} ${t.quote}`), fighters, now.ongoing ? now.things.map((t) => t.node) : []);
   if (!people.length && !things.length) return { notes, names };
+  const verify=a.port.captureCombatRead?.();
   let out: WhoOut;
   try {
     out = await callStructured<WhoOut>(a.port, 'combat_who', PROMPTS.combat_who, {
@@ -193,8 +194,26 @@ export async function identifyInFight(a: {
       ...(things.length ? { seen: shown.map((t, i) => ({ n: i + 1, words: t.quote, what: t.what })), things: things.map((id) => { const n = combatNodes(L, a.index.state).get(id)!; return `${id} | ${n.name} | ${n.gist}`; }) } : {}),
     }, { signal: a.signal, operationId: a.operationId, log: a.log });
   } catch (e) {
-    if (a.signal?.aborted) throw e;
+    if (verify || a.signal?.aborted) throw e;
     return { notes: [...notes, `fight: who and what the message brings in was not decided (${String((e as Error).message || e).slice(0, 160)})`], names };
+  }
+  if(verify){
+    verify();
+    const names=new Set<string>(), identities=new Set<string>(), sightings=new Set<number>();
+    for(const match of out.people){
+      const key=normalizeName(match.name);
+      if(!key || names.has(key) || fresh.filter(p=>normalizeName(p.name)===key).length!==1 ||
+         (match.id!==null && (!people.includes(match.id)||identities.has(match.id))))
+        throw new EngineError('invalid_model_json','参战者身份不唯一或与候选不符，未采用这次辨认。');
+      names.add(key);
+      if(match.id) identities.add(match.id);
+    }
+    for(const item of out.things||[]){
+      const n=item.seen;
+      if(!n||!Number.isInteger(n)||n>shown.length||n<1||sightings.has(n)||(item.id!==null&&!things.includes(item.id)))
+        throw new EngineError('invalid_model_json','场上物件无法对应本轮目击记录，未采用这次辨认。');
+      sightings.add(n);
+    }
   }
   const taken = new Set<Id>();
   for (const r of out.people || []) {

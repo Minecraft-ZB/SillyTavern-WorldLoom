@@ -19,7 +19,7 @@ async function setup(voice?: Partial<typeof DEFAULT_PLAYER_VOICE>) {
   const x = makeEngine();
   if (voice) x.engine.settings.playerVoice = playerVoice({ ...DEFAULT_PLAYER_VOICE, ...voice });
   await x.engine.bind(demo, { startTick: tick(1, 9, 30), mode: 'new' });
-  await x.engine.reconcile('t');
+  await x.engine.reconcile('t', { allowModel: true });
   return x;
 }
 const act = (quote: string, category: string | null) => ({ quote, authorized_by_quote: null, category });

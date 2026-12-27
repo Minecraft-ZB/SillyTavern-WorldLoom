@@ -332,6 +332,7 @@ export function registerJobs(router,db,config,models){
         s={id,epoch:1,bootId,phase:'running',kind:plan.kind,title:plan.title,total:unitsOf(plan).length,
           excluded:Object.keys(h.pending),started:Date.now(),updated:Date.now(),pins,finished:doneMap,done:Object.keys(doneMap).length,extracted,reviewed:0,failed:0,checks:0,
           calls:0,limit:settings.policy.calls,spent:0,budget:settings.policy.usd,unknown:0,input:0,output:0,
+          fees:{version:1,prior:null,stages:{}},
           stamps:[],errors:[],active:{},models:unique(Object.values(plan.routes).map(r=>r.model)),message:'正在准备',
           peak:0,peaks:{},dispatched:{},refresh:replacing.size,replaced:0,retries:0,rateLimited:0};
         if(settings.repairEvidence){s.fixedItems=0;s.unresolvedItems=0;}
@@ -384,6 +385,11 @@ async function work(db,{owner,space,token,rev,s,plan,cache,senders,book,answers,
   if(plan.kind==='read')run.retryFormat=repairInstruction;
   else if(plan.kind==='line')run.retryFormat=lineRetryInstruction;
   Object.assign(run,{attempted:s.calls,stamps:s.stamps.slice(),spent:s.spent,unknown:s.unknown,input:s.input,out:s.output,retries:s.retries||0});
+  // Old jobs persisted only a mixed subtotal. Preserve that prefix verbatim
+  // on resume. In-flight or missing replies remain outside the priced counts.
+  const fees=s.fees?.version===1&&s.fees.stages?structuredClone(s.fees):{
+    version:1,prior:{calls:s.calls,spent:s.spent,unknown:s.unknown},stages:{},
+  };
   const live=new Set(),inStage={};
   s.peaks??={};s.dispatched??={};s.peak??=0;s.rateLimited??=0;s.replaced??=0;
   ctrl.pause=()=>{run.pause(pauseText);pools.cancel(token,new Pause());};
@@ -400,7 +406,7 @@ async function work(db,{owner,space,token,rev,s,plan,cache,senders,book,answers,
     return next;
   };
   function totals(){
-    Object.assign(s,{spent:run.spent,unknown:run.unknown,input:run.input,output:run.out,stamps:run.stamps,retries:run.retries});
+    Object.assign(s,{fees:structuredClone(fees),spent:run.spent,unknown:run.unknown,input:run.input,output:run.out,stamps:run.stamps,retries:run.retries});
   }
   async function reload({c,h,args}){
     need(h.holder===token,'expired');
@@ -486,7 +492,7 @@ async function work(db,{owner,space,token,rev,s,plan,cache,senders,book,answers,
       if(response.status===429)s.rateLimited++;
       if(response.status!==200)throw Error(book&&response.status===429?'模型接口请求过于频繁，请稍后重试':'模型接口 HTTP '+response.status);
       status('验证结果');
-      const raw=modelReply(response.data,stage,r,settings,run,at);
+      const raw=modelReply(response.data,stage,r,settings,run,at,fees,kind);
       if(!evidence&&kind==='extract'&&prior?.count){
         const entries=JSON.parse(raw)?.entries;
         if(Array.isArray(entries)&&entries.length===1&&String(entries[0]?.id)==='1'&&

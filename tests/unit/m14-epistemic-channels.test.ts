@@ -505,7 +505,7 @@ describe('M14 epistemic channels & knowledge boundaries', () => {
     const { host, engine } = makeEngine();
     const packText = readFileSync(join(ROOT, 'examples', 'demo', 'demo.canon.json'), 'utf8');
     await engine.bind(packText, { startTick: T(1, 9, 0), mode: 'new' });
-    await engine.reconcile('t');
+    await engine.reconcile('t', { allowModel: true });
     const c = engine.campaign()!;
     const m0 = c.manifest[0];
     // Align contentHash with import-v1 selected() (role\0name\0mes\0attachments)

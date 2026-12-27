@@ -18,7 +18,7 @@ const row = (id: string, title = id, summary = id + '的摘要', source = '书 �
 describe('M0 runtime safeguards', () => {
   it('preserves orderStepIds, timeBound and time_evidence warnings across the second runGate after offscreen adjudication', async () => {
     const x = makeEngine();
-    await x.engine.bind(JSON.stringify(demoRaw()), { startTick: tick(1, 9, 55), mode: 'new' });
+    await x.engine.bind(JSON.stringify(demoRaw()), { startTick: tick(1, 9, 55), mode: 'existing', takeoverScope: 'latest' });
     await x.engine.reconcile('ready', { allowModel: false });
     x.model.vouchTime = false;
     const bell: OriginalEvent = {
@@ -66,7 +66,7 @@ describe('M0 runtime safeguards', () => {
   it('includes alignmentReminder on normal, swipe and regenerate, and excludes continue', async () => {
     const { engine, host, model } = makeEngine();
     host.chat[0].role = 'system';
-    await engine.bind(JSON.stringify(demoRaw()), { startTick: tick(0, 9), mode: 'new' });
+    await engine.bind(JSON.stringify(demoRaw()), { startTick: tick(0, 9), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('ready', { allowModel: false });
     const c = engine.campaign()!;
     await engine.setOriginalLine([row('x', '来信', '海上的信使送来邀请。', '书')], c);
@@ -110,7 +110,7 @@ describe('M0 runtime safeguards', () => {
 
   it('keeps originalReviewVersion when editing future scenes, reordering after start/done, adding unrelated entries, or toggling unrelated omissions', async () => {
     const { engine } = makeEngine();
-    await engine.bind(chatOnlyWorld(), { startTick: 120, mode: 'new' });
+    await engine.bind(chatOnlyWorld(), { startTick: 120, mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('ready', { allowModel: false });
     const c = engine.campaign()!;
     const rows = [row('s0', '序幕'), row('s1', '起点'), row('s2', '未来一'), row('s3', '未来二'), { ...row('side1', '已引用支线'), story: { kind: 'side' as const, reason: '支线' } }];
@@ -227,7 +227,7 @@ describe('M0 runtime safeguards', () => {
   it('still allows readAlignmentMarks without changing playStamp when future scenes change', async () => {
     const { engine, host, model } = makeEngine();
     host.chat[0].role = 'system';
-    await engine.bind(JSON.stringify(demoRaw()), { startTick: tick(0, 9), mode: 'new' });
+    await engine.bind(JSON.stringify(demoRaw()), { startTick: tick(0, 9), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('ready', { allowModel: false });
     const c = engine.campaign()!;
     const rows = [row('s0', '前情'), row('s1', '未来幕')];
@@ -273,7 +273,7 @@ describe('M0 runtime safeguards', () => {
       }],
     };
     const { engine } = makeEngine();
-    await engine.bind(JSON.stringify(raw), { startTick: tick(1, 9), mode: 'new' });
+    await engine.bind(JSON.stringify(raw), { startTick: tick(1, 9), mode: 'existing', takeoverScope: 'latest' });
     await engine.reconcile('ready', { allowModel: false });
     const base: PacketInput = {
       pack: engine.current!.index.pack,

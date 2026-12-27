@@ -1,8 +1,7 @@
 import {
   buildWorldbookBaseline,
   computeBaselineRestorePlan,
-  diffWorldbookBaseline,
-  sanitizeWorldbookBaseline,
+  baselineForProfile,
   validatePackText,
   type BaselineRestorePlan,
   type CanonEngine,
@@ -11,6 +10,7 @@ import {
   type WorldbookDiff,
   type WorldbookRawEntryInput,
 } from '../../core';
+import {compareBooks,mountedEntries,type MountedBooks} from './book-delta';
 import { activeWorldProfileId, baseCardKey, cardKey } from './atlas-source';
 import { checkpointScope, liveBuild, memoryBinding, post } from './checkpoint';
 import {
@@ -54,6 +54,7 @@ export interface CheckupItem {
 }
 
 export interface CheckupInput {
+  blind?: boolean;
   promptMode: PromptMode;
   hasStructuredTags: boolean;
   extraWrapperTags: string[];
@@ -82,12 +83,18 @@ export function collectCheckupItems(input: CheckupInput): CheckupItem[] {
   const items: CheckupItem[] = [];
 
   // 0. Optional M19 worldbook baseline drift & swap guard (emitted ONLY when hasBaseline === true)
-  const diff = input.worldbookDiff;
+  const rawDiff = input.worldbookDiff;
+  const diff = input.blind && rawDiff?.hasBaseline
+    ? { ...rawDiff, missingBooks: rawDiff.missingBooks.map((_, i) => '已隐藏 ' + (i+1)) }
+    : rawDiff;
   if (diff?.hasBaseline === true) {
     const unreadableNote = diff.unreadableBooks.length
       ? `（另有 ${diff.unreadableBooks.length} 本世界书读取失败，已跳过对比。）`
       : '';
-    if (diff.suspectedWorldSwap) {
+    if (diff.unreadableBooks.length && !diff.changeCount && !diff.missingBooks.length) {
+      items.push({id:'worldbook_drift',severity:'warn',title:'世界书还没读全，请重新检查',
+        detail:'已读到的启用条目没有变化。'+unreadableNote,actionLabel:'可重新体检',autoFixable:false,defaultSelected:false});
+    } else if (diff.suspectedWorldSwap) {
       const parts: string[] = [
         `原基线停用/移除 ${diff.disabledOrRemoved.length} 条`,
         `新增/新开启 ${diff.addedOrEnabled.length} 条`,
@@ -107,7 +114,7 @@ export function collectCheckupItems(input: CheckupInput): CheckupItem[] {
         autoFixable: false,
         defaultSelected: false,
       });
-    } else if (diff.changeCount > 0 || diff.missingBooks.length > 0) {
+    } else if (diff.changeCount > 0 || diff.missingBooks.length > 0 || diff.unreadableBooks.length > 0) {
       const missingPart = diff.missingBooks.length
         ? `、未挂载基线书 ${diff.missingBooks.length} 本（${diff.missingBooks.slice(0, 3).join('、')}${diff.missingBooks.length > 3 ? ' 等' : ''}）`
         : '';
@@ -115,7 +122,7 @@ export function collectCheckupItems(input: CheckupInput): CheckupItem[] {
         id: 'worldbook_drift',
         severity: 'warn',
         title: `世界书相对本局基线有变动（+${diff.addedOrEnabled.length} / ~${diff.modified.length} / -${diff.disabledOrRemoved.length}）`,
-        detail: `纯本机 0 费用基线对比检测到变动（新增/启用 ${diff.addedOrEnabled.length} 条、改版 ${diff.modified.length} 条、停用/移除 ${diff.disabledOrRemoved.length} 条${missingPart}）。可一键增量同步到本局，仅解析变动条目，未变条目 0 费用复用缓存。${unreadableNote}`,
+        detail: `纯本机 0 费用基线对比检测到变动（新增/启用 ${diff.addedOrEnabled.length} 条、改版 ${diff.modified.length} 条、停用/移除 ${diff.disabledOrRemoved.length} 条${missingPart}）。先逐条核对再决定是否增量同步。预览免费，模型处理需确认。${unreadableNote}`,
         actionLabel: '一键增量同步到本局',
         autoFixable: false,
         defaultSelected: false,
@@ -319,7 +326,83 @@ export function collectCheckupItems(input: CheckupInput): CheckupItem[] {
     });
   }
 
+  if (input.blind) {
+    for (const item of items) {
+      if (item.severity === 'ok' || !['player_identity','extra_tags'].includes(item.id)) continue;
+      // No anonymous preselected repairs. Let the player inspect the exact target first.
+      item.title = item.id === 'player_identity' ? '有待核对的玩家身份' : `检测到 ${input.extraWrapperTags.length} 个额外标签`;
+      item.actionLabel = '如需更改，请先开启剧透，核对名称后再体检。';
+      item.defaultSelected = item.autoFixable = false;
+    }
+  }
   return items;
+}
+
+function localChecks(host:StHost,engine:CanonEngine,s:StSettings){
+  const c = ctx();
+  const curCamp = host.getCampaign();
+  const card = c.characters?.[c.characterId];
+  const keys = scopeKeys(host.isGroup() ? '' : card?.avatar || '', host.isGroup() ? null : curCamp);
+  const trial = !!liveBuild && checkpointScope(host) === liveBuild;
+  const policy = policyFor(s.promptBook, keys, trial, curCamp?.workshopPanel?.promptNotes);
+  const chatKey = keys.find((k) => k.startsWith('chat-')) || keys.at(-1) || 'global';
+
+  const gmMsgs = [...(c.chat || [])]
+    .filter((m: any) => m?.mes && !m.is_user && !m.is_system)
+    .slice(-5)
+    .map((m: any) => String(m.mes));
+  const joined = gmMsgs.join('\n');
+  const hasStructuredTags = /<(?:story_scene|status|selection|affinity|story_driver|player_status|UpdateVariable)\b/i.test(joined);
+  const hasStatusFields = /<(?:status|player_status|UpdateVariable|JSONPatch|StatusPlaceHolder)\b/i.test(joined);
+
+  const extraSet = new Set<string>();
+  for (const m of gmMsgs) {
+    for (const tag of detectExtraWrapperTags(m, host.settings?.()?.affinityTags ?? s.affinityTags, policy)) {
+      extraSet.add(tag);
+    }
+  }
+  const extraTags = [...extraSet];
+
+  // Player identity check
+  const piView = curCamp?.enabled ? engine.playerIdentityView() : null;
+  const playerBound = !!piView?.sourceId;
+  const matchedCand = !playerBound ? piView?.candidates.find((cand) => cand.matched) : undefined;
+  const playerCandidate = matchedCand ? { id: matchedCand.id, name: matchedCand.name } : null;
+
+  // Bridge check
+  const bridgeConfigured = !!(host.cardBridge?.()?.rows?.length);
+  return {curCamp,policy,chatKey,hasStructuredTags,extraTags,playerBound,playerCandidate,hasStatusFields,bridgeConfigured};
+}
+
+const suggestions:Record<CheckupId,string>={
+  worldbook_drift:'核对世界书',prompt_mode:'检查正文方案',extra_tags:'检查正文范围',
+  player_identity:'核对玩家身份',card_bridge:'核对状态栏分工',sql_atlas_sync:'检查资料版本',lore_mute:'检查重复资料',
+};
+export function openingTip(items:readonly CheckupItem[],incomplete=false){
+  const issues=items.filter(x=>x.severity!=='ok');
+  if(!issues.length)return incomplete?'世界书未读全，稍后可重查':'';
+  const first=issues.find(x=>x.severity==='warn')??issues[0];
+  return suggestions[first.id]+(issues.length>1?'等 '+issues.length+' 项':'');
+}
+
+// Reuse the local checks on successful bind. No extra model task, DB request, or mutation.
+export function checkAfterBind(host:StHost,engine:CanonEngine,settings:StSettings,loaded:MountedBooks|null){
+  const {curCamp,policy,hasStructuredTags,extraTags,playerBound,playerCandidate,hasStatusFields,bridgeConfigured}=
+    localChecks(host,engine,settings);
+  if(!curCamp?.enabled)return '';
+  const pack=engine.pack()?.pack;
+  const loreRows=loaded?classifyLoreEntries(loaded.items,{
+    originalSources:extractOriginalSources(curCamp.originalLine),
+    packSources:extractPackSources(pack?.sources),
+    localOverrides:curCamp.worldSettings?.overrides,
+  }):[];
+  const base=baselineForProfile(curCamp.worldBaseline,curCamp.worldProfileId);
+  const worldbookDiff=base && loaded?compareBooks(base,mountedEntries(loaded),loaded.books.map(b=>b.name),loaded.errors):null;
+  return openingTip(collectCheckupItems({
+    blind:true,promptMode:policy.mode,hasStructuredTags,extraWrapperTags:extraTags,playerBound,
+    playerCandidate,hasStatusFields,bridgeConfigured,loreRows,worldbookDiff,
+    loreAppliesOverrides:host.loreAppliesOverrides !== false && host.lore?.appliesOverrides !== false,
+  }),!loaded || loaded.errors.length>0);
 }
 
 export interface CheckupDeps {
@@ -459,6 +542,26 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
     }
   };
 
+  const opened=host.getCampaign();
+  const openingProfile=resolveProfileInfo();
+  const profileId=openingProfile.activeProfileId;
+  const branch=opened?.branchId;
+  const session=opened?.sessionId;
+  const epoch=engine.getBindingEpoch?.();
+  const blind = !!opened && opened.uiPreferences?.spoilers !== true;
+  const safeFailure = (err: unknown) => blind ? new Error('盲玩已隐藏详细内容。请检查连接后重试。') : err;
+  const scopeChanged=()=>{
+    const current=host.getCampaign();
+    const info=resolveProfileInfo();
+    return (!!current && current.uiPreferences?.spoilers !== true) !== blind || engine.getBindingEpoch?.()!==epoch || host.chatId()!==chatId || opened!==current || current?.sessionId!==session ||
+      current?.branchId!==branch || info.base!==openingProfile.base || info.activeProfileId!==profileId;
+  };
+  const assertRestore=()=>{
+    if(disposed||!d.isConnected||scopeChanged()||host.isWriter?.()===false||
+       !lastBaseline||!baselineForProfile(lastBaseline,profileId)||
+       JSON.stringify(baselineForProfile(host.getCampaign()?.worldBaseline,profileId))!==JSON.stringify(lastBaseline))
+      throw Error('聊天、世界观或快照已变化，请重新体检后再恢复世界书。');
+  };
   const syncProfilePill = () => {
     const info = resolveProfileInfo();
     const existing = brandEl.querySelector<HTMLElement>('.ce-ck-profile-pill');
@@ -468,7 +571,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
     }
     const pill = existing ?? document.createElement('span');
     pill.className = 'ce-ck-profile-pill';
-    pill.textContent = `档案：${info.label.name}`;
+    pill.textContent = blind ? '档案已隐藏' : `档案：${info.label.name}`;
     if (!existing) brandEl.appendChild(pill);
   };
   syncProfilePill();
@@ -583,7 +686,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
 
   function render() {
     if (scanError) {
-      listEl.innerHTML = `<div class="ce-ck-full">${renderErrorCard(scanError, {
+      listEl.innerHTML = `<div class="ce-ck-full">${renderErrorCard(safeFailure(scanError), {
         titlePrefix: '本局体检异常',
         actions: [{ label: '重新体检', attr: 'data-ck="rescan"', primary: true }],
       })}</div>`;
@@ -600,7 +703,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
           ]
         : [{ label: '重新体检', attr: 'data-ck="rescan"', primary: true }];
       topBlocks.push(
-        `<div class="ce-ck-full">${renderErrorCard(applyError, {
+        `<div class="ce-ck-full">${renderErrorCard(safeFailure(applyError), {
           titlePrefix: applyErrorTitle,
           compact: true,
           actions: errActions,
@@ -609,7 +712,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
     }
     for (const sub of subsystemErrors) {
       topBlocks.push(
-        `<div class="ce-ck-full">${renderErrorCard(sub.err, {
+        `<div class="ce-ck-full">${renderErrorCard(safeFailure(sub.err), {
           titlePrefix: sub.title,
           compact: true,
           actions: [{ label: '重新体检', attr: 'data-ck="rescan"', primary: true }],
@@ -664,7 +767,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
             </div>`;
           } else if (lastWorldDiff && (lastWorldDiff.changeCount > 0 || lastWorldDiff.missingBooks.length > 0)) {
             control = `<div class="ce-ck-inline-actions">
-              <button type="button" class="ce-ck-primary" data-ck="incrementalSync" ${busy ? 'disabled' : ''}>一键增量同步到本局</button>
+              <button type="button" class="ce-ck-primary" data-ck="incrementalSync" ${busy ? 'disabled' : ''}>${blind?'逐条查看前请开启剧透':'查看变动，选要处理的资料'}</button>
             </div>`;
           } else {
             control = `<span class="ce-ck-done">${esc(it.actionLabel || '已就绪')}</span>`;
@@ -696,7 +799,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
     const baselineHelperHtml =
       curCamp && !lastBaseline && lastRawEntries.length > 0
         ? `<div class="ce-ck-full ce-ck-baseline-bar">
-            <span>本局尚未记录世界书基线快照，捕获后可 0 费用追踪新增、改版与串台变动。</span>
+            <span>${curCamp.worldBaseline?'已有快照归属不符或无法确认，已隔离。待建立当前世界观的基线。':'本局尚未记录世界书基线快照，捕获后可 0 费用追踪新增、改版与串台变动。'}</span>
             <button type="button" data-ck="captureBaseline" ${busy ? 'disabled' : ''}>捕获基线快照（0 费用）</button>
           </div>`
         : '';
@@ -723,49 +826,18 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
     renderLoadingSkeleton();
     setStatus('正在体检本局 6 项配置…');
     try {
-      const c = ctx();
-      const curCamp = host.getCampaign();
-      const s = deps.settings();
-      const card = c.characters?.[c.characterId];
-      const keys = scopeKeys(host.isGroup() ? '' : card?.avatar || '', host.isGroup() ? null : curCamp);
-      const trial = !!liveBuild && checkpointScope(host) === liveBuild;
-      const policy = policyFor(s.promptBook, keys, trial, curCamp?.workshopPanel?.promptNotes);
-      const chatKey = keys.find((k) => k.startsWith('chat-')) || keys.at(-1) || 'global';
-
-      const gmMsgs = [...(c.chat || [])]
-        .filter((m: any) => m?.mes && !m.is_user && !m.is_system)
-        .slice(-5)
-        .map((m: any) => String(m.mes));
-      const joined = gmMsgs.join('\n');
-      const hasStructuredTags = /<(?:story_scene|status|selection|affinity|story_driver|player_status|UpdateVariable)\b/i.test(joined);
-      const hasStatusFields = /<(?:status|player_status|UpdateVariable|JSONPatch|StatusPlaceHolder)\b/i.test(joined);
-
-      const extraSet = new Set<string>();
-      for (const m of gmMsgs) {
-        for (const tag of detectExtraWrapperTags(m, s.affinityTags, policy)) {
-          extraSet.add(tag);
-        }
-      }
-      const extraTags = [...extraSet];
-
-      // Player identity check
-      const piView = curCamp?.enabled ? engine.playerIdentityView() : null;
-      const playerBound = !!piView?.sourceId;
-      const matchedCand = !playerBound ? piView?.candidates.find((cand) => cand.matched) : undefined;
-      const playerCandidate = matchedCand ? { id: matchedCand.id, name: matchedCand.name } : null;
-
-      // Bridge check
-      const bridgeConfigured = !!(host.cardBridge?.()?.rows?.length);
+      const {curCamp,policy,chatKey,hasStructuredTags,extraTags,playerBound,playerCandidate,hasStatusFields,bridgeConfigured}=
+        localChecks(host,engine,deps.settings());
 
       // SQL atlas check (read-only)
       let dbAtlas: { packHash: string; entities: number; events: number; chars: number; text: string } | null = null;
-      const ck = cardKey();
+      const ck = cardKey(profileId);
       if (ck && memoryBinding()) {
         try {
           scanAc?.abort();
           scanAc = new AbortController();
           const res = await post('plugins/canon-memory/atlas', scanAc.signal, { action: 'read', card: ck });
-          if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+          if (disposed || !d.isConnected || scopeChanged()) return;
           if (typeof res?.text === 'string' && res.text.trim()) {
             const parsed = validatePackText(res.text);
             if (parsed.ok && parsed.loaded) {
@@ -779,7 +851,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
             }
           }
         } catch (err) {
-          if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+          if (disposed || !d.isConnected || scopeChanged()) return;
           subsystemErrors.push({ title: 'SQL 资料库读取失败', err });
         }
       }
@@ -789,7 +861,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       let loreRows: ClassifiedLoreRow[] = [];
       try {
         const loaded = await loadMountedLoreEntries();
-        if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+        if (disposed || !d.isConnected || scopeChanged()) return;
         if (loaded.errors.length) {
           subsystemErrors.push({
             title: '部分世界书读取失败',
@@ -806,31 +878,22 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
           localOverrides: curCamp?.worldSettings?.overrides,
         });
 
-        const rawEntries: WorldbookRawEntryInput[] = loaded.items.map((row) => ({
-          book: row.book,
-          uid: row.uid,
-          title: row.title,
-          keys: row.keys,
-          content: row.content,
-          enabled: !row.sourceDisabled,
-        }));
+        const rawEntries=mountedEntries(loaded);
         lastMounted = loaded;
         lastRawEntries = rawEntries;
-        const baseline = sanitizeWorldbookBaseline(curCamp?.worldBaseline);
+        const baseline = baselineForProfile(curCamp?.worldBaseline,profileId);
         lastBaseline = baseline;
         lastWorldDiff = baseline
-          ? diffWorldbookBaseline(baseline, rawEntries, {
-              currentBooks: loaded.books.map((b) => b.name),
-              unreadableBooks: loaded.errors,
-            })
+          ? compareBooks(baseline, rawEntries, loaded.books.map(b=>b.name),loaded.errors)
           : null;
       } catch (err) {
-        if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+        if (disposed || !d.isConnected || scopeChanged()) return;
         subsystemErrors.push({ title: '世界书读取失败', err });
       }
 
-      if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+      if (disposed || !d.isConnected || scopeChanged()) return;
       const items = collectCheckupItems({
+        blind,
         promptMode: policy.mode,
         hasStructuredTags,
         extraWrapperTags: extraTags,
@@ -893,8 +956,16 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
   d.addEventListener('click', async (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!btn || btn.disabled || busy) return;
+    if (btn.dataset.ck!=='close' && scopeChanged()) {
+      setStatus('当前聊天已切换，或分支、世界观档案已变化，请重新打开体检。',true);
+      return;
+    }
+    if (blind && (['swapRestore','swapRestoreConfirm'].includes(btn.dataset.ck || '') || btn.dataset.jump === 'bridge')) {
+      setStatus('请先在「本局」开启剧透，核对真实名称后再操作。', true);
+      return;
+    }
     if (btn.dataset.jump === 'bridge') {
-      if (host.chatId() !== chatId) {
+      if (scopeChanged()) {
         setStatus('当前聊天已切换，请重新打开体检。', true);
         return;
       }
@@ -903,13 +974,13 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       return;
     }
     if (btn.dataset.jump === 'sync' && lastScan?.dbAtlas?.text) {
-      if (host.chatId() !== chatId) {
+      if (scopeChanged()) {
         setStatus('当前聊天已切换，已中止同步，请在新聊天中重新打开体检。', true);
         return;
       }
       const text = lastScan.dbAtlas.text;
       cleanup();
-      deps.onSyncPack(text);
+      deps.onSyncPack(text,{profileId,baseline:lastBaseline});
       return;
     }
     const act = btn.dataset.ck;
@@ -918,7 +989,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       return;
     }
     if (act === 'lore') {
-      if (host.chatId() !== chatId) {
+      if (scopeChanged()) {
         setStatus('当前聊天已切换，请重新打开体检。', true);
         return;
       }
@@ -927,7 +998,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       return;
     }
     if (act === 'rescan') {
-      if (host.chatId() !== chatId) {
+      if (scopeChanged()) {
         setStatus('当前聊天已切换，请重新打开体检。', true);
         return;
       }
@@ -936,7 +1007,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
     }
     if (act === 'captureBaseline') {
       const curCamp = host.getCampaign();
-      if (host.chatId() !== chatId || !curCamp || !lastMounted || !lastRawEntries.length) {
+      if (scopeChanged() || !curCamp || !lastMounted || !lastRawEntries.length) {
         setStatus('当前聊天已切换或暂无可捕获的世界书条目，请重新体检。', true);
         return;
       }
@@ -958,10 +1029,11 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
           extractInitVar: false,
           entries: lastRawEntries,
         });
+        if(scopeChanged() || baseline.profileId!==profileId)throw Error('世界观档案已切换，请重新体检。');
         await engine.setWorldBaseline(baseline);
-        if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+        if (disposed || !d.isConnected || scopeChanged()) return;
         deps.onChanged();
-        if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+        if (disposed || !d.isConnected || scopeChanged()) return;
         await scan(true);
         if (!disposed && !scanError) {
           setStatus(`已捕获世界书基线快照（${baseline.books.length} 本书 / ${baseline.entries.length} 条记录，0 费用）。`);
@@ -978,7 +1050,8 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       return;
     }
     if (act === 'incrementalSync') {
-      if (host.chatId() !== chatId) {
+      if(blind){setStatus('逐条查看可能剧透。需要时可在「本局」开启剧透，查看后再关回。');return;}
+      if (scopeChanged()) {
         setStatus('当前聊天已切换，请重新打开体检。', true);
         return;
       }
@@ -987,7 +1060,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       return;
     }
     if (act === 'swapRestore') {
-      if (host.chatId() !== chatId) {
+      if (scopeChanged()) {
         setStatus('当前聊天已切换，请重新打开体检。', true);
         return;
       }
@@ -1017,7 +1090,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       return;
     }
     if (act === 'swapRestoreConfirm') {
-      if (host.chatId() !== chatId) {
+      if (scopeChanged()) {
         setStatus('当前聊天已切换，已中止恢复，请重新打开体检。', true);
         return;
       }
@@ -1032,11 +1105,11 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       setBusy(true, 'restore');
       setStatus('正在下载世界书备份并恢复本局开关，请稍候…');
       try {
-        const res = await restoreBooksFromBaselinePlan(plan);
-        if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+        const res = await restoreBooksFromBaselinePlan(plan,{assertCurrent:assertRestore});
+        if (disposed || !d.isConnected || scopeChanged()) return;
         pendingRestorePlan = null;
         deps.onChanged();
-        if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+        if (disposed || !d.isConnected || scopeChanged()) return;
         await scan(true);
         if (!disposed && !scanError) {
           setStatus(
@@ -1057,7 +1130,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       return;
     }
     if (act === 'swapProfile') {
-      if (host.chatId() !== chatId) {
+      if (scopeChanged()) {
         setStatus('当前聊天已切换，请重新打开体检。', true);
         return;
       }
@@ -1066,7 +1139,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
       return;
     }
     if (act === 'swapContinue') {
-      if (host.chatId() !== chatId) {
+      if (scopeChanged()) {
         setStatus('当前聊天已切换，请重新打开体检。', true);
         return;
       }
@@ -1076,11 +1149,12 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
     }
     if (act === 'apply' && lastScan) {
       const curCamp = host.getCampaign();
-      if (host.chatId() !== chatId || !curCamp?.enabled) {
+      if (scopeChanged() || !curCamp?.enabled) {
         setStatus('当前聊天已切换或未就绪，请重新打开。', true);
         return;
       }
       if (!selected.size) return;
+      if (blind && (selected.has('player_identity') || selected.has('extra_tags'))) return;
       applyError = null;
       applyErrorTitle = '应用所选修复失败';
       applyErrorRetryable = true;
@@ -1098,7 +1172,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
           doneNotes.push('当前聊天已切为「协作叙事」');
         }
         if (selected.has('extra_tags') && lastScan.extraTags.length) {
-          const existing = parseExcludeTags(curLayer.exclude || '', s.affinityTags, curLayer.scene || '', curLayer.status || '').tags;
+          const existing = parseExcludeTags(curLayer.exclude || '', host.settings?.()?.affinityTags ?? s.affinityTags, curLayer.scene || '', curLayer.status || '').tags;
           const merged = [...new Set([...existing, ...lastScan.extraTags])];
           curLayer.exclude = merged.join(', ');
           promptDirty = true;
@@ -1110,24 +1184,24 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
         }
         if (selected.has('player_identity') && lastScan.playerCandidate) {
           await engine.setPlayerIdentity(lastScan.playerCandidate.id, curCamp);
-          if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+          if (disposed || !d.isConnected || scopeChanged()) return;
           doneNotes.push(`已绑定玩家身份「${lastScan.playerCandidate.name}」`);
         }
         if (selected.has('lore_mute')) {
           if (host.loreAppliesOverrides === false || host.lore?.appliesOverrides === false) {
             throw Error('当前酒馆版本过旧，不支持本局静默屏蔽，请更新至最新版酒馆。');
           }
-          if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+          if (disposed || !d.isConnected || scopeChanged()) return;
           const patch = buildLoreMutePreset(lastScan.loreRows, 'story_and_conflict');
           if (patch.length) {
             const res = await engine.setLocalLoreDisables(patch);
-            if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+            if (disposed || !d.isConnected || scopeChanged()) return;
             doneNotes.push(`已静默屏蔽 ${res.added} 条冗余/冲突世界书条目（原书 0 修改）`);
           }
         }
-        if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+        if (disposed || !d.isConnected || scopeChanged()) return;
         deps.onChanged();
-        if (disposed || !d.isConnected || host.chatId() !== chatId) return;
+        if (disposed || !d.isConnected || scopeChanged()) return;
         await scan(true);
         if (!disposed && !scanError) {
           setStatus('修复完成：' + (doneNotes.join('；') || '无需更改') + '。');
