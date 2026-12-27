@@ -15,16 +15,16 @@
 ## 一、选择阅读方式
 
 1. **在线阅读**。电脑和手机都可以直接点下表第一列，按问题选章节。
-2. **离线阅读**。[下载 2.3.0 图册 ZIP](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/raw/main/docs/preview-2.2.0/WorldLoom-2.3.0-Manual-ZH.zip)。先完整解压，保留图片目录和 `manual-data.js`，再用浏览器打开 `index.html`。点图片可以放大，成对截图可以切换电脑和手机。
-3. **查看旧图**。[Google Docs 宽屏图册](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt)和下表第二列是预览期留档。手机可能回到旧版首页，请从第一列打开本版教程。
+2. **离线阅读**。[下载 2.3.0 图册 ZIP](https://raw.githubusercontent.com/Minecraft-ZB/SillyTavern-WorldLoom/refs/heads/main/docs/preview-2.2.0/WorldLoom-2.3.0-Manual-ZH.zip)。先完整解压，保留图片目录和 `manual-data.js`，再用浏览器打开 `index.html`。点图片可以放大，成对截图可以切换电脑和手机。
+3. [**Google Docs 2.3.0 正式版图文手册**](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt) 无需登录。电脑点左侧分页或下表第二列。手机若回到手册首页，点「手机阅读入口」，也可以直接从下表第一列选章节。想放大截图，点图下的原图链接。
 
 ---
 
 ## 二、手册篇章导航（不知道先看哪篇？按你的情况挑一行点进去）
 
-| 篇章入口（GitHub 在线阅读） | Google Docs 历史图册（旧版） | 适合什么时候看？ | 核心解决什么问题？ |
+| 篇章入口（GitHub 在线阅读） | Google Docs 2.3.0 正式版图文手册 | 适合什么时候看？ | 核心解决什么问题？ |
 | :--- | :--- | :--- | :--- |
-| **[2.3.0 新功能与恢复操作](05_LOCAL_CHANGES_ZH.md)** | 请看左侧新版 | 已经用过世界织机，想快速了解变化 | 保正文、另存副本、分支与旧记忆、世界书变动、任务费用、逐章修复和模型开关 |
+| **[2.3.0 新功能与恢复操作](05_LOCAL_CHANGES_ZH.md)** | **[Google Docs 新功能与恢复](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.c2ui2ewkimuk)** | 已经用过世界织机，想快速了解变化 | 保正文、另存副本、分支与旧记忆、世界书变动、任务费用、逐章修复和模型开关 |
 | **[第一篇：3 分钟上手与日常操作](01_USER_GUIDE_ZH.md)** | **[Google Docs 第一篇](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.9s4ar118uiev)** | **第一次安装、刚准备开第一局（必看开头第一节！）** | 4 步最短开玩路线（省下世界书解析费）、正式版安装方法、魔法棒进四分区主控台、电脑与手机双端导览、本局玩法微调与恢复跟随全局、暂停/恢复/备份/导入/安全解绑 |
 | **[第二篇：进阶功能与按需配置](02_ADVANCED_SETUP_ZH.md)** | **[Google Docs 第二篇](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.q43eli5303uy)** | 已经能正常聊天了，想配便宜后台模型、解析大世界书、导小说或开向量召回 | 按需查阅各项功能（含运行条件、已知限制、费用边界与配错恢复方法），涵盖分析连接、防误拒预设、世界书解析、小说导入、平行世界观档案、资产与变量桥接、AI 剧情工作台、向量召回与一键体检 |
 | **[第三篇：世界织机是怎么工作的](03_HOW_IT_WORKS_ZH.md)** | **[Google Docs 第三篇](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.sawt1ldda4ac)** | 好奇幕后记账逻辑、盲玩防剧透边界、换候选回复为什么影响账本、哪些操作花钱 | 全程用同一个《旧港潮汐钟楼》（林汐与沈砚）故事讲透 12 项核心机制，零程序术语；附**世界书 / 资料包 / 聊天记录 / 插件存档四件套区别表**与**费用红绿灯边界表** |

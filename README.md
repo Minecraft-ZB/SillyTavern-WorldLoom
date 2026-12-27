@@ -33,7 +33,8 @@
 > [!TIP]
 > **[2.3.0 四分区图文手册](docs/preview-2.2.0/README.md)**
 > - [第一次安装与开局](docs/preview-2.2.0/01_USER_GUIDE_ZH.md) · [进阶设置](docs/preview-2.2.0/02_ADVANCED_SETUP_ZH.md) · [工作原理](docs/preview-2.2.0/03_HOW_IT_WORKS_ZH.md) · [故障急救](docs/preview-2.2.0/04_TROUBLESHOOTING_ZH.md) · [时空与多世界](docs/preview-2.2.0/Appendix_A_SPACETIME_AND_MULTIWORLD_ZH.md)
-> - [下载 2.3.0 离线图册 ZIP](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/raw/main/docs/preview-2.2.0/WorldLoom-2.3.0-Manual-ZH.zip)，完整解压后打开 `index.html`。可切换电脑和手机截图。[Google Docs 旧图册](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt)仅供查阅预览期界面。
+> - [Google Docs 2.3.0 正式版图文手册](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt) 无需登录。电脑点左侧分页，手机点首页的「手机阅读入口」。看不清截图时，点图下的原图链接。
+> - [下载 2.3.0 离线图册 ZIP](https://raw.githubusercontent.com/Minecraft-ZB/SillyTavern-WorldLoom/refs/heads/main/docs/preview-2.2.0/WorldLoom-2.3.0-Manual-ZH.zip)，完整解压后打开 `index.html`，可切换电脑和手机截图。
 > - 仍在使用旧版的玩家可查阅 [2.1.0 归档手册](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/v2.1.0/docs/USER_GUIDE_ZH.md)。
 
 ## 核心亮点速览
@@ -210,8 +211,8 @@ npm run build
 | [2.3.0 四分区手册](docs/preview-2.2.0/README.md) | 开局、存档、进阶、工作原理、故障急救与时空附录 |
 | [2.3.0 新功能与恢复操作](docs/preview-2.2.0/05_LOCAL_CHANGES_ZH.md) | 老档接管、保护正文、另存副本、盲玩、资料变动、任务和模型开关 |
 | [模型兼容试用](docs/M31_MODEL_TRIAL_ZH.md) | 可选的兼容功能、费用、重试和例外 |
-| [Google Docs](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt) | 预览期宽屏图册，适合电脑读图。安装与存档提示以上方正式版说明为准 |
-| [2.3.0 离线图册 ZIP](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/raw/main/docs/preview-2.2.0/WorldLoom-2.3.0-Manual-ZH.zip) | 解压后打开 `index.html`，可切换双端截图和放大 |
+| [Google Docs 2.3.0 正式版图文手册](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt) | 第一次用请看「新手开局与日常操作」，升级后可直接看[新功能与恢复](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.c2ui2ewkimuk) |
+| [2.3.0 离线图册 ZIP](https://raw.githubusercontent.com/Minecraft-ZB/SillyTavern-WorldLoom/refs/heads/main/docs/preview-2.2.0/WorldLoom-2.3.0-Manual-ZH.zip) | 解压后打开 `index.html`，可切换双端截图和放大 |
 | [docs/preview-2.2.0/01_USER_GUIDE_ZH.md](docs/preview-2.2.0/01_USER_GUIDE_ZH.md) | **第一篇 · 3 分钟上手与日常操作**：4 步最短开玩路线、正式版安装、双端四分区导览、暂停/备份/导入/解绑 |
 | [docs/preview-2.2.0/02_ADVANCED_SETUP_ZH.md](docs/preview-2.2.0/02_ADVANCED_SETUP_ZH.md) | **第二篇 · 进阶功能与按需配置**：11 项进阶功能八问详解、运行前提与限制说明、费用边界与恢复方法 |
 | [docs/preview-2.2.0/03_HOW_IT_WORKS_ZH.md](docs/preview-2.2.0/03_HOW_IT_WORKS_ZH.md) | **第三篇 · 世界织机是怎么工作的**：《旧港潮汐钟楼》故事贯穿图解、四件套区别与费用红绿灯 |
